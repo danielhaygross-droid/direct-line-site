@@ -32,7 +32,7 @@
     const chargeable = Math.max(actual, volumetric);
     const freight = round2(perKg * chargeable);
     const eu = rate.eu ? EU_TAX : 0;
-    return { total: round2(freight + REGISTRATION_FEE + eu), estimated: !!rate.est, perKg, chargeable: round2(chargeable * 1000) / 1000, volumetric: round2(volumetric * 1000) / 1000, usedVolumetric: volumetric > actual, freight, registration: REGISTRATION_FEE, euTax: eu };
+    return { total: round2(freight + REGISTRATION_FEE + eu), estimated: !!rate.est, peak: rate.peak || 0, perKg, chargeable: round2(chargeable * 1000) / 1000, volumetric: round2(volumetric * 1000) / 1000, usedVolumetric: volumetric > actual, freight, registration: REGISTRATION_FEE, euTax: eu };
   }
 
   // Thousands separators (4 Nov 2026): $1,829.20, the same in English and Hebrew.
@@ -187,7 +187,7 @@
       if (use) use.disabled = !q;
       if (!q) { out.innerHTML = '<span class="hint">Pick a destination and enter a weight to get a quote.</span>'; return; }
       out.innerHTML = `<span class="hint">Estimated shipping cost</span><strong>${money(q.total)}</strong>
-        <div class="breakdown">$${q.perKg}/kg × ${q.chargeable} kg${q.usedVolumetric ? ' (size-based weight)' : ''} = ${money(q.freight)} + $${q.registration} registration${q.euTax ? ' + $' + q.euTax + ' EU tax' : ''}${q.estimated ? '<br><b>Estimated rate</b>: the supplier hasn’t confirmed this country yet.' : ''}</div>`;
+        <div class="breakdown">$${q.perKg}/kg × ${q.chargeable} kg${q.usedVolumetric ? ' (size-based weight)' : ''} = ${money(q.freight)} + $${q.registration} registration${q.euTax ? ' + $' + q.euTax + ' EU tax' : ''}${q.peak ? '<br>Includes the Q4 peak rate (+$' + q.peak + '/kg until 1 January).' : ''}${q.estimated ? '<br><b>Estimated rate</b>: the supplier hasn’t confirmed this country yet.' : ''}</div>`;
     };
     $$('input,select', el).forEach(i => i.addEventListener('input', update));
     if (use) use.addEventListener('click', () => last && onUse(last.total));

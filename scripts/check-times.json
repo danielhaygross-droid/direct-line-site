@@ -1,6 +1,7 @@
 {
  "check-video-guides.mjs": 40,
  "check-account-statement.mjs": 39,
+ "check-q4-shipping-rates.mjs": 20,
  "check-supplier-edit-anytime.mjs": 35,
  "check-admin-search.mjs": 20,
  "check-address-api.mjs": 3,

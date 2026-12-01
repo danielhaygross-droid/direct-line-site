@@ -276,6 +276,14 @@ export const SHIPPING_RATES = {
     CH: { name: 'Switzerland', general: 10, battery: 12, cosmetic: 15, est: true },
     NO: { name: 'Norway', general: 10, battery: 12, cosmetic: 15, est: true },
   };
+// Q4 peak (supplier, 1 Dec 2026): +$1 per kg on every country and product type, back to SHIPPING_RATES in January.
+// The admin calculators get the rates of the moment (shippingRatesNow); the base table above stays the normal rates.
+export const SHIPPING_PEAK = { perKg: 1, until: Date.UTC(2027, 0, 1) / 1000, label: 'Q4 peak' };
+export function shippingRatesNow(at = Date.now() / 1000) {
+  if (at >= SHIPPING_PEAK.until) return SHIPPING_RATES;
+  const p = SHIPPING_PEAK.perKg;
+  return Object.fromEntries(Object.entries(SHIPPING_RATES).map(([c, r]) => [c, { ...r, general: r.general + p, battery: r.battery + p, cosmetic: r.cosmetic + p, peak: p, peakUntil: SHIPPING_PEAK.until }]));
+}
 // Bank details clients see on Payments → "How to pay" (item #5). Editable in admin Fees & settings.
 export function addressError(body) {
   if (!String(body.destination || '').trim() || body.destination === '__other') return 'Please choose a country.';
@@ -1322,7 +1330,7 @@ async function routePortal(request, url, ctx, meta) {
     const suppliers = users.filter(u => u.role === 'supplier').map(u => ({ id: u.id, username: u.username, name: u.display_name, position: u.position || '', role: 'supplier', active: u.active, archived: !!u.archived, lastLogin: u.last_login == null ? null : Number(u.last_login) }));
     // All clients together for the Overview: cancelled-order money and money per month (Erwin, 27 Oct 2026).
     const cancelled = await cancelledTotals(DB, clients), months = await moneyMonths(DB);
-    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, rates: SHIPPING_RATES, googleSheets: { configured: googleSheetsConfigured(env) } });
+    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, rates: shippingRatesNow(), googleSheets: { configured: googleSheetsConfigured(env) } });
   }
   // ----- Daniel's stores (dashboard store list) -----
   if (path === '/admin/stores' && method === 'GET') {
