@@ -70,15 +70,7 @@
         </form>
         <p class="note set-note">The fee is already inside the product cost the client pays, so clients don’t see it. Changes apply to new orders only. Size-based weight = L × W × H ÷ divisor (6000 until the supplier confirms).</p>
       </section>
-      <section class="card card-pad"><h3 class="form-sec">Shipping calculator</h3>
-        <form class="form-grid" data-calc onsubmit="return false">
-          <label class="field"><span>Destination</span><select name="country">${rated.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join('')}</select></label>
-          <label class="field"><span>Product type</span><select name="category">${categoryOptions('general')}</select></label>
-          <label class="field"><span>Weight (kg)</span><input name="weight" type="number" min="0" step="0.01" placeholder="e.g. 0.25"></label>
-          <div class="field"><span>Size L × W × H (cm)</span><div class="dims"><input name="l" type="number" min="0" placeholder="L" aria-label="Length"><input name="w" type="number" min="0" placeholder="W" aria-label="Width"><input name="h" type="number" min="0" placeholder="H" aria-label="Height"></div></div>
-        </form>
-        <div class="calc-out" data-calc-out><small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div></div>
-      </section>`) + panel('bank', ' one', `
+      <section class="card card-pad" data-calc-card><h3 class="form-sec">Shipping calculator</h3>${calcHTML()}</section>`) + panel('bank', ' one', `
       <section class="card card-pad"><h3 class="form-sec">How clients pay (bank details)</h3>
         <form class="form-grid set-bank" id="bank-form" novalidate>
           ${BANK_UI.map(([k, label]) => `<label class="field${k === 'bank_address' || k === 'bank_reference' ? ' wide' : ''}"><span>${label}</span><input name="${k}" type="text" maxlength="200" value="${esc(s[k] ?? '')}"></label>`).join('')}
@@ -213,6 +205,63 @@
       pb.disabled = false;
     });
   }
+  // Shipping calculator (Fees & settings): confirmed countries first, then estimates, then the custom destinations admins added.
+  function calcHTML(keep = {}) {
+    const g = c => RATES[c].custom ? 2 : RATES[c].est ? 1 : 0, codes = Object.keys(RATES).map((c, i) => [c, i]).sort((a, b) => g(a[0]) - g(b[0]) || a[1] - b[1]).map(x => x[0]);
+    const label = c => countryName(c) + (RATES[c].custom ? ' (custom)' : RATES[c].est ? ' (estimate)' : '');
+    const customs = codes.filter(c => RATES[c].custom), free = [...COUNTRIES, ...window.DL.MORE_COUNTRIES].filter(([c]) => !RATES[c]);
+    const rate = (k, t) => `<label class="field"><span>${t} ($ per kg)</span><input name="${k}" type="number" min="0" max="200" step="0.01" inputmode="decimal"></label>`;
+    return `<form class="form-grid" data-calc onsubmit="return false">
+          <label class="field"><span>Destination</span><select name="country">${codes.map(c => `<option value="${c}"${c === (keep.country || 'US') ? ' selected' : ''}>${esc(label(c))}</option>`).join('')}</select></label>
+          <label class="field"><span>Product type</span><select name="category">${categoryOptions(keep.category || 'general')}</select></label>
+          <label class="field"><span>Weight (kg)</span><input name="weight" type="number" min="0" step="0.01" placeholder="e.g. 0.25" value="${esc(keep.weight || '')}"></label>
+          <div class="field"><span>Size L × W × H (cm)</span><div class="dims"><input name="l" type="number" min="0" placeholder="Length" aria-label="Length" value="${esc(keep.l || '')}"><input name="w" type="number" min="0" placeholder="Width" aria-label="Width" value="${esc(keep.w || '')}"><input name="h" type="number" min="0" placeholder="Height" aria-label="Height" value="${esc(keep.h || '')}"></div></div>
+          <label class="field"><span>Product price (USD) <small>optional, adds the product to the cost</small></span><span class="money"><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 10" value="${esc(keep.price || '')}"></span></label>
+        </form>
+        <div class="calc-out" data-calc-out><small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div></div>
+        <div class="dest-add"><button type="button" class="btn btn-sm" data-dest-open>+ Add destination</button></div>
+        <form class="form-grid dest-form" data-dest-form hidden novalidate>
+          <label class="field"><span>Country</span><select name="country">${free.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join('')}</select></label>
+          ${rate('general', 'General goods')}${rate('battery', 'Battery / sensitive')}${rate('cosmetic', 'Cosmetics / liquids / food')}
+          <label class="check-row"><input type="checkbox" name="eu"><span>EU tax (adds $4.00 per parcel)</span></label>
+          <div class="full set-actions"><button class="btn btn-primary" type="submit">Save destination</button><button class="btn" type="button" data-dest-cancel>Cancel</button><p class="form-msg" data-dest-msg></p></div>
+          <p class="note full">Type the real rate per kg. The Q4 +$1 is not added to custom destinations.</p>
+        </form>
+        ${customs.length ? `<div class="dest-list"><h4>Custom destinations</h4>${customs.map(c => `<div class="dest-row"><span>${esc(countryName(c))} (${c})</span><small dir="ltr">${money(RATES[c].general)} / ${money(RATES[c].battery)} / ${money(RATES[c].cosmetic)} per kg</small>${RATES[c].eu ? '<small>EU tax</small>' : ''}<button type="button" class="btn btn-sm" data-dest-remove="${c}">Remove</button></div>`).join('')}</div>` : ''}`;
+  }
+  function bindCalc() {
+    const card = $('[data-calc-card]'), c = $('[data-calc]'), out = $('[data-calc-out]'), cents = v => Math.round(v * 100);
+    const upd = () => {
+      const q = quote({ country: c.country.value, category: c.category.value, weightKg: c.weight.value, lengthCm: c.l.value, widthCm: c.w.value, heightCm: c.h.value, divisor: divisor() });
+      if (!q) { out.innerHTML = '<small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div>'; return; }
+      const notes = `${q.peak ? `<br>Includes the Q4 peak rate (+${money(q.peak)}/kg until 1 January).` : ''}${q.estimated ? '<br>Estimated rate (not confirmed by the supplier yet).' : ''}`;
+      const bd = `<span dir="ltr" class="bd-f">${q.chargeable} kg${q.usedVolumetric ? ' (size-based)' : ''} × ${money(q.perKg)}/kg = ${money(q.freight)} + ${money(q.registration)} registration${q.euTax ? ` + ${money(q.euTax)} EU tax` : ''}</span>`;
+      const price = c.price.value.trim() === '' ? NaN : Number(c.price.value);
+      if (!(price >= 0)) { out.innerHTML = `<small>Shipping fee to ${esc(countryName(c.country.value))}</small><strong>${money(q.total)}</strong><div class="bd">${bd}${notes}</div>`; return; }
+      // All in whole cents so the lines add up exactly.
+      const prodC = cents(price), shipC = cents(q.total), costC = prodC + shipC, feeC = cents(Number(S.ov.settings?.commission_per_order) || 0);
+      out.innerHTML = `<small>Cost to ${esc(countryName(c.country.value))}</small><strong>${money(costC / 100)}</strong><div class="bd"><span dir="ltr" class="bd-f">Product ${money(prodC / 100)} + shipping ${money(shipC / 100)} = Cost ${money(costC / 100)}</span><br><span dir="ltr" class="bd-f">Client pays ${money((costC + feeC) / 100)} (with our fee ${money(feeC / 100)})</span><br>${bd}${notes}</div>`;
+    };
+    c.addEventListener('input', upd); c.addEventListener('change', upd); upd();
+    const df = $('[data-dest-form]'), msg = $('[data-dest-msg]');
+    const refresh = (rates, country) => {
+      const keep = { country, category: c.category.value, weight: c.weight.value, l: c.l.value, w: c.w.value, h: c.h.value, price: c.price.value };
+      S.ov.rates = rates; window.DL.setRates(rates); card.innerHTML = '<h3 class="form-sec">Shipping calculator</h3>' + calcHTML(keep); bindCalc();
+    };
+    $('[data-dest-open]').addEventListener('click', () => { df.hidden = !df.hidden; if (!df.hidden) df.country.focus(); });
+    $('[data-dest-cancel]').addEventListener('click', () => { df.hidden = true; msg.textContent = ''; });
+    df.addEventListener('submit', async e => {
+      e.preventDefault();
+      const b = $('[type=submit]', df); if (b.disabled) return; b.disabled = true;
+      try { const d = await api('/admin/shipping-rates', { method: 'POST', body: { country: df.country.value, general: df.general.value, battery: df.battery.value, cosmetic: df.cosmetic.value, eu: df.eu.checked } }); refresh(d.rates, df.country.value); const m2 = $('[data-dest-msg]'); m2.textContent = 'Destination saved.'; m2.className = 'form-msg ok'; }
+      catch (ex) { msg.textContent = ex.message; msg.className = 'form-msg err'; b.disabled = false; }
+    });
+    card.querySelectorAll('[data-dest-remove]').forEach(btn => btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try { const d = await api('/admin/shipping-rates/remove', { method: 'POST', body: { country: btn.dataset.destRemove } }); refresh(d.rates, 'US'); toast('Destination removed.'); }
+      catch (ex) { btn.disabled = false; toast(ex.message); }
+    }));
+  }
   function bindSettings() {
     bindSetTabs();
     bindStorage();
@@ -261,11 +310,6 @@
       try { await api('/admin/settings', { method: 'POST', body: { commission_per_order: f.commission_per_order.value, supplier_bonus_per_order: f.supplier_bonus_per_order.value, volumetric_divisor: f.volumetric_divisor.value, subscription_price: f.subscription_price.value, subscription_usd: f.subscription_usd.value } }); m.textContent = 'Saved. New orders use the new fee.'; m.className = 'form-msg ok'; await loadAll(); }
       catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
     });
-    const c = $('[data-calc]'), out = $('[data-calc-out]');
-    const upd = () => {
-      const q = quote({ country: c.country.value, category: c.category.value, weightKg: c.weight.value, lengthCm: c.l.value, widthCm: c.w.value, heightCm: c.h.value, divisor: divisor() });
-      out.innerHTML = q ? `<small>Shipping fee to ${esc(countryName(c.country.value))}</small><strong>${money(q.total)}</strong><div class="bd"><span dir="ltr" class="bd-f">${q.chargeable} kg${q.usedVolumetric ? ' (size-based)' : ''} × ${money(q.perKg)}/kg = ${money(q.freight)} + ${money(q.registration)} registration${q.euTax ? ` + ${money(q.euTax)} EU tax` : ''}</span>${q.peak ? `<br>Includes the Q4 peak rate (+${money(q.peak)}/kg until 1 January).` : ''}${q.estimated ? '<br>Estimated rate (not confirmed by the supplier yet).' : ''}</div>` : '<small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div>';
-    };
-    c.addEventListener('input', upd); c.addEventListener('change', upd);
+    bindCalc();
   }
 

@@ -13,7 +13,7 @@ test('shipping rates are no longer in the public files clients download', () => 
   assert.doesNotMatch(portal, /viewRates|#\/rates|Shipping rates/);
   assert.equal(SHIPPING_RATES.US.general, 18);
   assert.equal(SHIPPING_RATES.FR.eu, true);
-  assert.match(read('server/portal.mjs'), /rates: shippingRatesNow\(\)/);
+  assert.match(read('server/portal.mjs'), /rates: await shippingRatesForAdmin\(DB\)/);
 });
 
 test('Q4 peak: +$1/kg on every lane until 1 Jan 2027, then the normal rates (supplier table, 1 Dec 2026)', () => {
@@ -46,7 +46,7 @@ test('Hebrew: translator handles fixed text, counts, dates and "a · b" combinat
   assert.equal(t('Order sent'), 'ההזמנה נשלחה'); // pop-up after sending an order
   assert.equal(t('3412345678 is pending. Direct Line will add the fulfilment details next.'), '3412345678 ממתינה. Direct Line תוסיף את פרטי הטיפול בהמשך.');
   assert.equal(t('3412345678 was saved.'), '3412345678 נשמרה.');
-  assert.equal(t('0.5 kg × $18.00/kg = $9.00 + $4.00 registration + $4.00 EU tax'), '0.5 ק״ג × $18.00/ק״ג = $9.00 + $4.00 רישום + $4.00 מס EU');
+  assert.equal(t('0.5 kg × $18.00/kg = $9.00 + $4.00 registration + $4.00 EU tax'), '0.5 \u2067ק״ג\u2069 × $18.00/\u2067ק״ג\u2069 = $9.00 + $4.00 \u2067רישום\u2069 + $4.00 \u2067מס EU\u2069'); // each Hebrew word is an isolated run so the left-to-right formula reads in order
 });
 
 test('admin + portal load the translator first, portal has the language switch', () => {
