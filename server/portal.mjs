@@ -284,6 +284,34 @@ export function shippingRatesNow(at = Date.now() / 1000) {
   const p = SHIPPING_PEAK.perKg;
   return Object.fromEntries(Object.entries(SHIPPING_RATES).map(([c, r]) => [c, { ...r, general: r.general + p, battery: r.battery + p, cosmetic: r.cosmetic + p, peak: p, peakUntil: SHIPPING_PEAK.until }]));
 }
+// Extra destinations the admins add in Fees & settings > Shipping calculator (portal_settings 'custom_shipping_rates', JSON).
+// Admin only. The admin types the real rate, so the Q4 peak is NOT added to these. Same country list as MORE_COUNTRIES in dist/p/common.js.
+export const CUSTOM_RATES_KEY = 'custom_shipping_rates';
+export const CUSTOM_COUNTRIES = {
+  JP: 'Japan', KR: 'South Korea', SG: 'Singapore', HK: 'Hong Kong', AE: 'United Arab Emirates', SA: 'Saudi Arabia', TR: 'Turkey', IN: 'India', TH: 'Thailand', MY: 'Malaysia',
+  NZ: 'New Zealand', ZA: 'South Africa', MX: 'Mexico', BR: 'Brazil', SE: 'Sweden', FI: 'Finland', IE: 'Ireland', GR: 'Greece', RO: 'Romania', HU: 'Hungary',
+  HR: 'Croatia', SI: 'Slovenia', LT: 'Lithuania', EE: 'Estonia', LU: 'Luxembourg', CY: 'Cyprus', MT: 'Malta', IS: 'Iceland', UA: 'Ukraine', RS: 'Serbia',
+};
+export async function customShippingRates(DB) {
+  try { const v = JSON.parse((await DB.prepare('SELECT value FROM portal_settings WHERE key = ?').bind(CUSTOM_RATES_KEY).first())?.value || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+}
+export async function shippingRatesForAdmin(DB) {
+  const custom = await customShippingRates(DB), now = shippingRatesNow(), out = { ...now };
+  for (const [c, r] of Object.entries(custom)) if (!now[c] && CUSTOM_COUNTRIES[c]) out[c] = { name: CUSTOM_COUNTRIES[c], general: r.general, battery: r.battery, cosmetic: r.cosmetic, ...(r.eu ? { eu: true } : {}), custom: true };
+  return out;
+}
+export function customRateError(b) {
+  const code = String(b?.country || '').toUpperCase();
+  if (!CUSTOM_COUNTRIES[code]) return 'Choose a country from the list.';
+  if (SHIPPING_RATES[code]) return 'This country already has a built-in rate.';
+  const rates = {};
+  for (const k of ['general', 'battery', 'cosmetic']) {
+    const raw = b[k], n = typeof raw === 'number' ? raw : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
+    if (!Number.isFinite(n) || n < 0 || n > 200) return 'Each rate must be a number from 0 to 200 ($ per kg).';
+    rates[k] = Math.round(n * 100) / 100;
+  }
+  return { code, rate: { ...rates, eu: b.eu === true || b.eu === 'true' || b.eu === 1 || b.eu === '1' } };
+}
 // Bank details clients see on Payments → "How to pay" (item #5). Editable in admin Fees & settings.
 export function addressError(body) {
   if (!String(body.destination || '').trim() || body.destination === '__other') return 'Please choose a country.';
@@ -500,7 +528,7 @@ const round2 = v => Math.round(Number(v || 0) * 100) / 100;
 
 async function getSettings(DB) {
   const rows = (await DB.prepare('SELECT key, value FROM portal_settings').all()).results || [];
-  return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map(r => [r.key, r.value])) };
+  return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.filter(r => r.key !== 'custom_shipping_rates').map(r => [r.key, r.value])) };
 }
 function orderOut(r) {
   const price = Number(r.price || 0), sell = r.selling_price === null ? null : Number(r.selling_price);
@@ -1247,6 +1275,21 @@ async function routePortal(request, url, ctx, meta) {
     const a = who.adminId ? await DB.prepare('SELECT display_name FROM users WHERE id = ?').bind(who.adminId).first() : null;
     const r = await routeReceiptsAdmin(request, path, ctx, { adminName: a?.display_name || 'Direct Line' }); if (r) return r;
   }
+  // Custom shipping destinations (admins only; never sent to clients).
+  if (path === '/admin/shipping-rates' && method === 'POST') {
+    const b = await readBody(request), v = customRateError(b);
+    if (typeof v === 'string') return json({ ok: false, error: v }, 400);
+    const all = await customShippingRates(DB); all[v.code] = v.rate;
+    await DB.prepare('INSERT INTO portal_settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(CUSTOM_RATES_KEY, JSON.stringify(all)).run();
+    return json({ ok: true, rates: await shippingRatesForAdmin(DB) });
+  }
+  if (path === '/admin/shipping-rates/remove' && method === 'POST') {
+    const code = String((await readBody(request)).country || '').toUpperCase(), all = await customShippingRates(DB);
+    if (!all[code]) return json({ ok: false, error: 'No custom rate for this country.' }, 404);
+    delete all[code];
+    await DB.prepare('INSERT INTO portal_settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(CUSTOM_RATES_KEY, JSON.stringify(all)).run();
+    return json({ ok: true, rates: await shippingRatesForAdmin(DB) });
+  }
   // Name and details printed at the top of every receipt (Fees & settings > Supplier).
   if (path === '/admin/receipt-issuer' && method === 'GET') { const v = async k => (await DB.prepare('SELECT value FROM portal_settings WHERE key = ?').bind(k).first())?.value || ''; return json({ ok: true, name: await v(ISSUER), details: await v(ISSUER_DETAILS) }); }
   if (path === '/admin/receipt-issuer' && method === 'POST') {
@@ -1330,7 +1373,7 @@ async function routePortal(request, url, ctx, meta) {
     const suppliers = users.filter(u => u.role === 'supplier').map(u => ({ id: u.id, username: u.username, name: u.display_name, position: u.position || '', role: 'supplier', active: u.active, archived: !!u.archived, lastLogin: u.last_login == null ? null : Number(u.last_login) }));
     // All clients together for the Overview: cancelled-order money and money per month (Erwin, 27 Oct 2026).
     const cancelled = await cancelledTotals(DB, clients), months = await moneyMonths(DB);
-    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, rates: shippingRatesNow(), googleSheets: { configured: googleSheetsConfigured(env) } });
+    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, rates: await shippingRatesForAdmin(DB), googleSheets: { configured: googleSheetsConfigured(env) } });
   }
   // ----- Daniel's stores (dashboard store list) -----
   if (path === '/admin/stores' && method === 'GET') {

@@ -13,8 +13,14 @@
     ['BG', 'Bulgaria'], ['CZ', 'Czechia'], ['LV', 'Latvia'], ['PT', 'Portugal'], ['SK', 'Slovakia'],
     ['IL', 'Israel'],
   ];
+  // Extra destinations an admin can add in the shipping calculator (same codes as CUSTOM_COUNTRIES in server/portal.mjs). Not offered to clients.
+  const MORE_COUNTRIES = [
+    ['JP', 'Japan'], ['KR', 'South Korea'], ['SG', 'Singapore'], ['HK', 'Hong Kong'], ['AE', 'United Arab Emirates'], ['SA', 'Saudi Arabia'], ['TR', 'Turkey'], ['IN', 'India'], ['TH', 'Thailand'], ['MY', 'Malaysia'],
+    ['NZ', 'New Zealand'], ['ZA', 'South Africa'], ['MX', 'Mexico'], ['BR', 'Brazil'], ['SE', 'Sweden'], ['FI', 'Finland'], ['IE', 'Ireland'], ['GR', 'Greece'], ['RO', 'Romania'], ['HU', 'Hungary'],
+    ['HR', 'Croatia'], ['SI', 'Slovenia'], ['LT', 'Lithuania'], ['EE', 'Estonia'], ['LU', 'Luxembourg'], ['CY', 'Cyprus'], ['MT', 'Malta'], ['IS', 'Iceland'], ['UA', 'Ukraine'], ['RS', 'Serbia'],
+  ];
   const OTHER = '__other';
-  const countryName = code => (COUNTRIES.find(([c]) => c === code) || [])[1] || code;
+  const countryName = code => (COUNTRIES.find(([c]) => c === code) || MORE_COUNTRIES.find(([c]) => c === code) || [])[1] || code;
   const CATEGORIES = {
     general: 'General goods',
     battery: 'Battery / sensitive (electronics, magnets)',
@@ -526,5 +532,5 @@
   let markQueued = false;
   if (typeof MutationObserver === 'function') new MutationObserver(() => { if (markQueued) return; markQueued = true; requestAnimationFrame(() => { markQueued = false; markSortable(document); }); }).observe(document.documentElement, { childList: true, subtree: true });
   const idle = () => Date.now() - lastActive > 10 * 60 * 1000;
-  window.DL = { idle, shortTime, sortPick, sortList, setSort, sortKey, bySort, LIST_SORTS, openPhoto, closePhoto, addressLines, setRates, shrinkImage, photoUrl, productMedia, visibleArea, toast, openThread, RATES, COUNTRIES, OTHER, countryName, destinationPicker, hasRate, CATEGORIES, quote, money, esc, date, displayTime, displayTimeZone, timeZoneNote, trackingUrl, fullLink, api, logout, renderLogin, mountCalculator, countryOptions, categoryOptions, $, $$ };
+  window.DL = { idle, shortTime, sortPick, sortList, setSort, sortKey, bySort, LIST_SORTS, openPhoto, closePhoto, addressLines, setRates, shrinkImage, photoUrl, productMedia, visibleArea, toast, openThread, RATES, COUNTRIES, MORE_COUNTRIES, OTHER, countryName, destinationPicker, hasRate, CATEGORIES, quote, money, esc, date, displayTime, displayTimeZone, timeZoneNote, trackingUrl, fullLink, api, logout, renderLogin, mountCalculator, countryOptions, categoryOptions, $, $$ };
 })();

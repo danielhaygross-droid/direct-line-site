@@ -13,7 +13,7 @@ test('shipping rates are no longer in the public files clients download', () => 
   assert.doesNotMatch(portal, /viewRates|#\/rates|Shipping rates/);
   assert.equal(SHIPPING_RATES.US.general, 18);
   assert.equal(SHIPPING_RATES.FR.eu, true);
-  assert.match(read('server/portal.mjs'), /rates: shippingRatesNow\(\)/);
+  assert.match(read('server/portal.mjs'), /rates: await shippingRatesForAdmin\(DB\)/);
 });
 
 test('Q4 peak: +$1/kg on every lane until 1 Jan 2027, then the normal rates (supplier table, 1 Dec 2026)', () => {
