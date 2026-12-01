@@ -76,14 +76,16 @@
   const unreadTotal = () => S.orders.reduce((t, x) => t + (x.unreadMessages || 0), 0);
   // ----- new updates on an order (Erwin, 2 Nov 2026) -----
   // The server sends each order's client / supplier updates of the last 30 days. Seen or not is the dashboard bell's
-  // read state (same browser, same keys): opening an order here clears it in the bell, "Mark all as read" there clears it here.
-  const readState = () => { try { let at = JSON.parse(localStorage.getItem('dl_notif_read_at')); if (at === null) { at = Date.now(); localStorage.setItem('dl_notif_read_at', JSON.stringify(at)); } return { at, ids: new Set(JSON.parse(localStorage.getItem('dl_notif_read_ids')) || []) }; } catch (e) { return { at: Date.now(), ids: new Set() }; } };
+  // read state: kept on the server per admin login (30 Nov 2026, same on every device, /p/read-sync.js) with a copy in this
+  // browser. Opening an order here clears it in the bell and on the other devices, "Mark all as read" there clears it here.
+  const readState = () => { try { let at = JSON.parse(localStorage.getItem('dl_notif_read_at')); if (at === null) at = Date.now(); return { at, ids: new Set(JSON.parse(localStorage.getItem('dl_notif_read_ids')) || []) }; } catch (e) { return { at: Date.now(), ids: new Set() }; } };
   let readCache = null;
   const freshRead = () => { readCache = readState(); return readCache; };
   const newUpdates = o => { const r = readCache || freshRead(); return (o.updates || []).filter(u => u.at * 1000 > r.at && !r.ids.has('ev-' + u.id)); };
   const lastNew = o => newUpdates(o)[0]?.at || 0;
-  // New orders (Erwin, 11 Nov 2026: "I can't tell which are the newest orders"): sent by a client and not opened here yet.
-  const isNewOrder = o => newUpdates(o).some(u => u.kind === 'created');
+  // New orders (Erwin, 11 Nov 2026: "I can't tell which are the newest orders"): sent by a client, not opened by this admin on
+  // any device, and still waiting (30 Nov 2026: once it is In progress or later it is not new any more).
+  const isNewOrder = o => o.status === 'pending' && newUpdates(o).some(u => u.kind === 'created');
   const updateLabel = u => u.kind === 'created' ? ['New order', 'gold'] : u.kind === 'duplicate' ? ['Possible duplicate', 'red'] : u.kind === 'message' ? ['New message', 'blue'] : u.kind === 'revision_requested' ? ['Cost revision requested', 'orange']
     : u.kind === 'claim' ? ['Problem reported', 'red'] : u.kind === 'tracking' ? ['Tracking added', 'mint'] : u.kind === 'photo' ? [u.detail === 'removed' ? 'Photo removed' : 'Photo added', 'orange']
     : u.kind === 'supplier_sheet' ? (/"f":"dup_tracking"/.test(u.detail || '') ? ['Same tracking as another order', 'red'] : /"f":"dup_order"/.test(u.detail || '') ? ['Twice in the sheet', 'red'] : /"f":"cancel_fee"/.test(u.detail || '') ? ['Supplier cancellation fee', 'red']
@@ -102,6 +104,7 @@
     const ids = (o?.updates || []).map(u => 'ev-' + u.id); if (!ids.length) return;
     const r = readState(), add = ids.filter(id => !r.ids.has(id)); if (!add.length) return;
     try { localStorage.setItem('dl_notif_read_ids', JSON.stringify([...r.ids, ...add].slice(-2000))); } catch (e) { /* private mode */ }
+    window.DLReadSync?.seen(add);
     readCache = null; tell({ type: 'dl-followups', unread: unreadTotal() }); if (S.tab === 'orders') renderList();
   }
 
@@ -128,7 +131,8 @@
   // What the supplier paid us so far (Supplier share payments): comes off Our earnings (16 Nov 2026).
   async function loadSharePaid() { try { S.sharePaid = (await api('/admin/supplier-share')).paid || 0; } catch (e) { S.sharePaid = S.sharePaid || 0; } }
   async function loadAll() {
-    const [ov, o, p, c, stores, archived] = await Promise.all([api('/admin/overview'), api('/admin/orders'),api('/admin/products'),api('/admin/claims'),api('/admin/client-stores'),api('/admin/orders?archived=1'), loadReceipts(), loadSharePaid()]);
+    // Seen state from the server first (same New orders / New updates on every device, 30 Nov 2026).
+    const [ov, o, p, c, stores, archived] = await Promise.all([(window.DLReadSync ? window.DLReadSync.sync(true).then(() => { readCache = null; }, () => {}) : Promise.resolve()).then(() => api('/admin/overview')), api('/admin/orders'),api('/admin/products'),api('/admin/claims'),api('/admin/client-stores'),api('/admin/orders?archived=1'), loadReceipts(), loadSharePaid()]);
     S.ov = ov; S.orders = o.orders;
     // Orders the client's credit already covers are not owed (12 Nov 2026): flagged once here, read by tags and filters.
     window.DLPayOrders.markCovered(S.orders, id => ov.clients.find(c => c.id === id)?.outstanding ?? Infinity, () => [], id => Math.round(((ov.cancelled?.clients || []).find(r => r.clientId === id)?.feesOwed || 0) * 100)); S.archivedOrders = archived.orders; S.products=p.products; S.claims=c.claims;S.stores=stores.stores; window.DL.setRates(ov.rates);

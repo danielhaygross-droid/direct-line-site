@@ -67,15 +67,17 @@ console.log('PASS notification history: pages, search; each admin order carries 
 try {
   for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
     const tag = `${lang}-${width}`;
-    // Admin: nothing read yet in this browser.
+    // Admin: nothing read yet (seen state is kept on the server per admin login since 30 Nov 2026: start each round empty).
+    await DB.prepare('DELETE FROM admin_read_state').run();
     let ctx = await session(admin, width); await ctx.addInitScript(() => { if (!sessionStorage.getItem('dl_t')) { sessionStorage.setItem('dl_t', '1'); localStorage.setItem('dl_notif_read_at', '1'); localStorage.removeItem('dl_notif_read_ids'); } });
     let page = await ctx.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=orders]');
     await ui.locator('[data-tab=orders]').click(); await ui.waitForSelector('[data-sort=admin-orders-2]'); await page.waitForTimeout(500);
     assert.equal(await ui.locator('[data-sort=admin-orders-2]').inputValue(), 'updates', tag + ' new updates first by default');
     assert.equal(await ui.locator('[data-filter=updates] span').innerText(), '3', tag + ' 3 orders with updates');
-    // New orders (11 Nov 2026): only orders a client sent that aren't opened yet; all 3 here.
-    assert.equal(await ui.locator('[data-filter=neworders] span').innerText(), '3', tag + ' 3 new orders');
+    // New orders (11 Nov 2026): only orders a client sent that aren't opened yet and still waiting (30 Nov 2026): A is
+    // already In progress, so B and C.
+    assert.equal(await ui.locator('[data-filter=neworders] span').innerText(), '2', tag + ' 2 new orders (A is In progress)');
     assert.equal(await ui.locator('[data-filter=neworders]').innerText().then(t => t.replace(/\s*\d+$/, '')), lang === 'he' ? 'הזמנות חדשות' : 'New orders', tag + ' New orders label');
     const refs = await ui.locator('tbody tr[data-open-order]').evaluateAll(rs => rs.map(r => r.dataset.openOrder));
     assert.equal(Number(refs[0]), B.id, tag + ' B (latest update) first');
@@ -85,10 +87,10 @@ try {
     await ui.locator(`tr[data-open-order="${B.id}"] td.wide`).click(); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
     assert.equal(await ui.locator(`tr[data-open-order="${B.id}"] .upd-tag`).count(), 0, tag + ' opening B clears its tags');
     assert.equal(await ui.locator('[data-filter=updates] span').innerText(), '2', tag + ' 2 left');
-    assert.equal(await ui.locator('[data-filter=neworders] span').innerText(), '2', tag + ' 2 new orders left');
+    assert.equal(await ui.locator('[data-filter=neworders] span').innerText(), '1', tag + ' 1 new order left');
     await ui.locator('[data-filter=neworders]').click(); await page.waitForTimeout(300);
     const newRows = await ui.locator('tbody tr[data-open-order]').evaluateAll(rs => rs.map(r => Number(r.dataset.openOrder)));
-    assert.deepEqual(newRows.sort(), [A.id, C.id].sort(), tag + ' New orders shows only the unopened orders');
+    assert.deepEqual(newRows, [C.id], tag + ' New orders shows only the unopened waiting order');
     await page.screenshot({ path: path.join(out, `${tag}-admin-neworders.png`) });
     await ui.locator('[data-filter=all]').click(); await page.waitForTimeout(200);
     assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem('dl_notif_read_ids')))).length >= 2, tag + ' shared with the bell');
