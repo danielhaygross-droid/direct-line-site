@@ -17,7 +17,8 @@
   let readAt = store.get('dl_notif_read_at', Date.now());
   let badgeAt = store.get('dl_notif_badge_at', readAt);
   const readIds = new Set(store.get('dl_notif_read_ids', []));
-  if (firstRun) { store.set('dl_notif_read_at', readAt); store.set('dl_notif_badge_at', badgeAt); }
+  // The real "seen up to" time comes from the server (read-sync.js, same on every device); only the badge time is per device.
+  if (firstRun) store.set('dl_notif_badge_at', badgeAt);
   const todoTimes = store.get('dl_todo_times', {});
 
   // events: the newest page (refreshed every 30s); older: pages loaded with "Load older"; found: search results.
@@ -35,6 +36,7 @@
       if (n?.ok) { events = n.items; if (!older.length) hasMore = !!n.hasMore; }
       if (o?.ok) portal = o;
     } catch (e) { return; }
+    window.DLReadSync?.sync().then(fromStore);
     const fresh = events.filter(e => !known.has(e.id));
     fresh.forEach(e => known.add(e.id));
     update();
@@ -147,7 +149,9 @@
     const n = await api(new URLSearchParams({ q, limit: 100 })); if (!n?.ok) return;
     found = { q, items: n.items, more: n.hasMore }; update();
   }
-  function markRead(n) { readIds.add(n.id); store.set('dl_notif_read_ids', [...readIds].slice(-2000)); update(); }
+  function markRead(n) { readIds.add(n.id); store.set('dl_notif_read_ids', [...readIds].slice(-2000)); update(); if (/^ev-\d+$/.test(n.id)) window.DLReadSync?.seen([n.id]).then(fromStore); }
+  // After the server's state reached this browser (no storage event in the same page).
+  function fromStore(changed) { if (!changed) return; readAt = store.get('dl_notif_read_at', readAt); readIds.clear(); store.get('dl_notif_read_ids', []).forEach(id => readIds.add(id)); update(); }
 
   // ----- bell -----
   const old = $('.notifications');
@@ -160,7 +164,7 @@
   const panel = DLNotify.panel({
     anchor: bell,
     onItem: n => { markRead(n); openItem(n); },
-    onMarkAll: () => { readAt = Date.now(); readIds.clear(); store.set('dl_notif_read_at', readAt); store.set('dl_notif_read_ids', []); update(); },
+    onMarkAll: () => { readAt = Date.now(); readIds.clear(); store.set('dl_notif_read_at', readAt); store.set('dl_notif_read_ids', []); update(); window.DLReadSync?.markAll(readAt).then(fromStore); },
     onOpen: () => { badgeAt = Date.now(); store.set('dl_notif_badge_at', badgeAt); update(); load(true); },
     footer: () => L('Client activity updates by itself every 30 seconds.', 'פעילות לקוחות מתעדכנת אוטומטית כל 30 שניות.'),
     kinds: KINDS, onSearch: search, onLoadMore: loadOlder, hasMore: () => (found ? found.more : hasMore),

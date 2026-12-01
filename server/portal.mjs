@@ -228,6 +228,10 @@ SCHEMA.push(`CREATE TABLE IF NOT EXISTS admin_impersonation_log (
   'CREATE INDEX IF NOT EXISTS admin_impersonation_log_client_idx ON admin_impersonation_log (client_id, created_at)',
   // When the client last used the portal (updated at most every 5 minutes; admins viewing it don't count).
   'ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at INTEGER');
+// Seen / not seen for the admin bell and Client orders (30 Nov 2026: "New orders" showed 43 on Erwin's phone, 3 on his PC):
+// kept per admin login on the server, so every device shows the same. read_at (ms): everything older is seen; ids: 'ev-<event id>' opened one by one.
+SCHEMA.push(`CREATE TABLE IF NOT EXISTS admin_read_state (
+  admin_id INTEGER PRIMARY KEY, read_at DOUBLE PRECISION NOT NULL, ids TEXT NOT NULL DEFAULT '[]', updated_at INTEGER NOT NULL)`);
 // Every change to a recorded payment is kept: what it was, what it became, and when.
 SCHEMA.push(`CREATE TABLE IF NOT EXISTS payment_edits (
   id SERIAL PRIMARY KEY, payment_id INTEGER NOT NULL REFERENCES client_payments(id), field TEXT NOT NULL,
@@ -1345,6 +1349,22 @@ async function routePortal(request, url, ctx, meta) {
   }
   if (path === '/admin/google-sheets/retry' && method === 'POST') {
     return json({ ok: true, ...(await retryPendingGoogleSheetOrders(DB, env)) });
+  }
+  // Admin seen state (shared by all devices of the same admin login). POST { at?, ids? } merges: the later read_at wins, ids are added.
+  if (path === '/admin/read-state' && (method === 'GET' || method === 'POST')) {
+    const me = Number(who.adminId || 0), row = await DB.prepare('SELECT read_at, ids FROM admin_read_state WHERE admin_id = ?').bind(me).first();
+    let at = row ? Number(row.read_at) : 0, ids = []; try { ids = row ? JSON.parse(row.ids) : []; } catch (e) { ids = []; }
+    if (method === 'POST') {
+      const body = await readBody(request), t = Number(body?.at);
+      if (Number.isFinite(t) && t > 0 && t <= Date.now() + 60000) at = Math.max(at, t);
+      if (!at) at = Date.now();
+      const add = (Array.isArray(body?.ids) ? body.ids : []).map(String).filter(x => /^ev-\d{1,12}$/.test(x));
+      const have = new Set(ids); for (const x of add) if (!have.has(x)) { have.add(x); ids.push(x); }
+      ids = ids.slice(-3000);
+      await DB.prepare('INSERT INTO admin_read_state (admin_id, read_at, ids, updated_at) VALUES (?,?,?,?) ON CONFLICT(admin_id) DO UPDATE SET read_at=excluded.read_at, ids=excluded.ids, updated_at=excluded.updated_at')
+        .bind(me, at, JSON.stringify(ids), now()).run();
+    }
+    return json({ ok: true, at: at || null, ids });
   }
   // Admin bell (2 Nov 2026: "very difficult to re-track old notifications"): ?before=&beforeId= (the oldest one shown) loads
   // older pages, ?q= searches

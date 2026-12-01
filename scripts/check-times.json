@@ -39,6 +39,7 @@
  "check-order-list-size.mjs": 13,
  "check-order-period.mjs": 150,
  "check-order-updates.mjs": 28,
+ "check-same-new-orders.mjs": 27,
  "check-orders-earnings.mjs": 15,
  "check-orders-status.mjs": 45,
  "check-overview-money.mjs": 16,
