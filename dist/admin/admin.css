@@ -311,3 +311,5 @@ dialog.cxw::backdrop{background:rgba(17,27,39,.45)}
 .gs-empty{padding:12px 10px;color:var(--muted)}
 .gs-flash{outline:2px solid var(--gold);outline-offset:2px}
 @media (max-width:760px){.adm-actions,.gs{width:100%}.gs-field kbd{display:none}}
+/* QA 2 Dec 2026: "No tracking yet" may wrap (it was cut with … in the phone card). */
+.ord-cell .t-main small.no-trk{white-space:normal;overflow:visible}
