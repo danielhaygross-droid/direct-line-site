@@ -1062,7 +1062,7 @@
           <label class="field"><span>Destination</span><select name="country">${codes.map(c => `<option value="${c}"${c === (keep.country || 'US') ? ' selected' : ''}>${esc(label(c))}</option>`).join('')}</select></label>
           <label class="field"><span>Product type</span><select name="category">${categoryOptions(keep.category || 'general')}</select></label>
           <label class="field"><span>Weight (kg)</span><input name="weight" type="number" min="0" step="0.01" placeholder="e.g. 0.25" value="${esc(keep.weight || '')}"></label>
-          <div class="field"><span>Size L × W × H (cm)</span><div class="dims"><input name="l" type="number" min="0" placeholder="L" aria-label="Length" value="${esc(keep.l || '')}"><input name="w" type="number" min="0" placeholder="W" aria-label="Width" value="${esc(keep.w || '')}"><input name="h" type="number" min="0" placeholder="H" aria-label="Height" value="${esc(keep.h || '')}"></div></div>
+          <div class="field"><span>Size L × W × H (cm)</span><div class="dims"><input name="l" type="number" min="0" placeholder="Length" aria-label="Length" value="${esc(keep.l || '')}"><input name="w" type="number" min="0" placeholder="Width" aria-label="Width" value="${esc(keep.w || '')}"><input name="h" type="number" min="0" placeholder="Height" aria-label="Height" value="${esc(keep.h || '')}"></div></div>
           <label class="field"><span>Product price (USD) <small>optional, adds the product to the cost</small></span><span class="money"><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 10" value="${esc(keep.price || '')}"></span></label>
         </form>
         <div class="calc-out" data-calc-out><small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div></div>
@@ -1074,7 +1074,7 @@
           <div class="full set-actions"><button class="btn btn-primary" type="submit">Save destination</button><button class="btn" type="button" data-dest-cancel>Cancel</button><p class="form-msg" data-dest-msg></p></div>
           <p class="note full">Type the real rate per kg. The Q4 +$1 is not added to custom destinations.</p>
         </form>
-        ${customs.length ? `<div class="dest-list"><h4>Custom destinations</h4>${customs.map(c => `<div class="dest-row"><span>${esc(countryName(c))} (${c})</span><small dir="ltr">${money(RATES[c].general)} / ${money(RATES[c].battery)} / ${money(RATES[c].cosmetic)} per kg</small>${RATES[c].eu ? '<small>EU tax</small>' : ''}<button type="button" class="btn btn-sm btn-ghost" data-dest-remove="${c}">Remove</button></div>`).join('')}</div>` : ''}`;
+        ${customs.length ? `<div class="dest-list"><h4>Custom destinations</h4>${customs.map(c => `<div class="dest-row"><span>${esc(countryName(c))} (${c})</span><small dir="ltr">${money(RATES[c].general)} / ${money(RATES[c].battery)} / ${money(RATES[c].cosmetic)} per kg</small>${RATES[c].eu ? '<small>EU tax</small>' : ''}<button type="button" class="btn btn-sm" data-dest-remove="${c}">Remove</button></div>`).join('')}</div>` : ''}`;
   }
   function bindCalc() {
     const card = $('[data-calc-card]'), c = $('[data-calc]'), out = $('[data-calc-out]'), cents = v => Math.round(v * 100);

@@ -64,6 +64,13 @@ try {
     assert.ok(t.includes('$10.00') && t.includes('$5.90'), tag + ': product + shipping shown ' + t);
     assert.ok(t.includes('$' + pay) && t.includes('$' + feeS), tag + ': client pays ' + pay + ' with fee ' + feeS + ' | ' + t);
     assert.equal(flat(await out.locator('strong').innerText()), '$15.90', tag + ': Cost is the big number');
+    // layout: phone fields stack full width, size boxes as tall as the others, hint under the price input, Hebrew placeholder
+    const box = async sel => calc().locator(sel).boundingBox(), full = (await box('[name=country]')).width;
+    if (w === 390) { for (const n of ['category', 'weight', 'price']) assert.ok(Math.abs((await box(`[name=${n}]`)).width - full) < 2, tag + ': ' + n + ' full width'); assert.ok(full > 300, tag + ': destination wide enough'); }
+    assert.ok((await box('[name=l]')).height >= 43, tag + ': size boxes tall enough');
+    if (lang === 'he') assert.equal(await calc().locator('[name=price]').getAttribute('placeholder'), 'למשל 10', tag + ': price placeholder in Hebrew');
+    const hint = await calc().locator('.field:has([name=price]) small').boundingBox();
+    assert.ok(hint.y + hint.height <= (await box('[name=price]')).y + 1, tag + ': price hint is above the input, on its own line');
     await out.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-price.png`) });
     // 2) estimates are marked
     assert.match(await calc().locator('[name=country] option[value=AT]').innerText(), lang === 'en' ? /\(estimate\)/ : /הערכה/, tag + ': estimate marked');
