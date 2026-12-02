@@ -135,7 +135,7 @@
     const [ov, o, p, c, stores, archived] = await Promise.all([(window.DLReadSync ? window.DLReadSync.sync(true).then(() => { readCache = null; }, () => {}) : Promise.resolve()).then(() => api('/admin/overview')), api('/admin/orders'),api('/admin/products'),api('/admin/claims'),api('/admin/client-stores'),api('/admin/orders?archived=1'), loadReceipts(), loadSharePaid()]);
     S.ov = ov; S.orders = o.orders;
     // Orders the client's credit already covers are not owed (12 Nov 2026): flagged once here, read by tags and filters.
-    window.DLPayOrders.markCovered(S.orders, id => ov.clients.find(c => c.id === id)?.outstanding ?? Infinity, () => [], id => Math.round(((ov.cancelled?.clients || []).find(r => r.clientId === id)?.feesOwed || 0) * 100)); S.archivedOrders = archived.orders; S.products=p.products; S.claims=c.claims;S.stores=stores.stores; window.DL.setRates(ov.rates);
+    window.DLPayOrders.markCovered(S.orders, id => ov.clients.find(c => c.id === id)?.outstanding ?? Infinity, () => [], id => Math.round(((ov.cancelled?.clients || []).find(r => r.clientId === id)?.feesOwed || 0) * 100)); S.archivedOrders = archived.orders; S.products=p.products; S.claims=c.claims;S.stores=stores.stores; window.DL.setRates(ov.rates, ov.shipping?.options);
     if (S.filter === null) S.filter = S.orders.some(x => newUpdates(x).length) ? 'all' : S.orders.some(x => x.status === 'cancellation_requested') ? 'cancellation_requested' : S.orders.some(x => x.unreadMessages) ? 'followups' : S.orders.some(x => x.status === 'pending') ? 'pending' : 'all';
     renderKpis();
     tell({ type: 'dl-followups', unread: unreadTotal() });
@@ -917,15 +917,7 @@
         </form>
         <p class="note set-note">The fee is already inside the product cost the client pays, so clients don’t see it. Changes apply to new orders only. Size-based weight = L × W × H ÷ divisor (6000 until the supplier confirms).</p>
       </section>
-      <section class="card card-pad"><h3 class="form-sec">Shipping calculator</h3>
-        <form class="form-grid" data-calc onsubmit="return false">
-          <label class="field"><span>Destination</span><select name="country">${rated.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join('')}</select></label>
-          <label class="field"><span>Product type</span><select name="category">${categoryOptions('general')}</select></label>
-          <label class="field"><span>Weight (kg)</span><input name="weight" type="number" min="0" step="0.01" placeholder="e.g. 0.25"></label>
-          <div class="field"><span>Size L × W × H (cm)</span><div class="dims"><input name="l" type="number" min="0" placeholder="L" aria-label="Length"><input name="w" type="number" min="0" placeholder="W" aria-label="Width"><input name="h" type="number" min="0" placeholder="H" aria-label="Height"></div></div>
-        </form>
-        <div class="calc-out" data-calc-out><small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div></div>
-      </section>`) + panel('bank', ' one', `
+      <section class="card card-pad" data-calc-card><h3 class="form-sec">Shipping calculator</h3><div data-ship-root></div></section>`) + panel('bank', ' one', `
       <section class="card card-pad"><h3 class="form-sec">How clients pay (bank details)</h3>
         <form class="form-grid set-bank" id="bank-form" novalidate>
           ${BANK_UI.map(([k, label]) => `<label class="field${k === 'bank_address' || k === 'bank_reference' ? ' wide' : ''}"><span>${label}</span><input name="${k}" type="text" maxlength="200" value="${esc(s[k] ?? '')}"></label>`).join('')}
@@ -1060,6 +1052,16 @@
       pb.disabled = false;
     });
   }
+  // Shipping calculator (Fees & settings): the shared smart calculator (dist/p/ship-calc.js): compare countries, size helper,
+  // order check, presets, Options. Admin sees our fee ("Client pays"); the supplier's copy never does.
+  const shipState = {};
+  function bindCalc() {
+    const root = $('[data-ship-root]'); if (!root || !window.DLShip) return;
+    const adopt = d => { S.ov.shipping = { ...(S.ov.shipping || {}), ...d }; S.ov.rates = d.rates; window.DL.setRates(d.rates, d.options); };
+    window.DLShip.mount(root, { role: 'admin', money, toast, base: '/admin/shipping', state: shipState, storageKey: 'dl_calc_history_admin',
+      data: S.ov.shipping, onData: adopt, call: (path, o) => api(path, o),
+      fee: () => { const v = S.ov.shipping?.options?.ourFee; return v != null ? Number(v) : (Number(S.ov.settings?.commission_per_order) || 0); } });
+  }
   function bindSettings() {
     bindSetTabs();
     bindStorage();
@@ -1108,12 +1110,7 @@
       try { await api('/admin/settings', { method: 'POST', body: { commission_per_order: f.commission_per_order.value, supplier_bonus_per_order: f.supplier_bonus_per_order.value, volumetric_divisor: f.volumetric_divisor.value, subscription_price: f.subscription_price.value, subscription_usd: f.subscription_usd.value } }); m.textContent = 'Saved. New orders use the new fee.'; m.className = 'form-msg ok'; await loadAll(); }
       catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
     });
-    const c = $('[data-calc]'), out = $('[data-calc-out]');
-    const upd = () => {
-      const q = quote({ country: c.country.value, category: c.category.value, weightKg: c.weight.value, lengthCm: c.l.value, widthCm: c.w.value, heightCm: c.h.value, divisor: divisor() });
-      out.innerHTML = q ? `<small>Shipping fee to ${esc(countryName(c.country.value))}</small><strong>${money(q.total)}</strong><div class="bd">${q.chargeable} kg${q.usedVolumetric ? ' (size-based)' : ''} × ${money(q.perKg)}/kg = ${money(q.freight)} + ${money(q.registration)} registration${q.euTax ? ` + ${money(q.euTax)} EU tax` : ''}${q.estimated ? '<br>Estimated rate (not confirmed by the supplier yet).' : ''}</div>` : '<small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div>';
-    };
-    c.addEventListener('input', upd); c.addEventListener('change', upd);
+    bindCalc();
   }
 
   // "Tell the supplier on WhatsApp" (Erwin, 28 Oct 2026): opens the admin's own WhatsApp with the message written;
@@ -1251,7 +1248,7 @@
       if (q && (f.shippingFee.value === '' || f.shippingFee.value === auto)) { f.shippingFee.value = qs; auto = qs; }
       $('[data-bill-hint]', f).innerHTML = !q ? '' : f.shippingFee.value === qs ? 'from our rates' : `<button type="button" class="back" style="margin:0" data-bill-use="${qs}">use ${money(q.total)}</button>`;
       const pc = parseFloat(f.productCost.value), sh = parseFloat(f.shippingFee.value), have = Number.isFinite(pc) || Number.isFinite(sh);
-      $('[data-bill-out]', f).innerHTML = `<small>Client pays</small><strong>${have ? money((pc || 0) + (sh || 0)) : '—'}</strong><div class="bd">${q ? `Shipping: ${q.chargeable} kg${q.usedVolumetric ? ' (by size)' : ''} × ${money(q.perKg)}/kg + ${money(q.registration)} registration${q.euTax ? ` + ${money(q.euTax)} EU tax` : ''}${q.estimated ? ' · estimated rate' : ''}` : 'Enter the weight to work out shipping from our rates.'}${Number.isFinite(pc) ? ` · Product ${money(pc)}` : ''}</div>`;
+      $('[data-bill-out]', f).innerHTML = `<small>Client pays</small><strong>${have ? money((pc || 0) + (sh || 0)) : '—'}</strong><div class="bd">${q ? `Shipping: ${q.chargeable} kg${q.usedVolumetric ? ' (by size)' : ''} × ${money(q.perKg)}/kg + ${money(q.registration)} registration${q.euTax ? ` + ${money(q.euTax)} EU tax` : ''}${q.peak ? ' · Q4 peak rate' : ''}${q.estimated ? ' · estimated rate' : ''}` : 'Enter the weight to work out shipping from our rates.'}${Number.isFinite(pc) ? ` · Product ${money(pc)}` : ''}</div>`;
     };
     f.addEventListener('input', e => { if (e.target.name === 'shippingFee') auto = null; upd(); });
     f.addEventListener('change', upd);

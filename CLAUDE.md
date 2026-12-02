@@ -24,6 +24,14 @@ Erwin builds and runs the **Direct Line** client portal + admin dashboard (owner
 - Commit with a message file (`git commit -F file`), `git push -u origin <branch>`, then `gh pr create --repo danielhaygross-droid/direct-line-site --base main --head <branch> --title ... --body-file ...`, wait for the checks (`gh pr checks N --repo ...`), merge with `gh pr merge N --repo danielhaygross-droid/direct-line-site --merge`, then confirm the live `?v=` number with curl on https://direct-line-control.vercel.app.
 - Use the commit/PR attribution lines the session's system reminder gives. Update `HANDOFF.md` in the same PR.
 
+## Save usage (standard for every session)
+- Graphify first (`graphify query "<question>"` from `continuation/`), then a tight Grep, then Read with offset/limit; never read whole `dist` bundles.
+- Cheaper subagents when it fits (sonnet / haiku): `report-writer`, `design-reviewer`, `sheet-checker`, Explore. Do the building yourself.
+- Use the skills and md files (`HANDOFF.md`, `docs/handoff/`, `.claude/skills/`) instead of re-deriving how things work.
+- Page text (`get_page_text`, Playwright `innerText`) over screenshots; screenshots only for the final design look.
+- Batch tool calls; run only the checks for the changed area, once, locally (GitHub runs the rest).
+- Short replies.
+
 ## Gotchas
 - Files use CRLF; Python edit scripts must keep line endings (`newline=''`, detect `\r\n`). Backslashes in shell heredocs get mangled — write scripts with the Write tool, or use `chr(92)`.
 - Never inline `<script>` (CSP). Don't touch `claude/VERCEL_MIGRATION_STATUS.md` (another session edits it).

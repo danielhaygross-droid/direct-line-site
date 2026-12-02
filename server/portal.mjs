@@ -251,31 +251,9 @@ SCHEMA.push(`WITH flag AS (INSERT INTO portal_settings (key, value) VALUES ('tea
   UPDATE users SET role = 'supplier', owner = FALSE, session_version = session_version + 1 WHERE EXISTS (SELECT 1 FROM flag) AND role = 'admin'
     AND encode(sha256(convert_to(LOWER(username), 'UTF8')), 'hex') = '243a5a4f4e3a27de86391f07cf058a7b0b73ce46069bf84df749306298560f4f'`);
 
-export const SHIPPING_RATES = {
-    US: { name: 'United States', general: 18, battery: 20, cosmetic: 23 },
-    UK: { name: 'United Kingdom', general: 10, battery: 12, cosmetic: 15 },
-    CA: { name: 'Canada', general: 15, battery: 17, cosmetic: 20 },
-    AU: { name: 'Australia', general: 15, battery: 17, cosmetic: 20 },
-    DE: { name: 'Germany', general: 10, battery: 12, cosmetic: 15, eu: true },
-    IT: { name: 'Italy', general: 10, battery: 12, cosmetic: 15, eu: true },
-    FR: { name: 'France', general: 13, battery: 15, cosmetic: 17, eu: true },
-    ES: { name: 'Spain', general: 15, battery: 17, cosmetic: 20, eu: true },
-    NL: { name: 'Netherlands', general: 15, battery: 17, cosmetic: 20, eu: true },
-    IL: { name: 'Israel', general: 18, battery: 20, cosmetic: 22 },
-    // Not on the supplier's sheet yet. Estimated from the supplier's own rates:
-    // EU countries use the highest EU level (+ EU tax); non-EU Europe uses the UK level.
-    AT: { name: 'Austria', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    BE: { name: 'Belgium', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    BG: { name: 'Bulgaria', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    CZ: { name: 'Czechia', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    DK: { name: 'Denmark', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    LV: { name: 'Latvia', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    PL: { name: 'Poland', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    PT: { name: 'Portugal', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    SK: { name: 'Slovakia', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
-    CH: { name: 'Switzerland', general: 10, battery: 12, cosmetic: 15, est: true },
-    NO: { name: 'Norway', general: 10, battery: 12, cosmetic: 15, est: true },
-  };
+// Shipping rates, the peak surcharge, the calculator Options and the supplier / admin calculator routes live in server/shipping.mjs.
+import { SHIPPING_RATES, SHIPPING_PEAK, shippingRatesNow, CUSTOM_RATES_KEY, CUSTOM_COUNTRIES, customShippingRates, shippingRatesForAdmin, customRateError, shippingCatalog, routeShipping } from './shipping.mjs';
+export { SHIPPING_RATES, SHIPPING_PEAK, shippingRatesNow, CUSTOM_RATES_KEY, CUSTOM_COUNTRIES, customShippingRates, shippingRatesForAdmin, customRateError };
 // Bank details clients see on Payments → "How to pay" (item #5). Editable in admin Fees & settings.
 export function addressError(body) {
   if (!String(body.destination || '').trim() || body.destination === '__other') return 'Please choose a country.';
@@ -492,7 +470,7 @@ const round2 = v => Math.round(Number(v || 0) * 100) / 100;
 
 async function getSettings(DB) {
   const rows = (await DB.prepare('SELECT key, value FROM portal_settings').all()).results || [];
-  return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map(r => [r.key, r.value])) };
+  return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.filter(r => r.key !== 'custom_shipping_rates' && !r.key.startsWith('shipping_')).map(r => [r.key, r.value])) };
 }
 function orderOut(r) {
   const price = Number(r.price || 0), sell = r.selling_price === null ? null : Number(r.selling_price);
@@ -1239,6 +1217,26 @@ async function routePortal(request, url, ctx, meta) {
     const a = who.adminId ? await DB.prepare('SELECT display_name FROM users WHERE id = ?').bind(who.adminId).first() : null;
     const r = await routeReceiptsAdmin(request, path, ctx, { adminName: a?.display_name || 'Direct Line' }); if (r) return r;
   }
+  // Smart shipping calculator: Options, presets, order check (admins only). server/shipping.mjs
+  if (path.startsWith('/admin/shipping/') || path === '/admin/shipping') {
+    const a = who.adminId ? await DB.prepare('SELECT display_name FROM users WHERE id = ?').bind(who.adminId).first() : null;
+    const r = await routeShipping(request, path, ctx, { admin: true, by: a?.display_name || 'Admin' }); if (r) return r;
+  }
+  // Custom shipping destinations (admins only; never sent to clients).
+  if (path === '/admin/shipping-rates' && method === 'POST') {
+    const b = await readBody(request), v = customRateError(b);
+    if (typeof v === 'string') return json({ ok: false, error: v }, 400);
+    const all = await customShippingRates(DB); all[v.code] = v.rate;
+    await DB.prepare('INSERT INTO portal_settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(CUSTOM_RATES_KEY, JSON.stringify(all)).run();
+    return json({ ok: true, rates: await shippingRatesForAdmin(DB) });
+  }
+  if (path === '/admin/shipping-rates/remove' && method === 'POST') {
+    const code = String((await readBody(request)).country || '').toUpperCase(), all = await customShippingRates(DB);
+    if (!all[code]) return json({ ok: false, error: 'No custom rate for this country.' }, 404);
+    delete all[code];
+    await DB.prepare('INSERT INTO portal_settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(CUSTOM_RATES_KEY, JSON.stringify(all)).run();
+    return json({ ok: true, rates: await shippingRatesForAdmin(DB) });
+  }
   // Name and details printed at the top of every receipt (Fees & settings > Supplier).
   if (path === '/admin/receipt-issuer' && method === 'GET') { const v = async k => (await DB.prepare('SELECT value FROM portal_settings WHERE key = ?').bind(k).first())?.value || ''; return json({ ok: true, name: await v(ISSUER), details: await v(ISSUER_DETAILS) }); }
   if (path === '/admin/receipt-issuer' && method === 'POST') {
@@ -1322,7 +1320,7 @@ async function routePortal(request, url, ctx, meta) {
     const suppliers = users.filter(u => u.role === 'supplier').map(u => ({ id: u.id, username: u.username, name: u.display_name, position: u.position || '', role: 'supplier', active: u.active, archived: !!u.archived, lastLogin: u.last_login == null ? null : Number(u.last_login) }));
     // All clients together for the Overview: cancelled-order money and money per month (Erwin, 27 Oct 2026).
     const cancelled = await cancelledTotals(DB, clients), months = await moneyMonths(DB);
-    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, rates: SHIPPING_RATES, googleSheets: { configured: googleSheetsConfigured(env) } });
+    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, rates: await shippingRatesForAdmin(DB), shipping: await shippingCatalog(DB, { admin: true }), googleSheets: { configured: googleSheetsConfigured(env) } });
   }
   // ----- Daniel's stores (dashboard store list) -----
   if (path === '/admin/stores' && method === 'GET') {

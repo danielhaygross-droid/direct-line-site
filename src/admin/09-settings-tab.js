@@ -70,15 +70,7 @@
         </form>
         <p class="note set-note">The fee is already inside the product cost the client pays, so clients don’t see it. Changes apply to new orders only. Size-based weight = L × W × H ÷ divisor (6000 until the supplier confirms).</p>
       </section>
-      <section class="card card-pad"><h3 class="form-sec">Shipping calculator</h3>
-        <form class="form-grid" data-calc onsubmit="return false">
-          <label class="field"><span>Destination</span><select name="country">${rated.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join('')}</select></label>
-          <label class="field"><span>Product type</span><select name="category">${categoryOptions('general')}</select></label>
-          <label class="field"><span>Weight (kg)</span><input name="weight" type="number" min="0" step="0.01" placeholder="e.g. 0.25"></label>
-          <div class="field"><span>Size L × W × H (cm)</span><div class="dims"><input name="l" type="number" min="0" placeholder="L" aria-label="Length"><input name="w" type="number" min="0" placeholder="W" aria-label="Width"><input name="h" type="number" min="0" placeholder="H" aria-label="Height"></div></div>
-        </form>
-        <div class="calc-out" data-calc-out><small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div></div>
-      </section>`) + panel('bank', ' one', `
+      <section class="card card-pad" data-calc-card><h3 class="form-sec">Shipping calculator</h3><div data-ship-root></div></section>`) + panel('bank', ' one', `
       <section class="card card-pad"><h3 class="form-sec">How clients pay (bank details)</h3>
         <form class="form-grid set-bank" id="bank-form" novalidate>
           ${BANK_UI.map(([k, label]) => `<label class="field${k === 'bank_address' || k === 'bank_reference' ? ' wide' : ''}"><span>${label}</span><input name="${k}" type="text" maxlength="200" value="${esc(s[k] ?? '')}"></label>`).join('')}
@@ -213,6 +205,16 @@
       pb.disabled = false;
     });
   }
+  // Shipping calculator (Fees & settings): the shared smart calculator (dist/p/ship-calc.js): compare countries, size helper,
+  // order check, presets, Options. Admin sees our fee ("Client pays"); the supplier's copy never does.
+  const shipState = {};
+  function bindCalc() {
+    const root = $('[data-ship-root]'); if (!root || !window.DLShip) return;
+    const adopt = d => { S.ov.shipping = { ...(S.ov.shipping || {}), ...d }; S.ov.rates = d.rates; window.DL.setRates(d.rates, d.options); };
+    window.DLShip.mount(root, { role: 'admin', money, toast, base: '/admin/shipping', state: shipState, storageKey: 'dl_calc_history_admin',
+      data: S.ov.shipping, onData: adopt, call: (path, o) => api(path, o),
+      fee: () => { const v = S.ov.shipping?.options?.ourFee; return v != null ? Number(v) : (Number(S.ov.settings?.commission_per_order) || 0); } });
+  }
   function bindSettings() {
     bindSetTabs();
     bindStorage();
@@ -261,11 +263,6 @@
       try { await api('/admin/settings', { method: 'POST', body: { commission_per_order: f.commission_per_order.value, supplier_bonus_per_order: f.supplier_bonus_per_order.value, volumetric_divisor: f.volumetric_divisor.value, subscription_price: f.subscription_price.value, subscription_usd: f.subscription_usd.value } }); m.textContent = 'Saved. New orders use the new fee.'; m.className = 'form-msg ok'; await loadAll(); }
       catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
     });
-    const c = $('[data-calc]'), out = $('[data-calc-out]');
-    const upd = () => {
-      const q = quote({ country: c.country.value, category: c.category.value, weightKg: c.weight.value, lengthCm: c.l.value, widthCm: c.w.value, heightCm: c.h.value, divisor: divisor() });
-      out.innerHTML = q ? `<small>Shipping fee to ${esc(countryName(c.country.value))}</small><strong>${money(q.total)}</strong><div class="bd">${q.chargeable} kg${q.usedVolumetric ? ' (size-based)' : ''} × ${money(q.perKg)}/kg = ${money(q.freight)} + ${money(q.registration)} registration${q.euTax ? ` + ${money(q.euTax)} EU tax` : ''}${q.estimated ? '<br>Estimated rate (not confirmed by the supplier yet).' : ''}</div>` : '<small>Shipping fee</small><strong>—</strong><div class="bd">Enter a weight.</div>';
-    };
-    c.addEventListener('input', upd); c.addEventListener('change', upd);
+    bindCalc();
   }
 

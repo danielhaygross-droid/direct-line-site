@@ -288,7 +288,7 @@ select.sp-suggest{color:var(--dim);font-style:italic}
 @media(max-width:1180px){.sp-who{display:none}.sp-top{gap:16px}.sp-tab{padding:0 10px}}
 @media(max-width:860px){.sp-qgrid{grid-template-columns:1fr 1fr}.sp-qgrid>.sp-f:last-child{grid-column:1/-1}}
 @media(max-width:700px){
-  .sp-bottom{grid-template-columns:repeat(5,1fr)}.sp-bottom a span{font-size:11px;text-align:center;line-height:1.2}
+  .sp-bottom{grid-template-columns:repeat(6,1fr)}.sp-bottom a span{font-size:11px;text-align:center;line-height:1.2}
   .sp-rcard{padding:14px}.sp-rpic{width:64px;height:64px}
   .sp-qgrid,.sp-choices{grid-template-columns:1fr}
 }

@@ -1,6 +1,9 @@
 {
+ "check-smart-calculator.mjs": 45,
  "check-video-guides.mjs": 40,
  "check-account-statement.mjs": 39,
+ "check-q4-shipping-rates.mjs": 20,
+  "check-calculator-price.mjs": 25,
  "check-supplier-edit-anytime.mjs": 35,
  "check-admin-search.mjs": 20,
  "check-address-api.mjs": 3,

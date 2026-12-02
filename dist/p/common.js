@@ -3,7 +3,8 @@
   // Supplier shipping rates (USD per kg) are only sent to admins (from /api/portal/admin/overview),
   // so clients never see how shipping is priced. Admin pages fill this in with setRates().
   const RATES = {};
-  const setRates = r => { for (const k of Object.keys(RATES)) delete RATES[k]; Object.assign(RATES, r || {}); };
+  let OPTS = null; // calculator Options from the server (admin pages only); see dist/p/ship-calc.js
+  const setRates = (r, o) => { for (const k of Object.keys(RATES)) delete RATES[k]; Object.assign(RATES, r || {}); OPTS = o || null; };
   // Countries clients can pick, in order of how often we ship there. Ones without a
   // supplier rate yet still work: the client enters the price and we confirm shipping.
   const COUNTRIES = [
@@ -13,26 +14,26 @@
     ['BG', 'Bulgaria'], ['CZ', 'Czechia'], ['LV', 'Latvia'], ['PT', 'Portugal'], ['SK', 'Slovakia'],
     ['IL', 'Israel'],
   ];
+  // Extra destinations an admin can add in the shipping calculator (same codes as CUSTOM_COUNTRIES in server/portal.mjs). Not offered to clients.
+  const MORE_COUNTRIES = [
+    ['JP', 'Japan'], ['KR', 'South Korea'], ['SG', 'Singapore'], ['HK', 'Hong Kong'], ['AE', 'United Arab Emirates'], ['SA', 'Saudi Arabia'], ['TR', 'Turkey'], ['IN', 'India'], ['TH', 'Thailand'], ['MY', 'Malaysia'],
+    ['NZ', 'New Zealand'], ['ZA', 'South Africa'], ['MX', 'Mexico'], ['BR', 'Brazil'], ['SE', 'Sweden'], ['FI', 'Finland'], ['IE', 'Ireland'], ['GR', 'Greece'], ['RO', 'Romania'], ['HU', 'Hungary'],
+    ['HR', 'Croatia'], ['SI', 'Slovenia'], ['LT', 'Lithuania'], ['EE', 'Estonia'], ['LU', 'Luxembourg'], ['CY', 'Cyprus'], ['MT', 'Malta'], ['IS', 'Iceland'], ['UA', 'Ukraine'], ['RS', 'Serbia'],
+  ];
   const OTHER = '__other';
-  const countryName = code => (COUNTRIES.find(([c]) => c === code) || [])[1] || code;
+  const countryName = code => (COUNTRIES.find(([c]) => c === code) || MORE_COUNTRIES.find(([c]) => c === code) || [])[1] || code;
   const CATEGORIES = {
     general: 'General goods',
     battery: 'Battery / sensitive (electronics, magnets)',
     cosmetic: 'Cosmetics / liquids / food',
   };
-  const REGISTRATION_FEE = 4, EU_TAX = 4;
   const round2 = v => Math.round(v * 100) / 100;
 
   function quote({ country, category, weightKg, lengthCm, widthCm, heightCm, divisor = 6000 }) {
     const rate = RATES[country], perKg = rate && rate[category];
-    const actual = Number(weightKg) || 0;
-    if (!perKg || !(actual > 0)) return null;
-    const dims = [lengthCm, widthCm, heightCm].map(Number);
-    const volumetric = dims.every(d => d > 0) ? dims[0] * dims[1] * dims[2] / divisor : 0;
-    const chargeable = Math.max(actual, volumetric);
-    const freight = round2(perKg * chargeable);
-    const eu = rate.eu ? EU_TAX : 0;
-    return { total: round2(freight + REGISTRATION_FEE + eu), estimated: !!rate.est, perKg, chargeable: round2(chargeable * 1000) / 1000, volumetric: round2(volumetric * 1000) / 1000, usedVolumetric: volumetric > actual, freight, registration: REGISTRATION_FEE, euTax: eu };
+    if (!perKg || !(Number(weightKg) > 0)) return null;
+    // One calculation for every screen: dist/p/ship-calc.js (registration fee, EU tax, divisor, rounding come from the Options).
+    return window.DLShip.quote({ rates: RATES, options: { ...(OPTS || {}), divisorEffective: (OPTS && OPTS.divisor) || divisor } }, { country, category, weightKg, lengthCm, widthCm, heightCm });
   }
 
   // Thousands separators (4 Nov 2026): $1,829.20, the same in English and Hebrew.
@@ -187,7 +188,7 @@
       if (use) use.disabled = !q;
       if (!q) { out.innerHTML = '<span class="hint">Pick a destination and enter a weight to get a quote.</span>'; return; }
       out.innerHTML = `<span class="hint">Estimated shipping cost</span><strong>${money(q.total)}</strong>
-        <div class="breakdown">$${q.perKg}/kg × ${q.chargeable} kg${q.usedVolumetric ? ' (size-based weight)' : ''} = ${money(q.freight)} + $${q.registration} registration${q.euTax ? ' + $' + q.euTax + ' EU tax' : ''}${q.estimated ? '<br><b>Estimated rate</b>: the supplier hasn’t confirmed this country yet.' : ''}</div>`;
+        <div class="breakdown">$${q.perKg}/kg × ${q.chargeable} kg${q.usedVolumetric ? ' (size-based weight)' : ''} = ${money(q.freight)} + $${q.registration} registration${q.euTax ? ' + $' + q.euTax + ' EU tax' : ''}${q.peak ? '<br>Includes the Q4 peak rate (+$' + q.peak + '/kg until 1 January).' : ''}${q.estimated ? '<br><b>Estimated rate</b>: the supplier hasn’t confirmed this country yet.' : ''}</div>`;
     };
     $$('input,select', el).forEach(i => i.addEventListener('input', update));
     if (use) use.addEventListener('click', () => last && onUse(last.total));
@@ -526,5 +527,5 @@
   let markQueued = false;
   if (typeof MutationObserver === 'function') new MutationObserver(() => { if (markQueued) return; markQueued = true; requestAnimationFrame(() => { markQueued = false; markSortable(document); }); }).observe(document.documentElement, { childList: true, subtree: true });
   const idle = () => Date.now() - lastActive > 10 * 60 * 1000;
-  window.DL = { idle, shortTime, sortPick, sortList, setSort, sortKey, bySort, LIST_SORTS, openPhoto, closePhoto, addressLines, setRates, shrinkImage, photoUrl, productMedia, visibleArea, toast, openThread, RATES, COUNTRIES, OTHER, countryName, destinationPicker, hasRate, CATEGORIES, quote, money, esc, date, displayTime, displayTimeZone, timeZoneNote, trackingUrl, fullLink, api, logout, renderLogin, mountCalculator, countryOptions, categoryOptions, $, $$ };
+  window.DL = { idle, shortTime, sortPick, sortList, setSort, sortKey, bySort, LIST_SORTS, openPhoto, closePhoto, addressLines, setRates, shrinkImage, photoUrl, productMedia, visibleArea, toast, openThread, RATES, COUNTRIES, MORE_COUNTRIES, OTHER, countryName, destinationPicker, hasRate, CATEGORIES, quote, money, esc, date, displayTime, displayTimeZone, timeZoneNote, trackingUrl, fullLink, api, logout, renderLogin, mountCalculator, countryOptions, categoryOptions, $, $$ };
 })();
