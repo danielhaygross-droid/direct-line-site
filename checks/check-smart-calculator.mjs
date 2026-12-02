@@ -78,12 +78,24 @@ assert.equal((await call('/admin/shipping/presets', 'POST', { name: 'x', country
 const pr = ok(await call('/supplier/shipping/presets', 'POST', { name: 'Lighter 0.1 kg battery', country: 'US', category: 'battery', weight: 0.1, l: '', w: '', h: '' }, sup)).presets;
 assert.equal(pr.length, 1); assert.equal(ok(await call('/admin/shipping', 'GET', null, admin)).presets[0].name, 'Lighter 0.1 kg battery');
 ok(await call('/admin/shipping/presets/remove', 'POST', { id: pr[0].id }, admin));
+const pil = { name: 'Neck pillow', country: 'US', category: 'general', weight: '', l: 27, w: 27, h: 14, material: 'light', packing: 'vacuum' };
+let pm = ok(await call('/supplier/shipping/presets', 'POST', pil, sup)).presets; assert.equal(pm[0].material, 'light'); assert.equal(pm[0].packing, 'vacuum');
+pm = ok(await call('/admin/shipping/presets', 'POST', { ...pil, material: 'gold', packing: 'x' }, admin)).presets; assert.equal(pm[0].material, '', 'unknown material is dropped'); assert.equal(pm[0].packing, '', 'unknown packing is dropped');
+ok(await call('/admin/shipping/presets/remove', 'POST', { id: pm[0].id }, admin));
 assert.equal(ok(await call('/supplier/shipping/destination', 'POST', { country: 'JP', general: 20, battery: 22, cosmetic: 25 }, sup)).rates.JP.custom, true);
 const mk = async (ref, fee) => { const o = ok(await call('/orders', 'POST', { clientId: id, orderRef: ref, buyerName: 'Jane', destination: 'US', address1: '1 Test St', city: 'City', postalCode: '10001', etsyUrl: 'https://example.com/p' }, admin)).order.id; await DB.prepare("UPDATE client_orders SET category='general', weight_kg=0.1, shipping_fee=? WHERE id=?").bind(fee, o).run(); };
 await mk('SC-1', 5.9); await mk('SC-2', 7);
 const found = ok(await call('/admin/shipping/order?q=SC-2', 'GET', null, admin)).orders[0]; assert.equal(found.country, 'US'); assert.equal(found.weightKg, 0.1); assert.equal(found.shippingFee, 7);
 assert.ok([401, 403, 404].includes((await call('/supplier/shipping/order?q=SC-2', 'GET', null, sup)).status), 'order lookup is admin only');
 ok(await call('/admin/shipping/options', 'POST', { ourFee: 3 }, admin));
+// the estimate options: defaults, validation, supplier may edit them (logged + admin notified), admin puts them back
+cat = ok(await call('/supplier/shipping', 'GET', null, sup));
+assert.deepEqual([cat.options.densityLight, cat.options.densityMedium, cat.options.densityHeavy, cat.options.packSoft, cat.options.packVacuum, cat.options.sizeBased], [0.05, 0.2, 0.6, 0.5, 0.25, true]);
+for (const bad of [{ densityLight: 0 }, { densityHeavy: 3.1 }, { packSoft: 0.04 }, { packVacuum: 1.1 }, { sizeBased: 'yes' }]) assert.equal((await call('/supplier/shipping/options', 'POST', bad, sup)).status, 400, 'rejects ' + JSON.stringify(bad));
+await new Promise(r => setTimeout(r, 1100)); // the notice counts changes made after the last "Got it" (whole seconds)
+ok(await call('/supplier/shipping/options', 'POST', { densityLight: 0.08, sizeBased: false }, sup));
+cat = ok(await call('/admin/shipping', 'GET', null, admin)); assert.ok(cat.unseen >= 1); const lt = cat.log.slice(0, 2).map(e => e.text).join(' | '); assert.match(lt, /Light \/ soft density 0\.05 g\/cm³ → 0\.08 g\/cm³/); assert.match(lt, /Size-based weight off/); assert.equal(cat.log[0].role, 'supplier');
+ok(await call('/admin/shipping/options', 'POST', { densityLight: 0.05, sizeBased: true }, admin)); ok(await call('/admin/shipping/ack', 'POST', {}, admin));
 
 // ---------- screens ----------
 try {
@@ -105,6 +117,22 @@ try {
     await run('US', 'general', 0.5, 40, 30, 20);
     const size = flat(await ui.locator('[data-sc-size]').innerText());
     assert.ok(/4/.test(size) && /2\.5/.test(size) && /17\.5/.test(size), tag + ': size-based 4 kg charged, height 20 -> 2.5 (-17.5) ' + size);
+    // 2b) the neck pillow: only the product size is listed. Light / soft is packed in a squeezed bag by default; vacuum-packed -> estimated weight is charged
+    await run('US', 'general', '', 27, 27, 14);
+    assert.match(await out.innerText(), /36\.32/, tag + ': a rigid box would be the maximum $36.32');
+    await calc.locator('[name=material]').selectOption('light'); await ui.waitForTimeout(150);
+    assert.equal(await calc.locator('[name=packing]').inputValue(), 'soft', tag + ': light / soft defaults to squeezed');
+    assert.match(flat(await out.innerText()), /\$20\.16/, tag + ': squeezed = 19 x 0.851 + 4');
+    await calc.locator('[name=packing]').selectOption('vacuum'); await ui.waitForTimeout(150);
+    const pillow = flat(await out.innerText()); assert.ok(pillow.includes('$13.69') && pillow.includes('0.51') && pillow.includes('0.38') && pillow.includes('0.64'), tag + ': pillow $13.69, 0.51 kg (0.38-0.64) ' + pillow);
+    assert.ok(lang === 'en' ? /Weight estimated from the size and material/.test(pillow) && /vacuum-packed/.test(pillow) : /המשקל מוערך/.test(pillow) && /ארוז בוואקום/.test(pillow) && !/Size-based weight uses/.test(pillow), tag + ': says what was estimated ' + pillow);
+    const psize = flat(await ui.locator('[data-sc-size]').innerText()); assert.ok(psize.includes('0.51') && psize.includes('0.425'), tag + ': size panel: estimated vs packed vs charged ' + psize);
+    await calc.locator('[name=material]').selectOption('heavy'); await ui.waitForTimeout(150); assert.equal(await calc.locator('[name=packing]').inputValue(), 'vacuum', tag + ': a picked packing is kept');
+    await calc.locator('[name=material]').selectOption('light'); await ui.waitForTimeout(150);
+    await ui.locator('[data-sc-size]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-pillow.png`) });
+    if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': pillow, no horizontal scroll');
+    await ui.waitForSelector('.sc-table tbody tr'); assert.ok(flat(await ui.locator('[data-sc-row=US]').innerText()).includes('$13.69'), tag + ': compare (already open) uses the same estimate');
+    await calc.locator('[name=material]').selectOption(''); await calc.locator('[name=packing]').selectOption('rigid'); await ui.waitForTimeout(100);
     // 3) order check (admin only)
     await run('US', 'general', '', '', '', '');
     // the calculator is for quotes before an order exists: the order check is optional and closed at first
@@ -131,14 +159,17 @@ try {
       // 6) Options: US general rate 20, hide Norway, peak off, round up to $1 -> result changes, no peak note
       const dlg = u2.locator('dialog.sc-dlg');
       await dlg.locator('[name=r_US_general]').fill('20'); await dlg.locator('[data-hide=NO]').click(); await dlg.locator('[name=peakOn]').uncheck(); await dlg.locator('[name=rounding]').selectOption('up1');
+      for (const n of ['densityLight', 'densityMedium', 'densityHeavy', 'packSoft', 'packVacuum', 'sizeBased']) assert.equal(await dlg.locator(`[name=${n}]`).count(), 1, 'Options has ' + n);
+      await dlg.locator('[name=densityLight]').fill('0.1');
       await dlg.locator('[type=submit]').click(); await u2.waitForFunction(() => !document.querySelector('dialog.sc-dlg'));
       const c2 = u2.locator('[data-calc]'); await c2.locator('[name=country]').selectOption('US'); await c2.locator('[name=category]').selectOption('general'); await c2.locator('[name=weight]').fill('0.12'); await c2.locator('[name=price]').fill(''); await u2.waitForTimeout(200);
       const o2 = flat(await u2.locator('[data-calc-out]').innerText());
       assert.ok(o2.includes('$7.00') && !/peak/i.test(o2) && o2.includes('$2.40') && o2.includes('$0.60'), 'US 0.12 kg: 20 x 0.12 + 4 = 6.40, rounded up to $7.00 (+$0.60), no peak note: ' + o2);
       assert.equal(await c2.locator('[name=country] option[value=NO]').count(), 0, 'hidden country is not offered');
       assert.equal(ok(await call('/admin/overview', 'GET', null, admin)).rates.US.general, 20, 'saved on the server');
+      assert.equal(ok(await call('/admin/shipping', 'GET', null, admin)).options.densityLight, 0.1, 'density saved');
       await u2.locator('[data-sc-options]').click(); await u2.waitForSelector('dialog.sc-dlg[open]');
-      await u2.locator('dialog.sc-dlg [name=rounding]').selectOption('none'); await u2.locator('dialog.sc-dlg [name=peakOn]').check(); await u2.locator('dialog.sc-dlg [data-hide=NO]').click(); await u2.locator('dialog.sc-dlg [name=r_US_general]').fill('18');
+      await u2.locator('dialog.sc-dlg [name=rounding]').selectOption('none'); await u2.locator('dialog.sc-dlg [name=peakOn]').check(); await u2.locator('dialog.sc-dlg [data-hide=NO]').click(); await u2.locator('dialog.sc-dlg [name=r_US_general]').fill('18'); await u2.locator('dialog.sc-dlg [name=densityLight]').fill('0.05');
       await u2.locator('dialog.sc-dlg [type=submit]').click(); await u2.waitForFunction(() => !document.querySelector('dialog.sc-dlg'));
       assert.equal(ok(await call('/admin/shipping', 'GET', null, admin)).rates.US.general, 19, 'back to the standard');
     }
@@ -149,7 +180,9 @@ try {
       assert.ok(b && b.y + b.height <= vh + 1, tag + ': Save is visible in the dialog without scrolling');
       assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no horizontal scroll');
     }
-    await page.screenshot({ path: path.join(out_, `${tag}-options.png`) }); await ui.locator('dialog.sc-dlg [data-od-close]').first().click();
+    await page.screenshot({ path: path.join(out_, `${tag}-options.png`) });
+    await ui.locator('dialog.sc-dlg [name=densityLight]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-options-estimates.png`) });
+    await ui.locator('dialog.sc-dlg [data-od-close]').first().click();
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }
   // supplier: same calculator, no fee anywhere
@@ -165,6 +198,16 @@ try {
     assert.equal(await page.locator('[data-sc-order]').count(), 0, tag + ': no order check');
     await calc.locator('[name=l]').fill('30'); await calc.locator('[name=w]').fill('30'); await calc.locator('[name=h]').fill('30'); await page.waitForTimeout(150);
     assert.ok(/4\.5/.test(flat(await page.locator('[data-sc-size]').innerText())), tag + ': size helper (27000 / 6000 = 4.5 kg)');
+    // the neck pillow: size only, light / soft, vacuum-packed -> $13.69
+    await calc.locator('[name=weight]').fill(''); await calc.locator('[name=l]').fill('27'); await calc.locator('[name=w]').fill('27'); await calc.locator('[name=h]').fill('14');
+    await calc.locator('[name=country]').selectOption('US'); await calc.locator('[name=category]').selectOption('general'); await calc.locator('[name=price]').fill('');
+    await calc.locator('[name=material]').selectOption('light'); await calc.locator('[name=packing]').selectOption('vacuum'); await page.waitForTimeout(150);
+    const pillow = flat(await out.innerText()); assert.ok(pillow.includes('$13.69') && pillow.includes('0.51') && pillow.includes('0.38') && pillow.includes('0.64'), tag + ': pillow $13.69, 0.51 kg (0.38-0.64) ' + pillow);
+    assert.ok(lang === 'en' ? /Weight estimated from the size and material/.test(pillow) : /按尺寸和材质估算重量/.test(pillow), tag + ': says what was estimated ' + pillow);
+    assert.ok(!/client pays|our fee|支付|佣金/i.test(pillow), tag + ': no client price');
+    await page.locator('[data-sc-size]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-pillow.png`) });
+    if (w === 390) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': pillow, no horizontal scroll');
+    await calc.locator('[name=material]').selectOption(''); await calc.locator('[name=packing]').selectOption('rigid'); await calc.locator('[name=country]').selectOption('FR'); await calc.locator('[name=category]').selectOption('cosmetic'); await page.waitForTimeout(100);
     // listings with only the size or only the weight: an estimate from what is there
     await calc.locator('[name=weight]').fill(''); await page.waitForTimeout(150);
     assert.match(flat(await out.innerText()), /size only|仅按尺寸/, tag + ': size-only estimate');
@@ -180,6 +223,7 @@ try {
     assert.ok(!/7\.77|client pays|our fee|commission|markup|profit/i.test(body), tag + ': no fee / client price / profit on the page');
     if (w === 390) { const b = await page.locator('dialog.sc-dlg [type=submit]').boundingBox(), vh = await page.evaluate(() => innerHeight); assert.ok(b && b.y + b.height <= vh + 1, tag + ': Save visible'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no horizontal scroll'); }
     await page.screenshot({ path: path.join(out_, `${tag}-options.png`) });
+    await page.locator('dialog.sc-dlg [name=densityLight]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-options-estimates.png`) });
     await page.locator('dialog.sc-dlg [data-od-close]').first().click();
     if (lang === 'zh') assert.ok(/运费|公斤/.test(await page.locator('main').innerText()), tag + ': Chinese text');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();

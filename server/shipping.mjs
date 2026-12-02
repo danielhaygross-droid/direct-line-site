@@ -50,8 +50,8 @@ const knownCode = c => !!(SHIPPING_RATES[c] || CUSTOM_COUNTRIES[c]);
 // ---------- Options (defaults = what the calculator did before there were Options) ----------
 export const OPTIONS_KEY = 'shipping_options', PRESETS_KEY = 'shipping_presets', LOG_KEY = 'shipping_log', ACK_KEY = 'shipping_log_ack';
 const isoDay = unix => new Date(unix * 1000).toISOString().slice(0, 10);
-export const OPTION_DEFAULTS = { registration: 4, euTax: 4, divisor: null, rounding: 'none', peakOn: true, peakPerKg: SHIPPING_PEAK.perKg, peakFrom: '', peakUntil: isoDay(SHIPPING_PEAK.until), rates: {}, hidden: [], ourFee: null };
-const ROUNDING = ['none', 'up1', 'up50'];
+export const OPTION_DEFAULTS = { registration: 4, euTax: 4, divisor: null, rounding: 'none', peakOn: true, peakPerKg: SHIPPING_PEAK.perKg, peakFrom: '', peakUntil: isoDay(SHIPPING_PEAK.until), rates: {}, hidden: [], ourFee: null, densityLight: 0.05, densityMedium: 0.2, densityHeavy: 0.6, packSoft: 0.5, packVacuum: 0.25, sizeBased: true };
+const ROUNDING = ['none', 'up1', 'up50'], MATERIALS = ['light', 'medium', 'heavy'], PACKINGS = ['rigid', 'soft', 'vacuum'];
 const dayToUnix = iso => Math.floor(Date.parse(iso + 'T00:00:00Z') / 1000);
 const validDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(dayToUnix(v)) && isoDay(dayToUnix(v)) === v;
 const cleanRates = obj => {
@@ -74,6 +74,8 @@ export function normalizeOptions(raw) {
     peakPerKg: num(o.peakPerKg, 0, 50, d.peakPerKg), peakFrom: validDay(String(o.peakFrom || '')) ? o.peakFrom : '', peakUntil: validDay(String(o.peakUntil || '')) ? o.peakUntil : d.peakUntil,
     rates: cleanRates(o.rates), hidden: [...new Set((Array.isArray(o.hidden) ? o.hidden : []).filter(c => typeof c === 'string' && knownCode(c)))],
     ourFee: o.ourFee === null || o.ourFee === undefined ? null : num(o.ourFee, 0, 100, null),
+    densityLight: num(o.densityLight, 0.01, 3, d.densityLight), densityMedium: num(o.densityMedium, 0.01, 3, d.densityMedium), densityHeavy: num(o.densityHeavy, 0.01, 3, d.densityHeavy),
+    packSoft: num(o.packSoft, 0.05, 1, d.packSoft), packVacuum: num(o.packVacuum, 0.05, 1, d.packVacuum), sizeBased: o.sizeBased === undefined ? d.sizeBased : o.sizeBased !== false,
   };
 }
 const setting = async (DB, key) => (await DB.prepare('SELECT value FROM portal_settings WHERE key = ?').bind(key).first())?.value;
@@ -130,7 +132,7 @@ const kg = v => String(r2(v));
 export async function shippingCatalog(DB, { admin = false } = {}, at) {
   const o = await readOptions(DB), divisorSetting = Number(await setting(DB, 'volumetric_divisor')) || 6000;
   const rates = await shippingRatesFor(DB, o, at);
-  const options = { registration: o.registration, euTax: o.euTax, divisor: o.divisor, divisorEffective: o.divisor || divisorSetting, rounding: o.rounding, peakOn: o.peakOn, peakPerKg: o.peakPerKg, peakFrom: o.peakFrom, peakUntil: o.peakUntil, hidden: o.hidden };
+  const options = { registration: o.registration, euTax: o.euTax, divisor: o.divisor, divisorEffective: o.divisor || divisorSetting, rounding: o.rounding, peakOn: o.peakOn, peakPerKg: o.peakPerKg, peakFrom: o.peakFrom, peakUntil: o.peakUntil, hidden: o.hidden, densityLight: o.densityLight, densityMedium: o.densityMedium, densityHeavy: o.densityHeavy, packSoft: o.packSoft, packVacuum: o.packVacuum, sizeBased: o.sizeBased };
   const out = { rates, options, presets: await readPresets(DB), addable: Object.entries(CUSTOM_COUNTRIES).filter(([c]) => !rates[c]) };
   if (admin) {
     options.ourFee = o.ourFee;
@@ -151,13 +153,14 @@ export function applyOptionsPatch(cur, b, admin) {
     if (!Number.isFinite(n) || n < lo || n > hi) return { err: `${label} must be a number from ${lo} to ${hi}.` };
     return { v: r2(n) };
   };
-  for (const [k, lo, hi, label, nullable, shown] of [['registration', 0, 100, 'Registration fee', false, v => '$' + kg(v)], ['euTax', 0, 100, 'EU tax', false, v => '$' + kg(v)], ['divisor', 1000, 20000, 'Size divisor', true, v => (v === null ? 'default' : kg(v))], ['peakPerKg', 0, 50, 'Peak surcharge', false, v => '+$' + kg(v) + '/kg'], ['ourFee', 0, 100, 'Our fee', true, v => (v === null ? 'default' : '$' + kg(v))]]) {
+  for (const [k, lo, hi, label, nullable, shown] of [['registration', 0, 100, 'Registration fee', false, v => '$' + kg(v)], ['euTax', 0, 100, 'EU tax', false, v => '$' + kg(v)], ['divisor', 1000, 20000, 'Size divisor', true, v => (v === null ? 'default' : kg(v))], ['peakPerKg', 0, 50, 'Peak surcharge', false, v => '+$' + kg(v) + '/kg'], ['densityLight', 0.01, 3, 'Light / soft density', false, v => kg(v) + ' g/cm³'], ['densityMedium', 0.01, 3, 'Medium density', false, v => kg(v) + ' g/cm³'], ['densityHeavy', 0.01, 3, 'Heavy density', false, v => kg(v) + ' g/cm³'], ['packSoft', 0.05, 1, 'Squeezed-bag packing factor', false, v => kg(v)], ['packVacuum', 0.05, 1, 'Vacuum-pack factor', false, v => kg(v)], ['ourFee', 0, 100, 'Our fee', true, v => (v === null ? 'default' : '$' + kg(v))]]) {
     if (k === 'ourFee' && !admin && k in b) return 'Not allowed.';
     const r = num(k, lo, hi, label, nullable); if (!r) continue; if (r.err) return r.err;
     const v = r.v === null ? null : (k === 'divisor' ? Math.round(r.v) : r.v);
     if (v !== cur[k]) { next[k] = v; notes.push(k === 'ourFee' ? 'Our fee changed' : `${label} ${shown(cur[k])} → ${shown(v)}`); }
   }
   if ('rounding' in b) { if (!ROUNDING.includes(b.rounding)) return 'Choose a rounding option from the list.'; if (b.rounding !== cur.rounding) { next.rounding = b.rounding; notes.push(`Rounding ${cur.rounding} → ${b.rounding}`); } }
+  if ('sizeBased' in b) { if (typeof b.sizeBased !== 'boolean') return 'Size-based weight must be on or off.'; if (b.sizeBased !== cur.sizeBased) { next.sizeBased = b.sizeBased; notes.push(`Size-based weight ${b.sizeBased ? 'on' : 'off'}`); } }
   if ('peakOn' in b) { if (typeof b.peakOn !== 'boolean') return 'Peak surcharge must be on or off.'; if (b.peakOn !== cur.peakOn) { next.peakOn = b.peakOn; notes.push(`Peak surcharge ${b.peakOn ? 'on' : 'off'}`); } }
   for (const [k, label] of [['peakFrom', 'Peak start date'], ['peakUntil', 'Peak end date']]) {
     if (!(k in b)) continue;
@@ -229,7 +232,7 @@ export async function routeShipping(request, path, ctx, who) {
     const b = await body(), name = String(b.name || '').replace(/\s+/g, ' ').trim();
     if (!name || name.length > 40) return json({ ok: false, error: 'Give the preset a name (up to 40 characters).' }, 400);
     const num = v => { if (v === '' || v === null || v === undefined) return ''; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 100000 ? String(r2(n)) : null; };
-    const p = { country: String(b.country || '').toUpperCase().slice(0, 4), category: KINDS.includes(b.category) ? b.category : 'general', weight: num(b.weight), l: num(b.l), w: num(b.w), h: num(b.h) };
+    const p = { country: String(b.country || '').toUpperCase().slice(0, 4), category: KINDS.includes(b.category) ? b.category : 'general', weight: num(b.weight), l: num(b.l), w: num(b.w), h: num(b.h), material: MATERIALS.includes(b.material) ? b.material : '', packing: PACKINGS.includes(b.packing) ? b.packing : '' };
     if (Object.values(p).includes(null) || !knownCode(p.country)) return json({ ok: false, error: 'Check the country, weight and size.' }, 400);
     if (!(Number(p.weight) > 0) && ![p.l, p.w, p.h].every(v => Number(v) > 0)) return json({ ok: false, error: 'Enter the weight or the size first.' }, 400);
     const list = await readPresets(DB), same = list.find(x => x.name.toLowerCase() === name.toLowerCase());
