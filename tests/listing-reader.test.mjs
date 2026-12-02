@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hooks, listingUrlError, fetchListingHtml, pageToText, callGemini, cleanListing, toUsd, listingToFields, FX_DEFAULTS } from '../server/listing-reader.mjs';
+import { readListing, normalizeOptions, applyOptionsPatch } from '../server/shipping.mjs';
+
+const realFetch = hooks.fetch;
+test.afterEach(() => { hooks.fetch = realFetch; });
+
+test('listing reader: only listing sites over https (SSRF guard)', () => {
+  for (const ok of ['https://www.aliexpress.com/item/1005001.html', 'https://a.aliexpress.com/_abc', 'https://s.click.aliexpress.com/e/_x', 'https://he.aliexpress.com/item/1.html', 'https://item.taobao.com/item.htm?id=1', 'https://detail.tmall.com/item.htm?id=1', 'https://detail.1688.com/offer/1.html', 'https://m.tb.cn/h.abc'])
+    assert.equal(listingUrlError(ok), null, ok);
+  for (const bad of ['http://www.aliexpress.com/item/1.html', 'https://evil.com/', 'https://aliexpress.com.evil.com/', 'https://evilaliexpress.com/', 'https://127.0.0.1/', 'https://169.254.169.254/latest/meta-data', 'https://[::1]/', 'https://localhost/', 'https://10.0.0.1/', 'https://www.aliexpress.com:8443/x', 'https://user:pw@www.aliexpress.com/', 'https://tb.cn/x', 'ftp://www.aliexpress.com/', 'not a url', '', 'https://evil.com/?u=https://www.aliexpress.com/'])
+    assert.ok(listingUrlError(bad), 'refused: ' + bad);
+});
+
+test('listing reader: redirects are re-checked on every hop and capped at 3', async () => {
+  const seen = [];
+  hooks.fetch = async u => { seen.push(u); return new Response(null, { status: 302, headers: { location: 'https://evil.com/x' } }); };
+  assert.equal(await fetchListingHtml('https://a.aliexpress.com/_abc'), null);
+  assert.deepEqual(seen, ['https://a.aliexpress.com/_abc'], 'never requests the off-list host');
+  let n = 0; hooks.fetch = async () => { n++; return new Response(null, { status: 302, headers: { location: 'https://a.aliexpress.com/_loop' } }); };
+  assert.equal(await fetchListingHtml('https://a.aliexpress.com/_abc'), null); assert.equal(n, 4, '1 request + 3 redirects');
+  hooks.fetch = async () => new Response('<html>' + 'x'.repeat(300) + '</html>', { status: 200 });
+  assert.match(await fetchListingHtml('https://www.aliexpress.com/item/1.html'), /^<html>/);
+});
+
+test('listing reader: page → text keeps embedded price data and drops scripts / styles', () => {
+  const html = '<html><head><title>Pillow</title><style>.a{color:red}</style></head><body><script>var x = 1;</script><script>window.runParams = {"data":{"priceModule":{"price":"497.50"},"specsModule":{"props":[{"attrName":"Size","attrValue":"27x27x14cm"}]}}};</script><p>Memory cotton</p></body></html>';
+  const t = pageToText(html);
+  assert.match(t, /priceModule/); assert.match(t, /Memory cotton/); assert.ok(!/color:red/.test(t) && !/var x = 1/.test(t));
+  assert.ok(pageToText('<p>' + 'a '.repeat(40000) + '</p>').length <= 30000);
+});
+
+test('listing reader: Gemini JSON → clean fields (mocked fetch, key only in the header)', async () => {
+  let seen;
+  hooks.fetch = async (url, o) => {
+    seen = { url, o };
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Memory cotton pillow', price: 497.5, currency: 'PHP', productSizeCm: [27, 27, 14], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'light', packing: 'squeezed', productType: 'general', notes: '' }) }] } }] }), { status: 200 });
+  };
+  const r = await callGemini('Product size: 27x27x14cm', 'test-key-123');
+  assert.equal(r.ok, true);
+  assert.match(seen.url, /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.equal(seen.o.headers['x-goog-api-key'], 'test-key-123'); assert.ok(!seen.url.includes('test-key-123'));
+  const body = JSON.parse(seen.o.body);
+  assert.equal(body.generationConfig.temperature, 0); assert.equal(body.generationConfig.responseMimeType, 'application/json'); assert.ok(body.generationConfig.responseSchema.properties.packageSizeCm);
+  const f = listingToFields(r.listing, FX_DEFAULTS);
+  assert.deepEqual(f.size, { cm: [27, 27, 14], of: 'product' }); assert.equal(f.weight, null, 'weight stays empty when not written');
+  assert.equal(f.material, 'light'); assert.equal(f.packing, 'soft'); assert.equal(f.price.usd, 8.62);
+});
+
+test('listing reader: package data wins over product data; values are clamped', () => {
+  const l = cleanListing({ title: 't', price: 10, currency: 'USD', productSizeCm: [10, 10, 10], productWeightKg: 0.2, packageSizeCm: [12, 12, 12], packageWeightKg: 0.3, material: 'wood', packing: 'x', productType: 'weird', notes: 'n' });
+  assert.equal(l.material, 'unknown'); assert.equal(l.packing, 'unknown'); assert.equal(l.productType, 'general');
+  const f = listingToFields(l, FX_DEFAULTS); assert.deepEqual(f.size, { cm: [12, 12, 12], of: 'package' }); assert.deepEqual(f.weight, { kg: 0.3, of: 'package' }); assert.equal(f.material, '');
+  const c = cleanListing({ title: 't', price: -5, currency: 'EUR', productSizeCm: [0, 5, 5], productWeightKg: 5000, packageSizeCm: [1, 2], packageWeightKg: 'abc' });
+  assert.equal(c.price, null); assert.equal(c.currency, 'other'); assert.equal(c.productSizeCm, null); assert.equal(c.productWeightKg, null); assert.equal(c.packageSizeCm, null); assert.equal(c.packageWeightKg, null);
+  assert.equal(cleanListing(null), null); assert.equal(cleanListing([1]), null);
+});
+
+test('listing reader: Gemini 429 / errors / bad JSON give friendly messages', async () => {
+  hooks.fetch = async () => new Response('{}', { status: 429 });
+  assert.match((await callGemini('x', 'k')).error, /free daily limit/);
+  hooks.fetch = async () => new Response('{}', { status: 500 });
+  assert.match((await callGemini('x', 'k')).error, /busy/);
+  hooks.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'not json' }] } }] }), { status: 200 });
+  assert.match((await callGemini('x', 'k')).error, /could not be understood/);
+  hooks.fetch = async () => { throw new Error('network'); };
+  assert.equal((await callGemini('x', 'k')).ok, false);
+});
+
+test('listing reader: currency conversion to USD', () => {
+  assert.deepEqual(toUsd(497.5, 'PHP', { PHP: 0.01733 }), { usd: 8.62, rate: 0.01733 });
+  assert.deepEqual(toUsd(100, 'CNY', { CNY: 0.14 }), { usd: 14, rate: 0.14 });
+  assert.deepEqual(toUsd(10, 'USD', {}), { usd: 10, rate: 1 });
+  assert.equal(toUsd(10, 'other', FX_DEFAULTS), null); assert.equal(toUsd(null, 'USD', FX_DEFAULTS), null); assert.equal(toUsd(10, 'PHP', { PHP: 0 }), null);
+});
+
+test('listing reader: currency rates live in the options and are validated', () => {
+  const cur = normalizeOptions({});
+  assert.deepEqual(cur.fx, FX_DEFAULTS); assert.equal(cur.fxAuto, true);
+  assert.deepEqual(normalizeOptions({ fx: { CNY: 'x', PHP: 0.02, ILS: -1 } }).fx, { CNY: FX_DEFAULTS.CNY, PHP: 0.02, ILS: FX_DEFAULTS.ILS });
+  const r = applyOptionsPatch(cur, { fx: { PHP: 0.02 } }, false); assert.deepEqual(r.notes, ['Currency rate PHP 0.01733 → 0.02']); assert.equal(r.next.fx.CNY, FX_DEFAULTS.CNY);
+  for (const bad of [{ fx: { PHP: 0 } }, { fx: { CNY: 101 } }, { fx: 'x' }, { fxAuto: 'yes' }]) assert.equal(typeof applyOptionsPatch(cur, bad, true), 'string', JSON.stringify(bad));
+});
+
+test('listing reader: no key → a clear error, nothing is fetched', async () => {
+  const keep = process.env.GEMINI_API_KEY; delete process.env.GEMINI_API_KEY;
+  let called = false; hooks.fetch = async () => { called = true; return new Response('{}'); };
+  try {
+    const r = await readListing(null, { text: 'Product size: 27x27x14cm' }, { admin: true, by: 'x' });
+    assert.deepEqual(r, { ok: false, error: 'The listing reader is not set up yet (GEMINI_API_KEY missing in Vercel).' }); assert.equal(called, false);
+    assert.equal((await callGemini('x', '')).ok, false);
+    assert.equal((await readListing(null, {}, { admin: true, by: 'x' })).ok, false);
+  } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; }
+});

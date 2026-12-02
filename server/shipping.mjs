@@ -4,6 +4,8 @@
 // Everything lives in portal_settings; the constants below are the defaults, so nothing changes until someone edits.
 // STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
 
+import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
+
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const now = () => Math.floor(Date.now() / 1000);
 const r2 = v => Math.round(Number(v) * 100) / 100;
@@ -48,9 +50,10 @@ const KINDS = ['general', 'battery', 'cosmetic'];
 const knownCode = c => !!(SHIPPING_RATES[c] || CUSTOM_COUNTRIES[c]);
 
 // ---------- Options (defaults = what the calculator did before there were Options) ----------
+export const FX_META_KEY = 'shipping_fx_meta', READS_PREFIX = 'shipping_reads:', READS_PER_DAY = 30;
 export const OPTIONS_KEY = 'shipping_options', PRESETS_KEY = 'shipping_presets', LOG_KEY = 'shipping_log', ACK_KEY = 'shipping_log_ack';
 const isoDay = unix => new Date(unix * 1000).toISOString().slice(0, 10);
-export const OPTION_DEFAULTS = { registration: 4, euTax: 4, divisor: null, rounding: 'none', peakOn: true, peakPerKg: SHIPPING_PEAK.perKg, peakFrom: '', peakUntil: isoDay(SHIPPING_PEAK.until), rates: {}, hidden: [], ourFee: null, densityLight: 0.05, densityMedium: 0.2, densityHeavy: 0.6, packSoft: 0.5, packVacuum: 0.25, sizeBased: true };
+export const OPTION_DEFAULTS = { registration: 4, euTax: 4, divisor: null, rounding: 'none', peakOn: true, peakPerKg: SHIPPING_PEAK.perKg, peakFrom: '', peakUntil: isoDay(SHIPPING_PEAK.until), rates: {}, hidden: [], ourFee: null, densityLight: 0.05, densityMedium: 0.2, densityHeavy: 0.6, packSoft: 0.5, packVacuum: 0.25, sizeBased: true, fx: FX_DEFAULTS, fxAuto: true };
 const ROUNDING = ['none', 'up1', 'up50'], MATERIALS = ['light', 'medium', 'heavy'], PACKINGS = ['rigid', 'soft', 'vacuum'];
 const dayToUnix = iso => Math.floor(Date.parse(iso + 'T00:00:00Z') / 1000);
 const validDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(dayToUnix(v)) && isoDay(dayToUnix(v)) === v;
@@ -63,6 +66,10 @@ const cleanRates = obj => {
   }
   return out;
 };
+const r6 = v => Math.round(Number(v) * 1e6) / 1e6;
+const FX_CODES = Object.keys(FX_DEFAULTS);
+const fxNum = v => { const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN); return Number.isFinite(n) && n >= 0.0001 && n <= 100 ? r6(n) : null; };
+const cleanFx = raw => Object.fromEntries(FX_CODES.map(c => [c, fxNum(raw && raw[c]) ?? FX_DEFAULTS[c]]));
 // Stored JSON → a complete, safe options object (anything odd falls back to the default).
 export function normalizeOptions(raw) {
   const d = OPTION_DEFAULTS, o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -76,6 +83,7 @@ export function normalizeOptions(raw) {
     ourFee: o.ourFee === null || o.ourFee === undefined ? null : num(o.ourFee, 0, 100, null),
     densityLight: num(o.densityLight, 0.01, 3, d.densityLight), densityMedium: num(o.densityMedium, 0.01, 3, d.densityMedium), densityHeavy: num(o.densityHeavy, 0.01, 3, d.densityHeavy),
     packSoft: num(o.packSoft, 0.05, 1, d.packSoft), packVacuum: num(o.packVacuum, 0.05, 1, d.packVacuum), sizeBased: o.sizeBased === undefined ? d.sizeBased : o.sizeBased !== false,
+    fx: cleanFx(o.fx), fxAuto: o.fxAuto === undefined ? d.fxAuto : o.fxAuto !== false,
   };
 }
 const setting = async (DB, key) => (await DB.prepare('SELECT value FROM portal_settings WHERE key = ?').bind(key).first())?.value;
@@ -132,7 +140,7 @@ const kg = v => String(r2(v));
 export async function shippingCatalog(DB, { admin = false } = {}, at) {
   const o = await readOptions(DB), divisorSetting = Number(await setting(DB, 'volumetric_divisor')) || 6000;
   const rates = await shippingRatesFor(DB, o, at);
-  const options = { registration: o.registration, euTax: o.euTax, divisor: o.divisor, divisorEffective: o.divisor || divisorSetting, rounding: o.rounding, peakOn: o.peakOn, peakPerKg: o.peakPerKg, peakFrom: o.peakFrom, peakUntil: o.peakUntil, hidden: o.hidden, densityLight: o.densityLight, densityMedium: o.densityMedium, densityHeavy: o.densityHeavy, packSoft: o.packSoft, packVacuum: o.packVacuum, sizeBased: o.sizeBased };
+  const options = { registration: o.registration, euTax: o.euTax, divisor: o.divisor, divisorEffective: o.divisor || divisorSetting, rounding: o.rounding, peakOn: o.peakOn, peakPerKg: o.peakPerKg, peakFrom: o.peakFrom, peakUntil: o.peakUntil, hidden: o.hidden, densityLight: o.densityLight, densityMedium: o.densityMedium, densityHeavy: o.densityHeavy, packSoft: o.packSoft, packVacuum: o.packVacuum, sizeBased: o.sizeBased, fx: o.fx, fxAuto: o.fxAuto, fxMeta: await readJson(DB, FX_META_KEY, null) };
   const out = { rates, options, presets: await readPresets(DB), addable: Object.entries(CUSTOM_COUNTRIES).filter(([c]) => !rates[c]) };
   if (admin) {
     options.ourFee = o.ourFee;
@@ -158,6 +166,12 @@ export function applyOptionsPatch(cur, b, admin) {
     const r = num(k, lo, hi, label, nullable); if (!r) continue; if (r.err) return r.err;
     const v = r.v === null ? null : (k === 'divisor' ? Math.round(r.v) : r.v);
     if (v !== cur[k]) { next[k] = v; notes.push(k === 'ourFee' ? 'Our fee changed' : `${label} ${shown(cur[k])} → ${shown(v)}`); }
+  }
+  if ('fxAuto' in b) { if (typeof b.fxAuto !== 'boolean') return 'Automatic currency rates must be on or off.'; if (b.fxAuto !== cur.fxAuto) { next.fxAuto = b.fxAuto; notes.push(`Automatic currency rates ${b.fxAuto ? 'on' : 'off'}`); } }
+  if ('fx' in b) {
+    if (!b.fx || typeof b.fx !== 'object' || Array.isArray(b.fx)) return 'Currency rates must be numbers from 0.0001 to 100.';
+    next.fx = { ...cur.fx };
+    for (const c of FX_CODES) { if (!(c in b.fx)) continue; const n = fxNum(b.fx[c]); if (n === null) return 'Currency rates must be numbers from 0.0001 to 100.'; if (n !== cur.fx[c]) { next.fx[c] = n; notes.push(`Currency rate ${c} ${cur.fx[c]} → ${n}`); } }
   }
   if ('rounding' in b) { if (!ROUNDING.includes(b.rounding)) return 'Choose a rounding option from the list.'; if (b.rounding !== cur.rounding) { next.rounding = b.rounding; notes.push(`Rounding ${cur.rounding} → ${b.rounding}`); } }
   if ('sizeBased' in b) { if (typeof b.sizeBased !== 'boolean') return 'Size-based weight must be on or off.'; if (b.sizeBased !== cur.sizeBased) { next.sizeBased = b.sizeBased; notes.push(`Size-based weight ${b.sizeBased ? 'on' : 'off'}`); } }
@@ -202,6 +216,53 @@ async function orderLookup(DB, q) {
   return rows.map(r => ({ id: Number(r.id), ref: r.order_ref, client: r.display_name || r.username, country: String(r.destination || '').toUpperCase(), category: catOf(r.category), weightKg: r.weight_kg == null ? null : Number(r.weight_kg), shippingFee: r.shipping_fee == null ? null : Number(r.shipping_fee) }));
 }
 
+// ---------- currency rates (USD per 1 unit): stored in the options, refreshed from a free keyless source at most once a day ----------
+export const FX_URL = 'https://open.er-api.com/v6/latest/USD';
+export async function currentFx(DB, o) {
+  const meta = await readJson(DB, FX_META_KEY, null), t = now();
+  if (o.fxAuto && !(meta && meta.at && t - meta.at < 86400)) {
+    try {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 5000);
+      const res = await hooks.fetch(FX_URL, { signal: ctl.signal }).finally(() => clearTimeout(timer)), d = res.ok ? await res.json() : null;
+      const fx = { ...o.fx };
+      for (const c of FX_CODES) { const per = Number(d?.rates?.[c]); if (per > 0) fx[c] = fxNum(1 / per) ?? fx[c]; }
+      if (d?.result === 'success' || d?.rates) { o = { ...o, fx }; await save(DB, OPTIONS_KEY, { ...(await readJson(DB, OPTIONS_KEY, {})), fx }); await save(DB, FX_META_KEY, { at: t, source: 'auto' }); return { fx, meta: { at: t, source: 'auto' } }; }
+    } catch { /* keep the stored rates */ }
+    await save(DB, FX_META_KEY, { at: t, source: meta?.source || 'stored', failed: true });
+    return { fx: o.fx, meta: { at: meta?.at || null, source: meta?.source || 'stored' } };
+  }
+  return { fx: o.fx, meta: { at: meta?.at || null, source: meta?.source || 'stored' } };
+}
+
+// ---------- "Read a product listing": at most 30 reads per user per day so the free quota is not burned ----------
+async function takeRead(DB, who) {
+  const day = isoDay(now()), key = `${READS_PREFIX}${day}:${who.admin ? 'a' : 's'}:${who.by}`.slice(0, 120);
+  const used = Number(await setting(DB, key)) || 0;
+  if (used >= READS_PER_DAY) return false;
+  await save(DB, key, String(used + 1));
+  await DB.prepare('DELETE FROM portal_settings WHERE key LIKE ? AND key NOT LIKE ?').bind(READS_PREFIX + '%', `${READS_PREFIX}${day}:%`).run();
+  return true;
+}
+export async function readListing(DB, b, who) {
+  const url = String(b?.url || '').trim(), pasted = String(b?.text || '').trim();
+  if (!url && !pasted) return { ok: false, error: 'Paste a link or the listing text.' };
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return { ok: false, error: MESSAGES.nokey };
+  let text;
+  if (pasted) text = pasted.slice(0, MAX_PASTED);
+  else {
+    const bad = listingUrlError(url); if (bad) return { ok: false, error: bad };
+    const html = await fetchListingHtml(url);
+    if (!html || looksBlocked(html)) return { ok: false, needText: true, error: 'The page could not be read. Paste the listing text instead.' };
+    text = pageToText(html);
+  }
+  if (!(await takeRead(DB, who))) return { ok: false, error: `You already read ${READS_PER_DAY} listings today. Try again tomorrow or fill in by hand.` };
+  const g = await callGemini(text, key, process.env.GEMINI_MODEL || DEFAULT_MODEL);
+  if (!g.ok) return g;
+  const { fx, meta } = await currentFx(DB, await readOptions(DB));
+  return { ok: true, fields: listingToFields(g.listing, fx), fxMeta: meta };
+}
+
 // Routes for both logins. ctx.admin = true for /admin/shipping..., false for /supplier/shipping... (caller decides who may get here).
 // who = { admin, by (display name), notify (an admin working in the supplier portal does not raise the "supplier changed" notice) }.
 export async function routeShipping(request, path, ctx, who) {
@@ -216,11 +277,13 @@ export async function routeShipping(request, path, ctx, who) {
     if (typeof r === 'string') return json({ ok: false, error: r }, r === 'Not allowed.' ? 403 : 400);
     if (r.notes.length) {
       await save(DB, OPTIONS_KEY, r.next);
+      if (r.notes.some(n => n.startsWith('Currency rate '))) await save(DB, FX_META_KEY, { at: now(), source: 'manual' });
       // The supplier's changes are told to the admin (settings notice + log); our fee is admin-only and never written to the supplier-visible text.
       await addLog(DB, who, r.notes.join('; '));
     }
     return done();
   }
+  if (sub === '/read' && method === 'POST') { const r = await readListing(DB, await body(), who); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
   if (sub === '/destination' && method === 'POST') {
     const b = await body(), v = customRateError(b);
     if (typeof v === 'string') return json({ ok: false, error: v }, 400);
