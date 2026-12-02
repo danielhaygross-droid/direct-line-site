@@ -85,3 +85,7 @@ details.sc-order[open]>summary{margin-bottom:10px}
 .sc-src{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;white-space:nowrap}.sc-src.is-listing{background:color-mix(in srgb,var(--mint,#2e8b6a) 16%,transparent)}.sc-src.is-est{background:color-mix(in srgb,var(--gold,#c9a45c) 22%,transparent)}
 .sc-rate,.sc-rtitle,.sc-rnote{margin:0;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
 @media (max-width:560px){.sc-srctable,.sc-srctable tbody,.sc-srctable tr,.sc-srctable th,.sc-srctable td{display:block}.sc-srctable thead{display:none}.sc-srctable tr{padding:8px 0;border-bottom:1px solid var(--line)}.sc-table.sc-srctable th,.sc-table.sc-srctable td{padding:2px 8px;border:0}}
+/* QA 3 Dec 2026: room above section headings; Chinese words not split mid-word; checkbox hints on their own line. */
+.sc-sec+.sc-sec{margin-top:14px}
+:lang(zh) .sc-row span,:lang(zh) .bd-f,:lang(zh) .sc-sec h4{word-break:keep-all}
+.check-row span small{display:block}

@@ -57,7 +57,7 @@ export async function fetchListingViaReader(url) {
   if (listingUrlError(url)) return null;
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
   try {
-    const res = await hooks.fetch(READER_BASE + String(url).trim(), { signal: ctl.signal, headers: { 'x-return-format': 'text', accept: 'text/plain' } });
+    const res = await hooks.fetch(READER_BASE + new URL(String(url).trim()).href, { signal: ctl.signal, headers: { 'x-return-format': 'text', accept: 'text/plain' } });
     if (!res.ok) return null;
     const t = (await readCapped(res)).slice(0, MAX_TEXT);
     if (t.trim().length < 300 || /page under maintenance|captcha|slide to verify|verify you are human|unusual traffic/i.test(t.slice(0, 3000))) return null;
@@ -112,7 +112,8 @@ Rules:
 
 const FRIENDLY = {
   nokey: 'The listing reader is not set up yet (GEMINI_API_KEY missing in Vercel).',
-  limit: 'The free daily limit of the listing reader is reached. Try again later or fill in by hand.',
+  limit: 'The listing reader reached its free limit. Try again later or fill in by hand.',
+  setup: 'The listing reader is not set up correctly (check GEMINI_API_KEY and GEMINI_MODEL in Vercel). Fill in by hand for now.',
   busy: 'The listing reader is busy right now. Try again in a minute or fill in by hand.',
   bad: 'The listing could not be understood. Fill in by hand.',
 };
@@ -127,10 +128,11 @@ export async function callGemini(text, key, model = DEFAULT_MODEL) {
       method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: PROMPT + '\n\n--- LISTING ---\n' + text }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: GEMINI_SCHEMA } }),
     });
-  } catch { return { ok: false, error: FRIENDLY.busy }; } finally { clearTimeout(timer); }
-  if (res.status === 429) return { ok: false, error: FRIENDLY.limit };
-  if (!res.ok) return { ok: false, error: FRIENDLY.busy };
-  let data; try { data = await res.json(); } catch { return { ok: false, error: FRIENDLY.bad }; }
+  } catch { clearTimeout(timer); return { ok: false, error: FRIENDLY.busy }; }
+  if (res.status === 429) { clearTimeout(timer); return { ok: false, error: FRIENDLY.limit }; }
+  if ([400, 401, 403, 404].includes(res.status)) { clearTimeout(timer); return { ok: false, error: FRIENDLY.setup }; } // wrong key or model name
+  if (!res.ok) { clearTimeout(timer); return { ok: false, error: FRIENDLY.busy }; }
+  let data; try { data = await res.json(); } catch { return { ok: false, error: FRIENDLY.bad }; } finally { clearTimeout(timer); }
   const raw = data?.candidates?.[0]?.content?.parts?.map(p => p?.text || '').join('') || '';
   let obj; try { obj = JSON.parse(raw); } catch { return { ok: false, error: FRIENDLY.bad }; }
   const clean = cleanListing(obj);
@@ -145,13 +147,18 @@ const pick = (v, list, def) => (list.includes(v) ? v : def);
 export function cleanListing(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
   const price = inRange(o.price, 0.01, 1000000);
+  const given = v => v !== null && v !== undefined && v !== '';
+  const dropped = [];
+  if ((given(o.productWeightKg) && inRange(o.productWeightKg, 0.001, 100) === null) || (given(o.packageWeightKg) && inRange(o.packageWeightKg, 0.001, 100) === null)) dropped.push('a weight over 100 kg');
+  if ((Array.isArray(o.productSizeCm) && !cleanDims(o.productSizeCm)) || (Array.isArray(o.packageSizeCm) && !cleanDims(o.packageSizeCm))) dropped.push('a size over 300 cm');
+  const note = dropped.length ? ` Left out ${dropped.join(' and ')}: check it by hand.` : '';
   return {
     title: String(o.title || '').replace(/\s+/g, ' ').trim().slice(0, 200),
     price: price === null ? null : Math.round(price * 100) / 100, currency: pick(o.currency, ['USD', 'CNY', 'PHP', 'ILS'], 'other'),
     productSizeCm: cleanDims(o.productSizeCm), productWeightKg: (w => (w === null ? null : r3(w)))(inRange(o.productWeightKg, 0.001, 100)),
     packageSizeCm: cleanDims(o.packageSizeCm), packageWeightKg: (w => (w === null ? null : r3(w)))(inRange(o.packageWeightKg, 0.001, 100)),
     material: pick(o.material, ['light', 'medium', 'heavy'], 'unknown'), packing: pick(o.packing, ['rigid', 'squeezed', 'vacuum'], 'unknown'),
-    productType: pick(o.productType, ['general', 'battery', 'cosmetic'], 'general'), notes: String(o.notes || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+    productType: pick(o.productType, ['general', 'battery', 'cosmetic'], 'general'), notes: (String(o.notes || '').replace(/\s+/g, ' ').trim().slice(0, 300) + note).trim(),
   };
 }
 
