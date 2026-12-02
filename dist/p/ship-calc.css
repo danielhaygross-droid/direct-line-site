@@ -70,3 +70,18 @@ dialog.sc-dlg::backdrop{background:rgba(0,0,0,.45)}
   .sc-orderrow{flex-wrap:wrap}.sc-orderrow .btn{flex:1;min-height:44px}
   .sc-dact .btn{flex:1;min-height:44px}
 }
+
+details.sc-order{margin-top:12px;border:1px solid var(--line,#e7e2d8);border-radius:12px;padding:10px 14px}
+details.sc-order>summary{cursor:pointer;font-weight:600;font-size:14px}
+details.sc-order[open]>summary{margin-bottom:10px}
+/* Read a product listing */
+.sc-read{display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2,#faf7f1);min-width:0}
+.sc-read h4{margin:0}
+.sc-readrow{display:flex;gap:8px;min-width:0}.sc-readrow input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line-field,var(--line));border-radius:11px;background:var(--surface,#fff);color:var(--text)}
+.sc-linkbtn{justify-self:start;padding:6px 0;border:0;background:none;color:var(--text);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;min-height:32px}
+.sc-rtext{display:grid;gap:8px}.sc-rtext[hidden]{display:none}.sc-rtext textarea{width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line-field,var(--line));border-radius:11px;background:var(--surface,#fff);color:var(--text);font:inherit;resize:vertical}.sc-rtext .btn{justify-self:start}
+.sc-read .form-msg{margin:0}
+.sc-srctable{background:var(--surface,#fff);border-radius:10px}.sc-table.sc-srctable th,.sc-table.sc-srctable td{white-space:normal;text-align:start;vertical-align:top;overflow-wrap:anywhere}.sc-srctable tbody th{font-weight:600;font-size:13px;color:var(--text)}
+.sc-src{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;white-space:nowrap}.sc-src.is-listing{background:color-mix(in srgb,var(--mint,#2e8b6a) 16%,transparent)}.sc-src.is-est{background:color-mix(in srgb,var(--gold,#c9a45c) 22%,transparent)}
+.sc-rate,.sc-rtitle,.sc-rnote{margin:0;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+@media (max-width:560px){.sc-srctable,.sc-srctable tbody,.sc-srctable tr,.sc-srctable th,.sc-srctable td{display:block}.sc-srctable thead{display:none}.sc-srctable tr{padding:8px 0;border-bottom:1px solid var(--line)}.sc-table.sc-srctable th,.sc-table.sc-srctable td{padding:2px 8px;border:0}}

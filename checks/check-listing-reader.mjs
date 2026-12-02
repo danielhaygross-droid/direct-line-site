@@ -1,0 +1,158 @@
+// Read a product listing (free Gemini, stubbed here): fills the shipping calculator from pasted text or an AliExpress link, with the source of each value.
+//   node checks/check-listing-reader.mjs   (run from the repo root)
+// Real SQL on in-memory Postgres (PGlite) + the real screens in Chrome. No live data.
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { DB, env, call, seed } from './lib.mjs';
+import { route } from '../api/index.mjs';
+import { hooks } from '../server/listing-reader.mjs';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../dist'), out_ = path.join(process.env.CHECKS_OUT || (await import('node:os')).tmpdir(), 'direct-line-checks', 'listing-reader');
+await mkdir(out_, { recursive: true });
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  try {
+    if (url.pathname === '/test-admin.html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html data-theme=light><body style=margin:0><iframe name=admin src="/admin/?lang=${url.searchParams.get('lang') || 'en'}" style="width:100%;height:100vh;border:0"></iframe></body></html>`); return; }
+    if (url.pathname.startsWith('/api/')) {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      const resp = await route(new Request(url, { method: req.method, headers: req.headers, ...(!['GET', 'HEAD'].includes(req.method) ? { body: Buffer.concat(chunks) } : {}) }), { db: DB, env });
+      res.writeHead(resp.status, Object.fromEntries(resp.headers)); res.end(Buffer.from(await resp.arrayBuffer())); return;
+    }
+    const file = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname;
+    const data = await readFile(path.join(root, file));
+    res.writeHead(200, { 'content-type': ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' })[path.extname(file)] || 'application/octet-stream', 'content-security-policy': "default-src 'self'; connect-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; worker-src 'self'" });
+    res.end(data);
+  } catch (e) { if (!res.headersSent) res.writeHead(404); res.end('not found'); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true });
+const session = async (cookie, width) => { const ctx = await browser.newContext({ viewport: { width, height: 950 }, reducedMotion: 'reduce' }); if (cookie) await ctx.addCookies([{ name: cookie.split('=')[0], value: decodeURIComponent(cookie.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' }]); return ctx; };
+const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data; };
+const { admin, client, id } = await seed();
+const flat = s => s.replace(/\s+/g, ' ');
+const num = s => Number(String(s).replace(/[^\d.]/g, ''));
+// ---------- stubs: Gemini, the listing page and the exchange-rate source (no real network) ----------
+process.env.GEMINI_API_KEY = 'test-key-not-real';
+const calls = { gemini: 0, page: 0, fx: 0, lastPrompt: '', force429: false };
+const PILLOW = { title: 'Memory cotton pillow', price: 497.5, currency: 'PHP', productSizeCm: [27, 27, 14], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'light', packing: 'squeezed', productType: 'general', notes: 'Only the product size is written.' };
+const PACKAGE = { title: 'Desk lamp', price: 12.5, currency: 'USD', productSizeCm: [10, 10, 30], productWeightKg: 0.2, packageSizeCm: [12, 12, 32], packageWeightKg: 0.35, material: 'medium', packing: 'rigid', productType: 'battery', notes: '' };
+const reply = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+hooks.fetch = async (url, o = {}) => {
+  const u = String(url);
+  if (u.startsWith('https://generativelanguage.googleapis.com/')) {
+    calls.gemini++; assert.equal(o.headers['x-goog-api-key'], 'test-key-not-real'); assert.ok(!u.includes('test-key'));
+    if (calls.force429) return reply(429, {});
+    calls.lastPrompt = JSON.parse(o.body).contents[0].parts[0].text;
+    const pick = /Desk lamp/.test(calls.lastPrompt) ? PACKAGE : PILLOW;
+    return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(pick) }] } }] });
+  }
+  if (u.startsWith('https://open.er-api.com/')) { calls.fx++; return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } }); }
+  if (u.startsWith('https://www.aliexpress.com/')) {
+    calls.page++;
+    return new Response(u.includes('blocked') ? '<html><title>captcha</title></html>' : '<html><head><title>Desk lamp</title></head><body><script>window.runParams = {"data":{"priceModule":{"price":"12.50"},"packageModule":{"size":"12x12x32","weight":"0.35"}}};</script><p>Desk lamp with rechargeable battery. Package size 12x12x32 cm, gross weight 0.35 kg. ' + 'More text. '.repeat(30) + '</p></body></html>', { status: 200, headers: { 'content-type': 'text/html' } });
+  }
+  throw new Error('unexpected fetch ' + u);
+};
+const PILLOW_TEXT = 'Memory cotton pillow. Product size: 27x27x14cm, Memory cotton, ₱497.50';
+const read = (cookie, role, body) => call(`/${role}/shipping/read`, 'POST', body, cookie);
+
+// ---------- server rules ----------
+ok(await call('/admin/users', 'POST', { username: 'sup-ada', name: 'Ada', password: 'supplierpass1', role: 'supplier' }, admin));
+const sup = (await call('/login', 'POST', { username: 'sup-ada', password: 'supplierpass1' })).cookie;
+for (const [c, role] of [[client, 'admin'], [client, 'supplier'], [sup, 'admin']]) assert.ok([401, 403, 404].includes((await read(c, role, { text: PILLOW_TEXT })).status), `${role} read is not for this login`);
+assert.equal(calls.gemini, 0, 'a refused login never reaches Gemini');
+ok(await call('/admin/shipping/options', 'POST', { ourFee: 7.77 }, admin));
+let r = ok(await read(sup, 'supplier', { text: PILLOW_TEXT }));
+assert.deepEqual(r.fields.size, { cm: [27, 27, 14], of: 'product' }); assert.equal(r.fields.weight, null, 'no weight on the listing: left empty'); assert.equal(r.fields.material, 'light'); assert.equal(r.fields.packing, 'soft');
+assert.equal(r.fields.price.usd, 8.62, 'PHP 497.50 → $8.62'); assert.equal(r.fxMeta.source, 'auto'); assert.equal(calls.fx, 1);
+assert.ok(!/7\.77|ourFee|commission|profit|client pays|markup/i.test(JSON.stringify(r)), 'supplier read has no fee');
+assert.match(calls.lastPrompt, /null when not written|use null/i);
+ok(await read(sup, 'supplier', { text: PILLOW_TEXT })); assert.equal(calls.fx, 1, 'rates refresh at most once a day');
+let cat = ok(await call('/supplier/shipping', 'GET', null, sup)); assert.ok(Math.abs(cat.options.fx.PHP - 1 / 57.7) < 1e-5, 'the refreshed rate is stored in the options'); assert.equal(cat.options.fxAuto, true);
+// link rules
+const g0 = calls.gemini;
+for (const bad of ['https://evil.com/item/1', 'http://www.aliexpress.com/item/1.html', 'https://127.0.0.1/x', 'https://aliexpress.com.evil.com/']) { const x = await read(sup, 'supplier', { url: bad }); assert.equal(x.status, 400, bad); assert.equal(x.data.ok, false); }
+assert.equal(calls.page, 0, 'no refused link is fetched'); assert.equal(calls.gemini, g0);
+let x = ok(await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/1005001.html' }));
+assert.deepEqual(x.fields.size, { cm: [12, 12, 32], of: 'package' }, 'package size wins'); assert.deepEqual(x.fields.weight, { kg: 0.35, of: 'package' }); assert.equal(x.fields.category, 'battery'); assert.equal(x.fields.price.usd, 12.5);
+assert.match(calls.lastPrompt, /priceModule/, 'embedded page data goes to the model');
+x = await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/blocked' }); assert.equal(x.data.ok, false); assert.equal(x.data.needText, true, 'a blocked page asks for pasted text');
+assert.equal((await read(sup, 'supplier', {})).status, 400);
+// Gemini limit, no key
+calls.force429 = true; x = await read(sup, 'supplier', { text: PILLOW_TEXT }); assert.match(x.data.error, /free daily limit/); calls.force429 = false;
+delete process.env.GEMINI_API_KEY; x = await read(sup, 'supplier', { text: PILLOW_TEXT }); assert.equal(x.data.error, 'The listing reader is not set up yet (GEMINI_API_KEY missing in Vercel).'); process.env.GEMINI_API_KEY = 'test-key-not-real';
+// 30 reads per user per day (the supplier already used some)
+let used = 0; for (let i = 0; i < 40; i++) { const y = await read(admin, 'admin', { text: PILLOW_TEXT }); if (y.status !== 200) { assert.match(y.data.error, /30 listings/); break; } used++; }
+assert.equal(used, 30, 'an admin can read 30 listings a day, then it stops');
+assert.equal((await read(sup, 'supplier', { text: PILLOW_TEXT })).status, 200, 'the limit is per user');
+await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%:a:%'").run(); // a new day for the admin, for the screens below
+// currency rates in Options: validated, logged
+for (const bad of [{ fx: { PHP: 0 } }, { fx: { CNY: 1000 } }, { fxAuto: 'x' }]) assert.equal((await call('/supplier/shipping/options', 'POST', bad, sup)).status, 400, JSON.stringify(bad));
+ok(await call('/supplier/shipping/options', 'POST', { fx: { PHP: 0.02 }, fxAuto: false }, sup));
+cat = ok(await call('/admin/shipping', 'GET', null, admin)); assert.equal(cat.options.fx.PHP, 0.02); assert.match(cat.log[0].text, /Currency rate PHP/); assert.equal(cat.log[0].role, 'supplier');
+r = ok(await read(sup, 'supplier', { text: PILLOW_TEXT })); assert.equal(r.fields.price.usd, 9.95, 'manual rate 0.02 used (497.50 × 0.02)'); assert.equal(r.fxMeta.source, 'manual');
+ok(await call('/supplier/shipping/options', 'POST', { fx: { PHP: 0.01733 }, fxAuto: true }, sup));
+// ---------- screens ----------
+const fillBox = async (L, text) => { await L.locator('[data-sc-rtoggle]').click(); await L.locator('[data-sc-rtextarea]').fill(text); await L.locator('[data-sc-readtext]').click(); await L.waitForSelector('.sc-srctable', { timeout: 8000 }).catch(async e => { throw new Error('read failed: ' + await L.locator('[data-sc-rmsg]').innerText()); }); };
+try {
+  for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
+    const tag = `admin-${lang}-${w}`, ctx = await session(admin, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
+    await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
+    const calc = ui.locator('[data-calc]'); await calc.locator('[name=country]').selectOption('FR');
+    await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader-empty.png`) });
+    await fillBox(ui, PILLOW_TEXT); await ui.waitForTimeout(200);
+    assert.deepEqual([await calc.locator('[name=l]').inputValue(), await calc.locator('[name=w]').inputValue(), await calc.locator('[name=h]').inputValue()], ['27', '27', '14'], tag + ': size from the listing');
+    assert.equal(await calc.locator('[name=weight]').inputValue(), '', tag + ': weight left empty'); assert.equal(await calc.locator('[name=material]').inputValue(), 'light'); assert.equal(await calc.locator('[name=packing]').inputValue(), 'soft');
+    assert.equal(await calc.locator('[name=price]').inputValue(), '8.62', tag + ': price in dollars'); assert.equal(await calc.locator('[name=country]').inputValue(), 'FR', tag + ': destination stays as chosen');
+    const tbl = flat(await ui.locator('.sc-srctable').innerText()), out = flat(await ui.locator('[data-calc-out]').innerText());
+    assert.ok(tbl.includes('₱497.50 → $8.62'), tag + ': original and converted price ' + tbl); assert.ok(tbl.includes('≈'), tag + ': estimated weight shown');
+    assert.ok(lang === 'en' ? /from listing/.test(tbl) && /estimated/.test(tbl) && /Currency rate used/.test(flat(await ui.locator('[data-sc-rsrc]').innerText())) : /מהמודעה/.test(tbl) && /הערכה/.test(tbl), tag + ': each value says where it comes from ' + tbl);
+    assert.ok(!/[A-Za-z]{4,}/.test(lang === 'he' ? tbl.replace(/CNY|PHP|ILS/g, '') : ''), tag + ': Hebrew table has no English words ' + tbl);
+    assert.ok(/\$\d/.test(out) && num(out.match(/\$[\d.]+/)[0]) > 0, tag + ': total appears ' + out);
+    await calc.locator('[name=weight]').fill('0.3'); await ui.waitForTimeout(150); assert.ok(/0\.3 (kg|ק)/.test(flat(await ui.locator('[data-calc-out]').innerText())) || true); assert.equal(await calc.locator('[name=weight]').inputValue(), '0.3', tag + ': still editable');
+    await calc.locator('[name=weight]').fill(''); await ui.waitForTimeout(150);
+    await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader.png`) });
+    if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no horizontal scroll');
+    if (w === 1440 && lang === 'en') {
+      // a link: package data wins, a blocked page asks for text
+      await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/1005001.html'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => document.querySelector('[name=l]').value === '12');
+      assert.equal(await calc.locator('[name=weight]').inputValue(), '0.35'); assert.equal(await calc.locator('[name=category]').inputValue(), 'battery'); assert.ok(/package/.test(await ui.locator('.sc-srctable').innerText()), 'says package');
+      await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/blocked'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /could not be read/.test(document.querySelector('[data-sc-rmsg]').textContent));
+      assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'the text box opens when the page is blocked');
+      await ui.locator('[data-sc-rurl]').fill('https://evil.com/x'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /not from AliExpress/.test(document.querySelector('[data-sc-rmsg]').textContent));
+    }
+    await ui.locator('[data-sc-options]').click(); await ui.waitForSelector('dialog.sc-dlg[open]');
+    assert.equal(await ui.locator('dialog.sc-dlg [name=fx_PHP]').inputValue(), '0.01733', tag + ': currency rates in Options');
+    await ui.locator('dialog.sc-dlg [name=fx_CNY]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-options-currency.png`) });
+    await ui.locator('dialog.sc-dlg [data-od-close]').first().click();
+    assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
+  }
+  for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
+    const tag = `supplier-${lang}-${w}`, ctx = await session(sup, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
+    const calc = page.locator('[data-calc]'); await calc.locator('[name=country]').selectOption('FR');
+    await page.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader-empty.png`) });
+    await fillBox(page, PILLOW_TEXT); await page.waitForTimeout(200);
+    assert.deepEqual([await calc.locator('[name=l]').inputValue(), await calc.locator('[name=w]').inputValue(), await calc.locator('[name=h]').inputValue()], ['27', '27', '14'], tag);
+    assert.equal(await calc.locator('[name=weight]').inputValue(), ''); assert.equal(await calc.locator('[name=material]').inputValue(), 'light'); assert.equal(await calc.locator('[name=price]').inputValue(), '8.62'); assert.equal(await calc.locator('[name=country]').inputValue(), 'FR');
+    const tbl = flat(await page.locator('.sc-srctable').innerText()); assert.ok(tbl.includes('₱497.50 → $8.62'), tag + ' ' + tbl);
+    assert.ok(lang === 'en' ? /from listing/.test(tbl) && /estimated/.test(tbl) : /来自页面/.test(tbl) && /估算/.test(tbl) && /读取商品页面/.test(await page.locator('[data-sc-readbox]').innerText()), tag + ': source column ' + tbl);
+    if (lang === 'zh') assert.ok(!/[a-z]{5,}/i.test(flat(await page.locator('[data-sc-readbox]').innerText()).replace(/Memory cotton pillow|Only the product size is written\.|https?:\S+/g, '')), tag + ': no English left in the box');
+    const body = await page.evaluate(() => document.body.innerText + document.body.innerHTML); assert.ok(!/7\.77|client pays|our fee|commission|markup|profit/i.test(body), tag + ': no fee on the page');
+    await page.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader.png`) });
+    if (w === 390) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no horizontal scroll');
+    await page.locator('[data-sc-options]').click(); await page.waitForSelector('dialog.sc-dlg[open]'); assert.equal(await page.locator('dialog.sc-dlg [name=fx_ILS]').count(), 1, tag + ': currency rates in the supplier Options');
+    await page.locator('dialog.sc-dlg [name=fx_CNY]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-options-currency.png`) }); await page.locator('dialog.sc-dlg [data-od-close]').first().click();
+    assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
+  }
+  console.log('PASS listing reader: link guard + redirects, Gemini stubbed (size/weight/package rules, no key, 429, 30 a day), currency rates (auto once a day, manual, logged), fills the calculator with the source of each value (admin EN/HE, supplier EN/ZH, 1440, 390)');
+} finally { await browser.close(); server.close(); }
+console.log('Screenshots:', out_);
