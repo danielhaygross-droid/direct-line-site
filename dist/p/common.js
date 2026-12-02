@@ -3,7 +3,8 @@
   // Supplier shipping rates (USD per kg) are only sent to admins (from /api/portal/admin/overview),
   // so clients never see how shipping is priced. Admin pages fill this in with setRates().
   const RATES = {};
-  const setRates = r => { for (const k of Object.keys(RATES)) delete RATES[k]; Object.assign(RATES, r || {}); };
+  let OPTS = null; // calculator Options from the server (admin pages only); see dist/p/ship-calc.js
+  const setRates = (r, o) => { for (const k of Object.keys(RATES)) delete RATES[k]; Object.assign(RATES, r || {}); OPTS = o || null; };
   // Countries clients can pick, in order of how often we ship there. Ones without a
   // supplier rate yet still work: the client enters the price and we confirm shipping.
   const COUNTRIES = [
@@ -26,19 +27,13 @@
     battery: 'Battery / sensitive (electronics, magnets)',
     cosmetic: 'Cosmetics / liquids / food',
   };
-  const REGISTRATION_FEE = 4, EU_TAX = 4;
   const round2 = v => Math.round(v * 100) / 100;
 
   function quote({ country, category, weightKg, lengthCm, widthCm, heightCm, divisor = 6000 }) {
     const rate = RATES[country], perKg = rate && rate[category];
-    const actual = Number(weightKg) || 0;
-    if (!perKg || !(actual > 0)) return null;
-    const dims = [lengthCm, widthCm, heightCm].map(Number);
-    const volumetric = dims.every(d => d > 0) ? dims[0] * dims[1] * dims[2] / divisor : 0;
-    const chargeable = Math.max(actual, volumetric);
-    const freight = round2(perKg * chargeable);
-    const eu = rate.eu ? EU_TAX : 0;
-    return { total: round2(freight + REGISTRATION_FEE + eu), estimated: !!rate.est, peak: rate.peak || 0, perKg, chargeable: round2(chargeable * 1000) / 1000, volumetric: round2(volumetric * 1000) / 1000, usedVolumetric: volumetric > actual, freight, registration: REGISTRATION_FEE, euTax: eu };
+    if (!perKg || !(Number(weightKg) > 0)) return null;
+    // One calculation for every screen: dist/p/ship-calc.js (registration fee, EU tax, divisor, rounding come from the Options).
+    return window.DLShip.quote({ rates: RATES, options: { ...(OPTS || {}), divisorEffective: (OPTS && OPTS.divisor) || divisor } }, { country, category, weightKg, lengthCm, widthCm, heightCm });
   }
 
   // Thousands separators (4 Nov 2026): $1,829.20, the same in English and Hebrew.

@@ -1,0 +1,248 @@
+// Shipping rates + the smart calculator behind both portals (admin Fees & settings, supplier Calculator).
+// Base table, the peak surcharge, custom destinations, the calculator Options (registration fee, EU tax, size divisor,
+// rounding, peak dates, edited / hidden rates, admin-only "our fee"), saved presets and the change log.
+// Everything lives in portal_settings; the constants below are the defaults, so nothing changes until someone edits.
+// STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+const now = () => Math.floor(Date.now() / 1000);
+const r2 = v => Math.round(Number(v) * 100) / 100;
+
+export const SHIPPING_RATES = {
+    US: { name: 'United States', general: 18, battery: 20, cosmetic: 23 },
+    UK: { name: 'United Kingdom', general: 10, battery: 12, cosmetic: 15 },
+    CA: { name: 'Canada', general: 15, battery: 17, cosmetic: 20 },
+    AU: { name: 'Australia', general: 15, battery: 17, cosmetic: 20 },
+    DE: { name: 'Germany', general: 10, battery: 12, cosmetic: 15, eu: true },
+    IT: { name: 'Italy', general: 10, battery: 12, cosmetic: 15, eu: true },
+    FR: { name: 'France', general: 13, battery: 15, cosmetic: 17, eu: true },
+    ES: { name: 'Spain', general: 15, battery: 17, cosmetic: 20, eu: true },
+    NL: { name: 'Netherlands', general: 15, battery: 17, cosmetic: 20, eu: true },
+    IL: { name: 'Israel', general: 18, battery: 20, cosmetic: 22 },
+    // Not on the supplier's sheet yet. Estimated from the supplier's own rates:
+    // EU countries use the highest EU level (+ EU tax); non-EU Europe uses the UK level.
+    AT: { name: 'Austria', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    BE: { name: 'Belgium', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    BG: { name: 'Bulgaria', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    CZ: { name: 'Czechia', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    DK: { name: 'Denmark', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    LV: { name: 'Latvia', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    PL: { name: 'Poland', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    PT: { name: 'Portugal', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    SK: { name: 'Slovakia', general: 15, battery: 17, cosmetic: 20, eu: true, est: true },
+    CH: { name: 'Switzerland', general: 10, battery: 12, cosmetic: 15, est: true },
+    NO: { name: 'Norway', general: 10, battery: 12, cosmetic: 15, est: true },
+  };
+// Q4 peak (supplier, 1 Dec 2026): +$1 per kg on every country and product type, back to SHIPPING_RATES in January.
+// The calculators get the rates of the moment (shippingRatesNow); the base table above stays the normal rates.
+export const SHIPPING_PEAK = { perKg: 1, until: Date.UTC(2027, 0, 1) / 1000, label: 'Q4 peak' };
+// Extra destinations (portal_settings 'custom_shipping_rates', JSON). The real rate is typed in, so the peak is NOT added to these.
+// Same country list as MORE_COUNTRIES in dist/p/common.js.
+export const CUSTOM_RATES_KEY = 'custom_shipping_rates';
+export const CUSTOM_COUNTRIES = {
+  JP: 'Japan', KR: 'South Korea', SG: 'Singapore', HK: 'Hong Kong', AE: 'United Arab Emirates', SA: 'Saudi Arabia', TR: 'Turkey', IN: 'India', TH: 'Thailand', MY: 'Malaysia',
+  NZ: 'New Zealand', ZA: 'South Africa', MX: 'Mexico', BR: 'Brazil', SE: 'Sweden', FI: 'Finland', IE: 'Ireland', GR: 'Greece', RO: 'Romania', HU: 'Hungary',
+  HR: 'Croatia', SI: 'Slovenia', LT: 'Lithuania', EE: 'Estonia', LU: 'Luxembourg', CY: 'Cyprus', MT: 'Malta', IS: 'Iceland', UA: 'Ukraine', RS: 'Serbia',
+};
+const KINDS = ['general', 'battery', 'cosmetic'];
+const knownCode = c => !!(SHIPPING_RATES[c] || CUSTOM_COUNTRIES[c]);
+
+// ---------- Options (defaults = what the calculator did before there were Options) ----------
+export const OPTIONS_KEY = 'shipping_options', PRESETS_KEY = 'shipping_presets', LOG_KEY = 'shipping_log', ACK_KEY = 'shipping_log_ack';
+const isoDay = unix => new Date(unix * 1000).toISOString().slice(0, 10);
+export const OPTION_DEFAULTS = { registration: 4, euTax: 4, divisor: null, rounding: 'none', peakOn: true, peakPerKg: SHIPPING_PEAK.perKg, peakFrom: '', peakUntil: isoDay(SHIPPING_PEAK.until), rates: {}, hidden: [], ourFee: null };
+const ROUNDING = ['none', 'up1', 'up50'];
+const dayToUnix = iso => Math.floor(Date.parse(iso + 'T00:00:00Z') / 1000);
+const validDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(dayToUnix(v)) && isoDay(dayToUnix(v)) === v;
+const cleanRates = obj => {
+  const out = {};
+  for (const [c, r] of Object.entries(obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {})) {
+    if (!knownCode(c) || !r || typeof r !== 'object') continue;
+    const o = {}; for (const k of KINDS) { const n = Number(r[k]); if (Number.isFinite(n) && n >= 0 && n <= 200) o[k] = r2(n); }
+    if (KINDS.every(k => k in o)) out[c] = o;
+  }
+  return out;
+};
+// Stored JSON → a complete, safe options object (anything odd falls back to the default).
+export function normalizeOptions(raw) {
+  const d = OPTION_DEFAULTS, o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const num = (v, lo, hi, def) => { const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN); return Number.isFinite(n) && n >= lo && n <= hi ? r2(n) : def; };
+  const div = o.divisor === null || o.divisor === undefined ? null : num(o.divisor, 1000, 20000, null);
+  return {
+    registration: num(o.registration, 0, 100, d.registration), euTax: num(o.euTax, 0, 100, d.euTax), divisor: div === null ? null : Math.round(div),
+    rounding: ROUNDING.includes(o.rounding) ? o.rounding : d.rounding, peakOn: o.peakOn === undefined ? d.peakOn : o.peakOn === true,
+    peakPerKg: num(o.peakPerKg, 0, 50, d.peakPerKg), peakFrom: validDay(String(o.peakFrom || '')) ? o.peakFrom : '', peakUntil: validDay(String(o.peakUntil || '')) ? o.peakUntil : d.peakUntil,
+    rates: cleanRates(o.rates), hidden: [...new Set((Array.isArray(o.hidden) ? o.hidden : []).filter(c => typeof c === 'string' && knownCode(c)))],
+    ourFee: o.ourFee === null || o.ourFee === undefined ? null : num(o.ourFee, 0, 100, null),
+  };
+}
+const setting = async (DB, key) => (await DB.prepare('SELECT value FROM portal_settings WHERE key = ?').bind(key).first())?.value;
+const save = (DB, key, value) => DB.prepare('INSERT INTO portal_settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(key, typeof value === 'string' ? value : JSON.stringify(value)).run();
+const readJson = async (DB, key, fallback) => { try { const v = JSON.parse((await setting(DB, key)) || 'null'); return v ?? fallback; } catch { return fallback; } };
+export const readOptions = async DB => normalizeOptions(await readJson(DB, OPTIONS_KEY, {}));
+
+// Rates of the moment. No options = the built-in table + the Q4 peak, exactly as before.
+// Edited rates replace the table's numbers, then the peak (on / off, +$/kg, from, until) is added on the built-in countries.
+export function shippingRatesNow(at = Date.now() / 1000, o = null) {
+  const table = o && Object.keys(o.rates).length ? Object.fromEntries(Object.entries(SHIPPING_RATES).map(([c, r]) => [c, o.rates[c] ? { ...r, ...o.rates[c] } : r])) : SHIPPING_RATES;
+  const p = o ? o.peakPerKg : SHIPPING_PEAK.perKg, until = o ? dayToUnix(o.peakUntil) : SHIPPING_PEAK.until, from = o && o.peakFrom ? dayToUnix(o.peakFrom) : 0;
+  if (!(o ? o.peakOn : true) || !(p > 0) || at >= until || at < from) return table;
+  return Object.fromEntries(Object.entries(table).map(([c, r]) => [c, { ...r, general: r.general + p, battery: r.battery + p, cosmetic: r.cosmetic + p, peak: p, peakUntil: until }]));
+}
+export async function customShippingRates(DB) {
+  try { const v = JSON.parse((await setting(DB, CUSTOM_RATES_KEY)) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
+}
+// Everything the calculators need per country (built-in + custom). Hidden countries stay in the list, flagged, so Options can show them again.
+export async function shippingRatesFor(DB, o, at) {
+  const custom = await customShippingRates(DB), cur = shippingRatesNow(at, o), out = { ...cur };
+  for (const [c, r] of Object.entries(custom)) if (!cur[c] && CUSTOM_COUNTRIES[c]) out[c] = { name: CUSTOM_COUNTRIES[c], general: r.general, battery: r.battery, cosmetic: r.cosmetic, ...(r.eu ? { eu: true } : {}), custom: true, ...(o.rates[c] || {}) };
+  for (const c of Object.keys(out)) {
+    const base = o.rates[c] || (SHIPPING_RATES[c] ? { general: SHIPPING_RATES[c].general, battery: SHIPPING_RATES[c].battery, cosmetic: SHIPPING_RATES[c].cosmetic } : { general: out[c].general, battery: out[c].battery, cosmetic: out[c].cosmetic });
+    out[c] = { ...out[c], base, ...(o.rates[c] ? { edited: true } : {}), ...(o.hidden.includes(c) ? { hidden: true } : {}) };
+  }
+  return out;
+}
+export async function shippingRatesForAdmin(DB) { return shippingRatesFor(DB, await readOptions(DB)); }
+export function customRateError(b) {
+  const code = String(b?.country || '').toUpperCase();
+  if (!CUSTOM_COUNTRIES[code]) return 'Choose a country from the list.';
+  if (SHIPPING_RATES[code]) return 'This country already has a built-in rate.';
+  const rates = {};
+  for (const k of KINDS) {
+    const raw = b[k], n = typeof raw === 'number' ? raw : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
+    if (!Number.isFinite(n) || n < 0 || n > 200) return 'Each rate must be a number from 0 to 200 ($ per kg).';
+    rates[k] = r2(n);
+  }
+  return { code, rate: { ...rates, eu: b.eu === true || b.eu === 'true' || b.eu === 1 || b.eu === '1' } };
+}
+
+// ---------- change log, presets ----------
+const readLog = DB => readJson(DB, LOG_KEY, []);
+async function addLog(DB, who, text) {
+  const log = (await readLog(DB)).filter(e => e && typeof e.text === 'string');
+  log.unshift({ at: now(), by: who.by.slice(0, 60), role: who.admin || who.notify === false ? 'admin' : 'supplier', text: text.slice(0, 400) });
+  await save(DB, LOG_KEY, log.slice(0, 100));
+}
+const readPresets = async DB => { const v = await readJson(DB, PRESETS_KEY, []); return Array.isArray(v) ? v.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string') : []; };
+const kg = v => String(r2(v));
+
+// What the screen gets. The supplier version has no fee, no log, no admin settings.
+export async function shippingCatalog(DB, { admin = false } = {}, at) {
+  const o = await readOptions(DB), divisorSetting = Number(await setting(DB, 'volumetric_divisor')) || 6000;
+  const rates = await shippingRatesFor(DB, o, at);
+  const options = { registration: o.registration, euTax: o.euTax, divisor: o.divisor, divisorEffective: o.divisor || divisorSetting, rounding: o.rounding, peakOn: o.peakOn, peakPerKg: o.peakPerKg, peakFrom: o.peakFrom, peakUntil: o.peakUntil, hidden: o.hidden };
+  const out = { rates, options, presets: await readPresets(DB), addable: Object.entries(CUSTOM_COUNTRIES).filter(([c]) => !rates[c]) };
+  if (admin) {
+    options.ourFee = o.ourFee;
+    const ack = Number(await setting(DB, ACK_KEY)) || 0, log = await readLog(DB);
+    out.log = log.slice(0, 20); out.unseen = log.filter(e => e.role === 'supplier' && e.at > ack).length;
+  }
+  return out;
+}
+
+// Validates a patch of options. Returns { next, notes } or a message. Admin-only fields are refused for a supplier.
+export function applyOptionsPatch(cur, b, admin) {
+  if (!b || typeof b !== 'object') return 'Nothing to save.';
+  const next = { ...cur, rates: { ...cur.rates } }, notes = [];
+  const num = (k, lo, hi, label, nullable = false) => {
+    if (!(k in b)) return null;
+    if (nullable && (b[k] === null || b[k] === '')) return { v: null };
+    const raw = b[k], n = typeof raw === 'number' ? raw : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
+    if (!Number.isFinite(n) || n < lo || n > hi) return { err: `${label} must be a number from ${lo} to ${hi}.` };
+    return { v: r2(n) };
+  };
+  for (const [k, lo, hi, label, nullable, shown] of [['registration', 0, 100, 'Registration fee', false, v => '$' + kg(v)], ['euTax', 0, 100, 'EU tax', false, v => '$' + kg(v)], ['divisor', 1000, 20000, 'Size divisor', true, v => (v === null ? 'default' : kg(v))], ['peakPerKg', 0, 50, 'Peak surcharge', false, v => '+$' + kg(v) + '/kg'], ['ourFee', 0, 100, 'Our fee', true, v => (v === null ? 'default' : '$' + kg(v))]]) {
+    if (k === 'ourFee' && !admin && k in b) return 'Not allowed.';
+    const r = num(k, lo, hi, label, nullable); if (!r) continue; if (r.err) return r.err;
+    const v = r.v === null ? null : (k === 'divisor' ? Math.round(r.v) : r.v);
+    if (v !== cur[k]) { next[k] = v; notes.push(k === 'ourFee' ? 'Our fee changed' : `${label} ${shown(cur[k])} → ${shown(v)}`); }
+  }
+  if ('rounding' in b) { if (!ROUNDING.includes(b.rounding)) return 'Choose a rounding option from the list.'; if (b.rounding !== cur.rounding) { next.rounding = b.rounding; notes.push(`Rounding ${cur.rounding} → ${b.rounding}`); } }
+  if ('peakOn' in b) { if (typeof b.peakOn !== 'boolean') return 'Peak surcharge must be on or off.'; if (b.peakOn !== cur.peakOn) { next.peakOn = b.peakOn; notes.push(`Peak surcharge ${b.peakOn ? 'on' : 'off'}`); } }
+  for (const [k, label] of [['peakFrom', 'Peak start date'], ['peakUntil', 'Peak end date']]) {
+    if (!(k in b)) continue;
+    const v = String(b[k] ?? '').trim();
+    if (v && !validDay(v)) return `${label} must be a date (YYYY-MM-DD).`;
+    if (k === 'peakUntil' && !v) return 'Peak end date is needed.';
+    if (v !== cur[k]) { next[k] = v; notes.push(`${label} ${cur[k] || 'none'} → ${v || 'none'}`); }
+  }
+  if (next.peakFrom && next.peakFrom >= next.peakUntil) return 'The peak must start before it ends.';
+  if ('rates' in b) {
+    if (!b.rates || typeof b.rates !== 'object' || Array.isArray(b.rates)) return 'Rates must be a list per country.';
+    for (const [c, r] of Object.entries(b.rates)) {
+      if (!knownCode(c)) return 'Choose a country from the list.';
+      if (r === null) { if (next.rates[c]) { delete next.rates[c]; notes.push(`${c} rates back to the standard`); } continue; }
+      const one = {};
+      for (const k of KINDS) { const n = typeof r?.[k] === 'number' ? r[k] : (typeof r?.[k] === 'string' && r[k].trim() !== '' ? Number(r[k]) : NaN); if (!Number.isFinite(n) || n < 0 || n > 200) return 'Each rate must be a number from 0 to 200 ($ per kg).'; one[k] = r2(n); }
+      if (SHIPPING_RATES[c] && KINDS.every(k => SHIPPING_RATES[c][k] === one[k])) { if (next.rates[c]) { delete next.rates[c]; notes.push(`${c} rates back to the standard`); } continue; }
+      const was = next.rates[c] || (SHIPPING_RATES[c] ? { general: SHIPPING_RATES[c].general, battery: SHIPPING_RATES[c].battery, cosmetic: SHIPPING_RATES[c].cosmetic } : null);
+      if (!was || KINDS.some(k => was[k] !== one[k])) { next.rates[c] = one; notes.push(`${c} rate ${was ? KINDS.map(k => kg(was[k])).join('/') + ' → ' : ''}${KINDS.map(k => kg(one[k])).join('/')}`); }
+    }
+  }
+  if ('hidden' in b) {
+    if (!Array.isArray(b.hidden) || b.hidden.some(c => typeof c !== 'string' || !knownCode(c))) return 'Choose countries from the list.';
+    const h = [...new Set(b.hidden)];
+    for (const c of h) if (!cur.hidden.includes(c)) notes.push(`${c} hidden`);
+    for (const c of cur.hidden) if (!h.includes(c)) notes.push(`${c} shown again`);
+    next.hidden = h;
+  }
+  return { next, notes };
+}
+
+// An order for "fill from order" (admin only): its country, weight and type, and what was billed for shipping.
+const catOf = v => { const s = String(v || '').toLowerCase(); return KINDS.includes(s) ? s : /batter|magnet|electr/.test(s) ? 'battery' : /cosmetic|liquid|food/.test(s) ? 'cosmetic' : 'general'; };
+async function orderLookup(DB, q) {
+  const ref = String(q || '').trim(); if (!ref) return [];
+  const cols = 'o.id, o.order_ref, o.destination, o.category, o.weight_kg, o.shipping_fee, u.display_name, u.username FROM client_orders o JOIN users u ON u.id = o.client_id WHERE NOT o.archived AND';
+  let rows = ((await DB.prepare(`SELECT ${cols} lower(o.order_ref) = lower(?) ORDER BY o.id DESC LIMIT 5`).bind(ref).all()).results) || [];
+  if (!rows.length && /^\d{1,9}$/.test(ref)) rows = ((await DB.prepare(`SELECT ${cols} o.id = ? LIMIT 1`).bind(Number(ref)).all()).results) || [];
+  return rows.map(r => ({ id: Number(r.id), ref: r.order_ref, client: r.display_name || r.username, country: String(r.destination || '').toUpperCase(), category: catOf(r.category), weightKg: r.weight_kg == null ? null : Number(r.weight_kg), shippingFee: r.shipping_fee == null ? null : Number(r.shipping_fee) }));
+}
+
+// Routes for both logins. ctx.admin = true for /admin/shipping..., false for /supplier/shipping... (caller decides who may get here).
+// who = { admin, by (display name), notify (an admin working in the supplier portal does not raise the "supplier changed" notice) }.
+export async function routeShipping(request, path, ctx, who) {
+  const m = /^\/(admin|supplier)\/shipping(\/[a-z/]*)?$/.exec(path); if (!m) return null;
+  if ((m[1] === 'admin') !== !!who.admin) return null;
+  const { DB } = ctx, method = request.method, sub = m[2] || '', admin = !!who.admin;
+  const body = async () => (await request.json().catch(() => ({}))) || {};
+  const done = async extra => json({ ok: true, ...(await shippingCatalog(DB, { admin })), ...extra });
+  if (sub === '' && method === 'GET') return done();
+  if (sub === '/options' && method === 'POST') {
+    const r = applyOptionsPatch(await readOptions(DB), await body(), admin);
+    if (typeof r === 'string') return json({ ok: false, error: r }, r === 'Not allowed.' ? 403 : 400);
+    if (r.notes.length) {
+      await save(DB, OPTIONS_KEY, r.next);
+      // The supplier's changes are told to the admin (settings notice + log); our fee is admin-only and never written to the supplier-visible text.
+      await addLog(DB, who, r.notes.join('; '));
+    }
+    return done();
+  }
+  if (sub === '/destination' && method === 'POST') {
+    const b = await body(), v = customRateError(b);
+    if (typeof v === 'string') return json({ ok: false, error: v }, 400);
+    const all = await customShippingRates(DB); all[v.code] = v.rate; await save(DB, CUSTOM_RATES_KEY, all);
+    await addLog(DB, who, `Destination added: ${CUSTOM_COUNTRIES[v.code]} (${v.code}) ${KINDS.map(k => kg(v.rate[k])).join('/')}`);
+    return done();
+  }
+  if (sub === '/presets' && method === 'POST') {
+    const b = await body(), name = String(b.name || '').replace(/\s+/g, ' ').trim();
+    if (!name || name.length > 40) return json({ ok: false, error: 'Give the preset a name (up to 40 characters).' }, 400);
+    const num = v => { if (v === '' || v === null || v === undefined) return ''; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 100000 ? String(r2(n)) : null; };
+    const p = { country: String(b.country || '').toUpperCase().slice(0, 4), category: KINDS.includes(b.category) ? b.category : 'general', weight: num(b.weight), l: num(b.l), w: num(b.w), h: num(b.h) };
+    if (Object.values(p).includes(null) || !knownCode(p.country)) return json({ ok: false, error: 'Check the country, weight and size.' }, 400);
+    if (!(Number(p.weight) > 0)) return json({ ok: false, error: 'Enter a weight first.' }, 400);
+    const list = await readPresets(DB), same = list.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (same) Object.assign(same, p, { name }); else { if (list.length >= 40) return json({ ok: false, error: 'Too many presets: remove one first.' }, 400); list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, ...p }); }
+    await save(DB, PRESETS_KEY, list); return done();
+  }
+  if (sub === '/presets/remove' && method === 'POST') {
+    const id = String((await body()).id || ''), list = await readPresets(DB);
+    if (!list.some(p => p.id === id)) return json({ ok: false, error: 'No such preset.' }, 404);
+    await save(DB, PRESETS_KEY, list.filter(p => p.id !== id)); return done();
+  }
+  if (!admin) return null;
+  if (sub === '/order' && method === 'GET') return json({ ok: true, orders: await orderLookup(DB, new URL(request.url).searchParams.get('q')) });
+  if (sub === '/ack' && method === 'POST') { await save(DB, ACK_KEY, String(now())); return done(); }
+  return null;
+}
