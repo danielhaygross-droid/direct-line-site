@@ -175,6 +175,7 @@ export function listingToFields(l, fx) {
     title: l.title, notes: l.notes,
     price: l.price === null ? null : { original: l.price, currency: l.currency, usd: conv ? conv.usd : null, rate: conv ? conv.rate : null },
     size, weight, category: l.productType, material: l.material === 'unknown' ? '' : l.material,
-    packing: l.packing === 'unknown' ? '' : l.packing === 'squeezed' ? 'soft' : l.packing,
+    // A package size is already the parcel: never shrink it again for soft packing.
+    packing: size && size.of === 'package' ? 'rigid' : l.packing === 'unknown' ? '' : l.packing === 'squeezed' ? 'soft' : l.packing,
   };
 }
