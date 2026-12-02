@@ -229,17 +229,16 @@ export async function currentFx(DB, o) {
       if (d?.result === 'success' || d?.rates) { o = { ...o, fx }; await save(DB, OPTIONS_KEY, { ...(await readJson(DB, OPTIONS_KEY, {})), fx }); await save(DB, FX_META_KEY, { at: t, source: 'auto' }); return { fx, meta: { at: t, source: 'auto' } }; }
     } catch { /* keep the stored rates */ }
     await save(DB, FX_META_KEY, { at: t, source: meta?.source || 'stored', failed: true });
-    return { fx: o.fx, meta: { at: meta?.at || null, source: meta?.source || 'stored' } };
+    return { fx: o.fx, meta: { at: meta?.at || null, source: meta?.source || 'stored', failed: true } };
   }
-  return { fx: o.fx, meta: { at: meta?.at || null, source: meta?.source || 'stored' } };
+  return { fx: o.fx, meta: { at: meta?.at || null, source: meta?.source || 'stored', ...(meta?.failed ? { failed: true } : {}) } };
 }
 
 // ---------- "Read a product listing": at most 30 reads per user per day so the free quota is not burned ----------
 async function takeRead(DB, who) {
   const day = isoDay(now()), key = `${READS_PREFIX}${day}:${who.admin ? 'a' : 's'}:${who.by}`.slice(0, 120);
-  const used = Number(await setting(DB, key)) || 0;
-  if (used >= READS_PER_DAY) return false;
-  await save(DB, key, String(used + 1));
+  const row = await DB.prepare("INSERT INTO portal_settings (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(portal_settings.value AS INTEGER) + 1 AS TEXT) WHERE CAST(portal_settings.value AS INTEGER) < ? RETURNING value").bind(key, READS_PER_DAY).first();
+  if (!row) return false;
   await DB.prepare('DELETE FROM portal_settings WHERE key LIKE ? AND key NOT LIKE ?').bind(READS_PREFIX + '%', `${READS_PREFIX}${day}:%`).run();
   return true;
 }
@@ -248,10 +247,12 @@ export async function readListing(DB, b, who) {
   if (!url && !pasted) return { ok: false, error: 'Paste a link or the listing text.' };
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { ok: false, error: MESSAGES.nokey };
+  if (!pasted) { const bad = listingUrlError(url); if (bad) return { ok: false, error: bad }; }
+  // Counted before any page is fetched (QA 3 Dec 2026: blocked pages used to never count, so fetches were unlimited).
+  if (!(await takeRead(DB, who))) return { ok: false, error: `You already read ${READS_PER_DAY} listings today. Try again tomorrow or fill in by hand.` };
   let text;
   if (pasted) text = pasted.slice(0, MAX_PASTED);
   else {
-    const bad = listingUrlError(url); if (bad) return { ok: false, error: bad };
     const html = await fetchListingHtml(url);
     if (html && !looksBlocked(html)) text = pageToText(html);
     else {
@@ -259,7 +260,6 @@ export async function readListing(DB, b, who) {
       if (!text) return { ok: false, needText: true, error: 'The page could not be read. Paste the listing text instead.' };
     }
   }
-  if (!(await takeRead(DB, who))) return { ok: false, error: `You already read ${READS_PER_DAY} listings today. Try again tomorrow or fill in by hand.` };
   const g = await callGemini(text, key, process.env.GEMINI_MODEL || DEFAULT_MODEL);
   if (!g.ok) return g;
   const { fx, meta } = await currentFx(DB, await readOptions(DB));

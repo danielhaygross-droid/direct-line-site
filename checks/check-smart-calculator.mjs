@@ -116,7 +116,10 @@ try {
     // 2) size helper
     await run('US', 'general', 0.5, 40, 30, 20);
     const size = flat(await ui.locator('[data-sc-size]').innerText());
-    assert.ok(/4/.test(size) && /2\.5/.test(size) && /17\.5/.test(size), tag + ': size-based 4 kg charged, height 20 -> 2.5 (-17.5) ' + size);
+    assert.ok(/4/.test(size) && !/2\.5/.test(size), tag + ': size-based 4 kg charged, and no tip to shrink the box by 87% (QA 3 Dec 2026) ' + size);
+    await run('US', 'general', 2.5, 40, 30, 20);
+    const size2 = flat(await ui.locator('[data-sc-size]').innerText());
+    assert.ok(/12\.5/.test(size2) && /7\.5/.test(size2), tag + ': a realistic tip: height 20 -> 12.5 (-7.5) ' + size2);
     // 2b) the neck pillow: only the product size is listed. Light / soft is packed in a squeezed bag by default; vacuum-packed -> estimated weight is charged
     await run('US', 'general', '', 27, 27, 14);
     assert.match(await out.innerText(), /36\.32/, tag + ': a rigid box would be the maximum $36.32');

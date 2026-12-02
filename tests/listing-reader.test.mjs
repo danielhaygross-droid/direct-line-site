@@ -59,7 +59,9 @@ test('listing reader: package data wins over product data; values are clamped', 
 
 test('listing reader: Gemini 429 / errors / bad JSON give friendly messages', async () => {
   hooks.fetch = async () => new Response('{}', { status: 429 });
-  assert.match((await callGemini('x', 'k')).error, /free daily limit/);
+  assert.match((await callGemini('x', 'k')).error, /free limit/);
+  hooks.fetch = async () => new Response('{}', { status: 403 });
+  assert.match((await callGemini('x', 'k')).error, /not set up correctly/, 'a wrong key / model is not "busy"');
   hooks.fetch = async () => new Response('{}', { status: 500 });
   assert.match((await callGemini('x', 'k')).error, /busy/);
   hooks.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'not json' }] } }] }), { status: 200 });

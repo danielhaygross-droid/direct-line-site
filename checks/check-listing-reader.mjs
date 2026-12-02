@@ -86,7 +86,7 @@ assert.match(calls.lastPrompt, /priceModule/, 'embedded page data goes to the mo
 x = await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/blocked' }); assert.equal(x.data.ok, false); assert.equal(x.data.needText, true, 'a blocked page asks for pasted text');
 assert.equal((await read(sup, 'supplier', {})).status, 400);
 // Gemini limit, no key
-calls.force429 = true; x = await read(sup, 'supplier', { text: PILLOW_TEXT }); assert.match(x.data.error, /free daily limit/); calls.force429 = false;
+calls.force429 = true; x = await read(sup, 'supplier', { text: PILLOW_TEXT }); assert.match(x.data.error, /free limit/); calls.force429 = false;
 delete process.env.GEMINI_API_KEY; x = await read(sup, 'supplier', { text: PILLOW_TEXT }); assert.equal(x.data.error, 'The listing reader is not set up yet (GEMINI_API_KEY missing in Vercel).'); process.env.GEMINI_API_KEY = 'test-key-not-real';
 // 30 reads per user per day (the supplier already used some)
 let used = 0; for (let i = 0; i < 40; i++) { const y = await read(admin, 'admin', { text: PILLOW_TEXT }); if (y.status !== 200) { assert.match(y.data.error, /30 listings/); break; } used++; }

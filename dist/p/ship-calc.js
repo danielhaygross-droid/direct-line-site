@@ -21,6 +21,7 @@
     // Taobao / AliExpress listings often give only the weight or only the size: estimate from what is there.
     const actual = Number(i.weightKg) || 0;
     if (!perKg) return null;
+    if (actual > 1000 || [i.lengthCm, i.widthCm, i.heightCm].some(d => Number(d) > 500)) return null; // over 1000 kg or a side over 500 cm: a typo
     const divisor = Number(o.divisorEffective) || 6000, dims = [i.lengthCm, i.widthCm, i.heightCm].map(Number);
     const vol = dims.every(d => d > 0) ? dims[0] * dims[1] * dims[2] : 0;
     // Material -> weight when the weight is empty (volume x density); packing -> how much of the product size the parcel really takes.
@@ -98,8 +99,8 @@
         <form class="form-grid" data-calc onsubmit="return false">
           <label class="field"><span>${T('Destination')}</span><select name="country">${codes.map(c => `<option value="${c}"${c === st.country ? ' selected' : ''}>${esc(T(label(c)))}</option>`).join('')}</select></label>
           <label class="field"><span>${T('Product type')}</span><select name="category">${KINDS.map(cat).join('')}</select></label>
-          <label class="field"><span>${T('Weight (kg)')}</span><input name="weight" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 0.25'))}" value="${esc(st.weight || '')}"></label>
-          <div class="field"><span>${T('Size L × W × H (cm)')}</span><div class="dims"><input name="l" type="number" min="0" placeholder="${esc(T('Length'))}" aria-label="${esc(T('Length'))}" value="${esc(st.l || '')}"><input name="w" type="number" min="0" placeholder="${esc(T('Width'))}" aria-label="${esc(T('Width'))}" value="${esc(st.w || '')}"><input name="h" type="number" min="0" placeholder="${esc(T('Height'))}" aria-label="${esc(T('Height'))}" value="${esc(st.h || '')}"></div></div>
+          <label class="field"><span>${T('Weight (kg)')}</span><input name="weight" type="number" min="0" max="1000" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 0.25'))}" value="${esc(st.weight || '')}"></label>
+          <div class="field"><span>${T('Size L × W × H (cm)')}</span><div class="dims"><input name="l" type="number" min="0" max="500" placeholder="${esc(T('Length'))}" aria-label="${esc(T('Length'))}" value="${esc(st.l || '')}"><input name="w" type="number" min="0" max="500" placeholder="${esc(T('Width'))}" aria-label="${esc(T('Width'))}" value="${esc(st.w || '')}"><input name="h" type="number" min="0" max="500" placeholder="${esc(T('Height'))}" aria-label="${esc(T('Height'))}" value="${esc(st.h || '')}"></div></div>
           <label class="field"><span>${T('What is it made of?')} <small>${T('estimates the weight when it is empty')}</small></span><select name="material">${mat}</select></label>
           <label class="field"><span>${T('How is it packed?')}</span><select name="packing">${pack}</select></label>
           ${`<label class="field"><span>${T('Product price (USD)')} <small>${T('optional, adds the product to the cost')}</small></span><span class="money"><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 10'))}" value="${esc(st.price || '')}"></span></label>`}
@@ -156,14 +157,14 @@
       const o = st.order; if (!admin || !o || o.billed == null || !q) { box.hidden = true; box.innerHTML = ''; return; }
       const d = round2(o.billed - q.total), same = Math.abs(d) < 0.005;
       box.hidden = false; box.className = 'sc-check ' + (same ? 'ok' : 'warn');
-      box.innerHTML = `<div><span>${T('Billed on this order')}</span><b dir="ltr">${M(o.billed)}</b></div><div><span>${T('Calculator')}</span><b dir="ltr">${M(q.total)}</b></div><div class="sc-verdict">${same ? `<span>${T('Matches')}</span>` : `<span>${T('Differs by')}</span> <b dir="ltr">${M(Math.abs(d))}</b> (<span>${d > 0 ? T('billed is higher') : T('billed is lower')}</span>)`}</div>`;
+      box.innerHTML = `<div><span>${T('Billed on this order')}</span><b dir="ltr">${M(o.billed)}</b></div><div><span>${T('Calculator')}</span><b dir="ltr">${M(q.total)}</b></div><div class="sc-verdict">${same ? `<span>${T('Matches')}</span>` : `<span>${T('Differs by')}</span> <b dir="ltr">${M(Math.abs(d))}</b> <span>(<span>${d > 0 ? T('billed is higher') : T('billed is lower')}</span>)</span>`}</div>`;
     }
     function size(q) {
       const box = el.querySelector('[data-sc-size]'), f = el.querySelector('[data-calc]');
       const has = [f.l, f.w, f.h].every(x => Number(x.value) > 0);
       if (!q || !has) { box.innerHTML = `<p class="sc-empty">${T('Enter the weight and the size to compare the real and the size-based weight.')}</p>`; return; }
       const s = shrink(q), row = (a, b, cls = '') => `<div class="sc-row ${cls}"><span>${T(a)}</span><b dir="ltr">${b}</b></div>`;
-      box.innerHTML = `<h4>${T('Real weight vs size-based weight')}</h4>${row(q.basis === 'estimate' ? 'Estimated weight' : 'Real weight', q.basis === 'size' ? T('unknown') : q.basis === 'estimate' ? `${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh})` : q.actual + ' ' + T('kg'))}${row(q.factor < 1 ? 'Packed size-based weight' : 'Size-based weight', !q.sizeOn ? T('off') : `${q.volumetric} ${T('kg')} (${q.dims.join(' × ')}${q.factor < 1 ? ' × ' + fraction(q.factor) : ''} ÷ ${q.divisor})`)}${row('Charged', `${q.chargeable} ${T('kg')}`, 'strong')}<p class="sc-verdict">${q.basis === 'size' ? T('Estimated from the size. Add the weight when you know it.') : q.usedVolumetric ? T('The size-based weight is charged.') : q.basis === 'estimate' ? T('The estimated weight is charged.') : T('The real weight is charged.')}</p>${s ? `<p class="sc-tip">${T('To be charged the real weight, make the box smaller:')}</p>${row('Height', `${s.height.from} → ${s.height.to} ${T('cm')} (−${s.height.by} ${T('cm')})`)}${row('Length', `${s.length.from} → ${s.length.to} ${T('cm')} (−${s.length.by} ${T('cm')})`)}${row('Width', `${s.width.from} → ${s.width.to} ${T('cm')} (−${s.width.by} ${T('cm')})`)}<p class="sc-empty">${T('Shrink any one of these.')}</p>` : ''}`;
+      box.innerHTML = `<h4>${T('Real weight vs size-based weight')}</h4>${row(q.basis === 'estimate' ? 'Estimated weight' : 'Real weight', q.basis === 'size' ? T('unknown') : q.basis === 'estimate' ? `${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh})` : q.actual + ' ' + T('kg'))}${row(q.factor < 1 ? 'Packed size-based weight' : 'Size-based weight', !q.sizeOn ? T('off') : `${q.volumetric} ${T('kg')} (${q.dims.join(' × ')}${q.factor < 1 ? ' × ' + fraction(q.factor) : ''} ÷ ${q.divisor})`)}${row('Charged', `${q.chargeable} ${T('kg')}`, 'strong')}<p class="sc-verdict">${q.basis === 'size' ? T('Estimated from the size. Add the weight when you know it.') : q.usedVolumetric ? T('The size-based weight is charged.') : q.basis === 'estimate' ? T('The estimated weight is charged.') : T('The real weight is charged.')}</p>${s && [s.height, s.length, s.width].some(x => x.to >= x.from / 2) ? `<p class="sc-tip">${T('To be charged the real weight, make the box smaller:')}</p>${row('Height', `${s.height.from} → ${s.height.to} ${T('cm')} (−${s.height.by} ${T('cm')})`)}${row('Length', `${s.length.from} → ${s.length.to} ${T('cm')} (−${s.length.by} ${T('cm')})`)}${row('Width', `${s.width.from} → ${s.width.to} ${T('cm')} (−${s.width.by} ${T('cm')})`)}<p class="sc-empty">${T('Shrink any one of these.')}</p>` : ''}`;
     }
     function compare() {
       const box = el.querySelector('[data-sc-comparebox]'), i = input(), rows = [];
@@ -198,7 +199,7 @@
       if (d.price) {
         priceSrc = 'from listing';
         if (d.price.currency === 'USD') price = ltr('$' + num2(d.price.original));
-        else if (d.price.usd != null) { price = ltr(`${SYM[d.price.currency] || ''}${num2(d.price.original)} → $${num2(d.price.usd)}`); rate = `<p class="sc-rate"><span>${T('Currency rate used')}</span>: ${ltr(`1 ${d.price.currency} = $${d.price.rate}`)} (<span>${T(r.fxMeta && r.fxMeta.source === 'auto' ? 'updated automatically' : r.fxMeta && r.fxMeta.source === 'manual' ? 'set in Options' : 'stored rate')}</span>)</p>`; }
+        else if (d.price.usd != null) { price = ltr(`${SYM[d.price.currency] || ''}${num2(d.price.original)} → $${num2(d.price.usd)}`); rate = `<p class="sc-rate"><span>${T('Currency rate used')}</span>: ${ltr(`1 ${d.price.currency} = $${d.price.rate}`)} (<span>${T(r.fxMeta && r.fxMeta.source === 'auto' ? 'updated automatically' : r.fxMeta && r.fxMeta.source === 'manual' ? 'set in Options' : 'stored rate')}</span>)${r.fxMeta && r.fxMeta.failed ? ` · <span>${T('could not be refreshed today')}</span>` : ''}</p>`; }
         else price = `${ltr(num2(d.price.original) + ' ' + d.price.currency)} (<span>${T('unknown currency: enter the price in dollars')}</span>)`;
       }
       const size = d.size ? ltr(d.size.cm.join(' × ') + ' cm') + of(d.size.of) : `<span>${T('not on the listing')}</span>`;
@@ -208,7 +209,7 @@
         ${row('Product type', `<span>${T(KIND_LABEL[d.category] || KIND_LABEL.general)}</span>`, 'estimated')}
         ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, 'estimated')}
         ${row('Packing', `<span>${d.packing ? T(PACKING_LABEL[d.packing]) : '—'}</span>`, 'estimated')}</tbody></table>${rate}
-        ${d.title ? `<p class="sc-rtitle" data-no-i18n>${esc(d.title)}</p>` : ''}${d.notes ? `<p class="sc-rnote" data-no-i18n>${esc(d.notes)}</p>` : ''}<p class="sc-empty">${T('You can change any field above.')}</p>`;
+        ${d.title ? `<p class="sc-rtitle" dir="auto" data-no-i18n>${esc(d.title)}</p>` : ''}${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}<p class="sc-empty">${T('You can change any field above.')}</p>`;
     }
     function applyRead(r) {
       const f = el.querySelector('[data-calc]'), d = r.fields;
@@ -320,7 +321,7 @@
           <label class="check-row full"><input type="checkbox" name="fxAuto"${o.fxAuto !== false ? ' checked' : ''}><span>${T('Update the rates automatically once a day')} <small>${T('From a free public source. A rate you type here is kept for a day.')}</small></span></label></div></section>
         <section><h4>${T('Peak / season surcharge')}</h4><div class="form-grid">
           <label class="check-row full"><input type="checkbox" name="peakOn"${o.peakOn ? ' checked' : ''}><span>${T('Peak surcharge is on')}</span></label>
-          <label class="field"><span>${T('Extra per kg (USD)')}</span>${ni('peakPerKg', o.peakPerKg, ' max="50"')}</label>
+          <label class="field"><span>${T('Extra per kg (USD)')} <small>${T('added on the built-in countries, not on countries you added')}</small></span>${ni('peakPerKg', o.peakPerKg, ' max="50"')}</label>
           <label class="field"><span>${T('Starts on')} <small>${T('optional')}</small></span><input name="peakFrom" type="date" value="${esc(o.peakFrom || '')}"></label>
           <label class="field"><span>${T('Normal rates are back on')}</span><input name="peakUntil" type="date" value="${esc(o.peakUntil || '')}"></label></div></section>
         ${admin ? `<section><h4>${T('Our fee')}</h4><label class="field"><span>${T('Our fee in “Client pays” (USD)')} <small>${T('Empty = the fee per order in Fees & settings')}</small></span>${ni('ourFee', o.ourFee, ' max="100" placeholder="' + esc(String(Number.isFinite(cfg.fee && cfg.fee()) && o.ourFee == null ? cfg.fee() : '')) + '"')}</label></section>` : ''}
