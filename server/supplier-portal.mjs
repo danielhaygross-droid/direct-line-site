@@ -8,6 +8,7 @@
 import { paidOrders, paymentOrderIds } from './payment-orders.mjs';
 import { cancelledSummary, KEPT_FEE } from './cancellations.mjs';
 import { QUEUE_SCHEMA, routeQueue, alerts } from './supplier-queue.mjs';
+import { routeShipping } from './shipping.mjs';
 import { routeRequests, requestCounts } from './supplier-requests.mjs';
 import { routeReceipts, receiptCount } from './supplier-receipts.mjs';
 
@@ -168,6 +169,8 @@ export async function routeSupplier(request, path, ctx, who, deps, viewer = null
   if (path === '/supplier/alerts' && method === 'GET') return json({ ok: true, ...(await alerts(DB, me)), ...(await requestCounts(DB)), receiptsSentBack: await receiptCount(DB) });
   const rc = await routeReceipts(request, path, ctx, me, { clientsFor, clientBilling, clientSummary, getSettings });
   if (rc) return rc;
+  // Calculator: rates, Options, presets. Supplier-safe: never our fee (server/shipping.mjs). An admin viewing the supplier portal gets the same.
+  const sh = await routeShipping(request, path, ctx, { admin: false, by: me.display_name || me.username || 'Supplier', notify: !viewer }); if (sh) return sh;
   const rq = await routeRequests(request, path, ctx, me);
   if (rq) return rq;
   const q = await routeQueue(request, path, ctx, me);

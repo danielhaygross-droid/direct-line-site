@@ -1,0 +1,72 @@
+/* Smart shipping calculator (dist/p/ship-calc.js): admin Fees & settings and the supplier Calculator tab. */
+.sc{display:grid;gap:14px;min-width:0}
+.sc h4{margin:0 0 6px;font-size:13px}
+.sc-top{display:flex;justify-content:flex-end}
+.sc-gear{gap:6px}
+.sc-empty{margin:0;color:var(--dim,#69716d);font-size:12.5px}
+.sc .calc-out{margin-top:0;padding:18px;border-radius:16px;background:linear-gradient(150deg,var(--navy,#10201a),var(--navy-2,#16312a));color:#c9d0d6}
+.sc .calc-out strong{display:block;margin:2px 0 4px;color:#fff;font-size:32px;font-weight:600}
+.sc .calc-out .bd{font-size:12.5px;color:#9aa6b2}
+.sc .calc-out .bd-f{display:inline-block;unicode-bidi:isolate}
+.sc-sup .form-grid{margin:0}
+.sc-sup .field select,.sc-sup .field input:not([type=checkbox]){width:100%;min-width:0}
+.sc .dims input{min-height:44px;min-width:0}
+.sc .field>span small{display:block;margin-top:2px}
+.sc-notice{padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--gold,#c9a45c) 55%,transparent);background:color-mix(in srgb,var(--gold,#c9a45c) 14%,var(--surface,#fff))}
+.sc-notice ul{margin:6px 0 10px;padding-inline-start:18px;font-size:13px}
+.sc-order .field{margin:0}.sc-orderrow{display:flex;gap:8px}.sc-orderrow input{flex:1;min-width:0}
+.sc-order .form-msg{margin-top:6px}
+.sc-check{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2,#faf7f1);font-size:13.5px}
+.sc-check[hidden]{display:none}
+.sc-check>div{display:flex;gap:8px;align-items:baseline}.sc-check span{color:var(--muted)}
+.sc-check.ok{border-color:color-mix(in srgb,var(--mint,#2e8b6a) 50%,transparent)}.sc-check.warn{border-color:color-mix(in srgb,var(--red,#c0392b) 55%,transparent);background:color-mix(in srgb,var(--red,#c0392b) 8%,var(--surface,#fff))}
+.sc-check .sc-verdict{flex-basis:100%;font-weight:600}
+.sc-size{padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2,#faf7f1);font-size:13.5px}
+.sc-size .sc-row{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.sc-size .sc-row span{color:var(--muted)}.sc-size .sc-row.strong{font-weight:700;border-top:1px solid var(--line);margin-top:3px;padding-top:6px}
+.sc-size .sc-verdict{margin:6px 0 0;font-weight:600}.sc-tip{margin:8px 0 2px;font-weight:600}
+.sc-actions{display:flex;flex-wrap:wrap;gap:8px}
+.sc-presetform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sc-presetform[hidden]{display:none}.sc-presetform input{flex:1;min-width:160px;min-height:40px;padding:0 12px;border:1px solid var(--line-field,var(--line));border-radius:11px;background:var(--surface);color:inherit}
+.sc-presetform .form-msg{flex-basis:100%}
+.sc-compare[hidden]{display:none}
+.sc-table{width:100%;border-collapse:collapse;font-size:14px}
+.sc-table th{padding:6px 8px;text-align:start;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.sc-table td{padding:8px;border-bottom:1px solid var(--line)}
+.sc-table td:not(:first-child),.sc-table th:not(:first-child){text-align:end;white-space:nowrap}
+.sc-table tr.best td{background:color-mix(in srgb,var(--mint,#2e8b6a) 10%,transparent)}
+.sc-table tr[aria-current=true] td:first-child{box-shadow:inset 3px 0 0 var(--gold,#c9a45c)}
+.sc-chips{display:flex;flex-wrap:wrap;gap:8px}
+.sc-chipbox{display:inline-flex;align-items:stretch}
+.sc-chip{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:44px;padding:5px 12px;border:1px solid var(--line-2,var(--line));border-radius:11px;background:var(--surface);color:var(--text);font:inherit;font-size:13px;cursor:pointer;text-align:start}
+.sc-chip small{color:var(--dim)}.sc-chip:hover{background:var(--surface-3)}
+.sc-chipbox .sc-chip{border-start-end-radius:0;border-end-end-radius:0}
+.sc-x{min-width:36px;border:1px solid var(--line-2,var(--line));border-inline-start:0;border-start-end-radius:11px;border-end-end-radius:11px;background:var(--surface);color:var(--dim);cursor:pointer;font-size:16px}
+.sc-x:hover{color:var(--red,#c0392b)}
+.sc-log summary{cursor:pointer;font-size:13px;font-weight:600}.sc-log ul{margin:8px 0 0;padding-inline-start:18px;font-size:12.5px;color:var(--muted)}
+.sc .dest-add{margin:0}.sc .dest-form{margin:0;padding-top:12px;border-top:1px solid var(--line)}.sc .dest-form[hidden]{display:none}.sc .dest-form .check-row{align-self:end;min-height:44px}
+.sc .dest-list h4{margin:0 0 6px}.sc .dest-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 0;border-top:1px solid var(--line)}.sc .dest-row small{color:var(--dim)}.sc .dest-row .btn{margin-inline-start:auto;min-height:40px}
+.sc .note{margin:0;color:var(--muted);font-size:13px}
+.sc .set-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.sc .set-actions .form-msg{margin:0}
+.sc .check-row{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px}.sc .check-row input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;flex:none}
+/* Options dialog: sticky action bar so Save is always in view on a phone */
+dialog.sc-dlg{border:0;padding:0;border-radius:16px;width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--surface,#fff);color:var(--text,inherit);box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}
+dialog.sc-dlg::backdrop{background:rgba(0,0,0,.45)}
+.sc-dbox{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+.sc-dhead{display:flex;align-items:center;justify-content:space-between;padding:16px 20px 8px}.sc-dhead h3{margin:0;font-size:18px}
+.sc-dbody{display:grid;gap:18px;padding:8px 20px 12px;overflow:auto;overscroll-behavior:contain}
+.sc-dbody section{display:grid;gap:10px}.sc-dbody h4{margin:0;font-size:14px}
+.sc-dbox>.form-msg{padding:0 20px}
+.sc-dact{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface,#fff)}
+.sc-rates{display:grid;gap:6px}
+.sc-rrow{display:grid;grid-template-columns:minmax(120px,1.4fr) repeat(3,minmax(70px,1fr)) auto;gap:8px;align-items:end;padding:8px 0;border-top:1px solid var(--line)}
+.sc-rname{display:grid;align-content:center;font-size:13.5px}.sc-rname small{color:var(--gold-2,var(--dim))}
+.sc-rrow label{display:grid;gap:2px;min-width:0}.sc-rrow label small{color:var(--dim);font-size:11.5px}
+.sc-rrow input,.sc-dbody .field input:not([type=checkbox]),.sc-dbody .field select{width:100%;min-width:0;min-height:40px;padding:0 10px;border:1px solid var(--line-field,var(--line));border-radius:10px;background:var(--surface);color:inherit;box-sizing:border-box}
+.sc-hide[aria-pressed=true]{background:color-mix(in srgb,var(--red,#c0392b) 12%,var(--surface));border-color:color-mix(in srgb,var(--red,#c0392b) 40%,transparent)}
+@media (max-width:640px){
+  .sc-rrow{grid-template-columns:repeat(3,minmax(0,1fr))}.sc-rname{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}.sc-rrow .sc-hide{grid-column:1/-1;min-height:40px}
+  .sc-dbody .form-grid{grid-template-columns:minmax(0,1fr)}
+  .sc .form-grid{grid-template-columns:minmax(0,1fr)}
+  .sc-actions .btn,.sc .dest-add .btn{flex:1;min-height:44px}
+  .sc-orderrow{flex-wrap:wrap}.sc-orderrow .btn{flex:1;min-height:44px}
+  .sc-dact .btn{flex:1;min-height:44px}
+}
