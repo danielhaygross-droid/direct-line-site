@@ -346,3 +346,9 @@ dialog.sp-dw::backdrop{background:rgba(0,0,0,.45)}
 .sp-dw-a{display:flex;gap:8px;flex-wrap:wrap}
 .sp-dw-a .btn{min-height:44px}
 @media (max-width:560px){.sp-dw-row{grid-template-columns:1fr}}
+/* Dark mode (3 Dec 2026): the admin-view banner had fixed light colours. */
+[data-theme=dark] .sp-view{background:#3a2f12;color:#f3dfa8;border-bottom-color:#5c4a1f}
+[data-theme=dark] .sp-view a{color:#f3dfa8}
+/* The light / dark button made the phone top bar tighter: keep "中文" on one line (3 Dec 2026). */
+.sp-lang button{white-space:nowrap}
+@media (max-width:560px){.sp-lang button{min-width:38px;padding:0 7px}.sp-right{gap:6px}}

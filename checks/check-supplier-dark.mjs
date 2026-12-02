@@ -1,0 +1,75 @@
+// Supplier portal dark mode (3 Dec 2026): the moon / sun button in the top bar switches light / dark, the choice is kept
+// after a reload (applied before paint by /supplier/boot.js), text stays readable on Orders, Billing and the calculator.
+// English + 中文, 1440 + 390 px.
+//   node checks/check-supplier-dark.mjs
+// Real SQL on in-memory Postgres (PGlite) + the real screens in Chrome. No live data.
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { DB, env, call, seed } from './lib.mjs';
+import { route } from '../api/index.mjs';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../dist'), out = path.join(process.env.CHECKS_OUT || (await import('node:os')).tmpdir(), 'direct-line-checks', 'supplier-dark');
+await mkdir(out, { recursive: true });
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  try {
+    if (url.pathname.startsWith('/api/')) {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      const resp = await route(new Request(url, { method: req.method, headers: req.headers, ...(!['GET', 'HEAD'].includes(req.method) ? { body: Buffer.concat(chunks) } : {}) }), { db: DB, env });
+      res.writeHead(resp.status, Object.fromEntries(resp.headers)); res.end(Buffer.from(await resp.arrayBuffer())); return;
+    }
+    const file = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname;
+    const data = await readFile(path.join(root, file));
+    res.writeHead(200, { 'content-type': ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' })[path.extname(file)] || 'application/octet-stream', 'content-security-policy': "default-src 'self'; connect-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'" });
+    res.end(data);
+  } catch (e) { if (!res.headersSent) res.writeHead(404); res.end('not found'); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true });
+const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data; };
+const { admin, client } = await seed();
+const store = ok(await call('/client-stores', 'GET', null, client)).stores[0];
+ok(await call('/orders', 'POST', { storeId: store.id, orderRef: '4221900001', itemTitle: 'Wool felt slippers', buyerName: 'Jane Buyer', address1: '1 Sample St', city: 'Austin', destination: 'US', etsyUrl: 'https://example.com/i', photos: [{ filename: 'p.png', data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6kQQAAAAASUVORK5CYII=' }] }, client));
+ok(await call('/admin/users', 'POST', { username: 'sup-ada', name: 'Ada', password: 'supplierpass1', role: 'supplier' }, admin));
+const sup = (await call('/login', 'POST', { username: 'sup-ada', password: 'supplierpass1' })).cookie;
+// contrast of the text against the page, both as rgb() strings
+const lum = c => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+try {
+  for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
+    const tag = `${lang}-${w}`;
+    const ctx = await browser.newContext({ viewport: { width: w, height: 950 }, reducedMotion: 'reduce' });
+    await ctx.addCookies([{ name: sup.split('=')[0], value: decodeURIComponent(sup.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' }]);
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(`${base}/supplier/?lang=${lang}`); await page.waitForSelector('.sp-chips');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light', `${tag}: starts light`);
+    const btn = page.locator('.sp-top [data-theme-toggle]');
+    assert.equal(await btn.count(), 1, `${tag}: one light / dark button in the top bar`);
+    const box = await btn.boundingBox(); assert.ok(box.width >= 40 && box.height >= 40, `${tag}: button big enough to tap: ${box.width}x${box.height}`);
+    await btn.click();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', `${tag}: dark after a click`);
+    await page.reload(); await page.waitForSelector('.sp-chips');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', `${tag}: still dark after a reload`);
+    for (const [hash, name] of [['#orders', 'orders'], ['#billing', 'billing'], ['#calculator', 'calculator']]) {
+      await page.goto(`${base}/supplier/?lang=${lang}${hash}`); await page.waitForTimeout(700);
+      const c = await page.evaluate(() => { const bg = getComputedStyle(document.body).backgroundColor, main = document.querySelector('#sp-main') || document.body;
+        const els = [...main.querySelectorAll('h1,h2,h3,p,td,th,label,span,b')].filter(e => e.offsetWidth && e.textContent.trim() && !e.closest('.calc-out,.sp-badge,button'));
+        return { bg, colors: [...new Set(els.slice(0, 60).map(e => getComputedStyle(e).color))] }; });
+      assert.ok(lum(c.bg) < 0.05, `${tag} ${name}: dark page background ${c.bg}`);
+      for (const col of c.colors) assert.ok(ratio(col, c.bg) >= 3, `${tag} ${name}: text ${col} readable on ${c.bg} (${ratio(col, c.bg).toFixed(2)})`);
+      await page.screenshot({ path: path.join(out, `${tag}-dark-${name}.png`), fullPage: false });
+    }
+    await page.locator('.sp-top [data-theme-toggle]').click();
+    assert.equal(await page.evaluate(() => localStorage.getItem('dl_supplier_theme')), 'light', `${tag}: back to light, saved`);
+    assert.deepEqual(errors, [], `${tag}: no page errors`);
+    await ctx.close();
+  }
+  console.log('PASS supplier dark mode: toggle, kept after reload, readable on Orders / Billing / Calculator (EN + 中文, 1440 + 390)');
+} finally { await browser.close(); server.close(); }
