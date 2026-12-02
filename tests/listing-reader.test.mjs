@@ -94,6 +94,19 @@ test('listing reader: no key → a clear error, nothing is fetched', async () =>
   } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; }
 });
 
+test('blocked site: the free page reader is tried, only for allowed links', async () => {
+  const { fetchListingViaReader, READER_BASE } = await import('../server/listing-reader.mjs');
+  const old = hooks.fetch, seen = [];
+  try {
+    hooks.fetch = async (u) => { seen.push(u); return new Response('Packaging and delivery Single package size 30X30X10 cm Single gross weight 0.5 kg '.repeat(10)); };
+    const t = await fetchListingViaReader('https://www.alibaba.com/product-detail/x_1601427042464.html');
+    assert.match(t, /Single gross weight 0\.5 kg/); assert.equal(seen[0], READER_BASE + 'https://www.alibaba.com/product-detail/x_1601427042464.html');
+    assert.equal(await fetchListingViaReader('https://evil.example.com/x'), null); assert.equal(seen.length, 1, 'not called for other hosts');
+    hooks.fetch = async () => new Response('Page under maintenance. We are working hard to fix this problem.');
+    assert.equal(await fetchListingViaReader('https://www.aliexpress.com/item/1.html'), null, 'a block page is not read');
+  } finally { hooks.fetch = old; }
+});
+
 test('a package size from the listing is the parcel: packing is rigid (no second squeeze)', async () => {
   const { listingToFields } = await import('../server/listing-reader.mjs');
   const f = listingToFields({ title: 'Pillow', notes: '', price: 3.7, currency: 'USD', productSizeCm: [30, 30, 10], productWeightKg: null, packageSizeCm: [35, 12, 12], packageWeightKg: 0.4, material: 'light', packing: 'squeezed', productType: 'general' }, {});
