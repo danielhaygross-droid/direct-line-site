@@ -14,19 +14,23 @@
   // ---------- math ----------
   function quote(cfg, i) {
     const rate = cfg.rates[i.country], perKg = rate && rate[i.category], o = cfg.options || {};
+    // Taobao / AliExpress listings often give only the weight or only the size: estimate from what is there.
     const actual = Number(i.weightKg) || 0;
-    if (!perKg || !(actual > 0)) return null;
+    if (!perKg) return null;
     const divisor = Number(o.divisorEffective) || 6000, dims = [i.lengthCm, i.widthCm, i.heightCm].map(Number);
     const volumetric = dims.every(d => d > 0) ? dims[0] * dims[1] * dims[2] / divisor : 0;
+    if (!(actual > 0) && !(volumetric > 0)) return null;
+    const basis = actual > 0 && volumetric > 0 ? 'both' : actual > 0 ? 'weight' : 'size';
     const chargeable = Math.max(actual, volumetric), freight = round2(perKg * chargeable);
     const registration = o.registration ?? 4, euTax = rate.eu ? (o.euTax ?? 4) : 0, raw = round2(freight + registration + euTax);
     const total = o.rounding === 'up1' ? Math.ceil(raw - 1e-9) : o.rounding === 'up50' ? Math.ceil(raw * 2 - 1e-9) / 2 : raw;
     return { total: round2(total), rounded: round2(total - raw), estimated: !!rate.est, peak: rate.peak || 0, perKg, actual, volumetric: round3(volumetric), chargeable: round3(chargeable),
-      usedVolumetric: volumetric > actual, freight, registration, euTax, divisor, dims };
+      usedVolumetric: volumetric > actual, freight, registration, euTax, divisor, dims, basis,
+      maxCm3: basis === 'weight' ? Math.floor(actual * divisor) : 0, cube: basis === 'weight' ? Math.floor(Math.cbrt(actual * divisor)) : 0 };
   }
   // How much smaller the box must be to be charged the real weight (L x W x H <= weight x divisor). Null when the real weight is already charged.
   function shrink(q) {
-    if (!q || !q.usedVolumetric) return null;
+    if (!q || !q.usedVolumetric || q.basis !== 'both') return null;
     const [l, w, h] = q.dims, room = q.actual * q.divisor, one = (x, others) => { const n = Math.floor(room / others * 10) / 10; return { from: x, to: n, by: round2(x - n) }; };
     return { height: one(h, l * w), length: one(l, w * h), width: one(w, l * h) };
   }
@@ -43,17 +47,18 @@
     const short = c => (c === 'general' ? 'General goods' : c === 'battery' ? 'Battery / sensitive' : 'Cosmetics / liquids / food');
     let history = [];
     const hkey = cfg.storageKey || 'dl_calc_history';
-    try { history = JSON.parse(localStorage.getItem(hkey) || '[]').filter(h => h && h.country && h.weight).slice(0, 10); } catch (e) { history = []; }
+    try { history = JSON.parse(localStorage.getItem(hkey) || '[]').filter(h => h && h.country && (h.weight || h.l)).slice(0, 10); } catch (e) { history = []; }
     const saveHistory = () => { try { localStorage.setItem(hkey, JSON.stringify(history.slice(0, 10))); } catch (e) { /* private mode */ } };
 
     const input = () => { const f = el.querySelector('[data-calc]'); return { country: f.country.value, category: f.category.value, weightKg: f.weight.value, lengthCm: f.l.value, widthCm: f.w.value, heightCm: f.h.value }; };
     const remember = () => { const f = el.querySelector('[data-calc]'); Object.assign(st, { country: f.country.value, category: f.category.value, weight: f.weight.value, l: f.l.value, w: f.w.value, h: f.h.value, price: f.price ? f.price.value : '' }); };
     const feeNow = () => { if (!admin) return null; const v = cfg.fee ? cfg.fee() : null; return Number.isFinite(v) ? v : 0; };
 
+    const what = p => (Number(p.weight) > 0 ? `${p.weight} kg` : `${p.l}×${p.w}×${p.h} cm`);
     function chips() {
       const L = cfg.data.presets || [];
-      const pre = L.map(p => `<span class="sc-chipbox"><button type="button" class="sc-chip" data-sc-preset="${esc(p.id)}"><b data-no-i18n>${esc(p.name)}</b><small data-no-i18n>${esc(p.country)} · ${esc(p.weight)} kg</small></button><button type="button" class="sc-x" data-sc-preset-del="${esc(p.id)}" aria-label="${esc(T('Remove preset'))}">×</button></span>`).join('');
-      const his = history.map((h, i) => `<button type="button" class="sc-chip" data-sc-hist="${i}" title="${esc(T(short(h.category)))}"><b data-no-i18n>${esc(h.country)} · ${esc(h.weight)} kg</b><small data-no-i18n>${esc(M(h.total))}</small></button>`).join('');
+      const pre = L.map(p => `<span class="sc-chipbox"><button type="button" class="sc-chip" data-sc-preset="${esc(p.id)}"><b data-no-i18n>${esc(p.name)}</b><small data-no-i18n>${esc(p.country)} · ${esc(what(p))}</small></button><button type="button" class="sc-x" data-sc-preset-del="${esc(p.id)}" aria-label="${esc(T('Remove preset'))}">×</button></span>`).join('');
+      const his = history.map((h, i) => `<button type="button" class="sc-chip" data-sc-hist="${i}" title="${esc(T(short(h.category)))}"><b data-no-i18n>${esc(h.country)} · ${esc(what(h))}</b><small data-no-i18n>${esc(M(h.total))}</small></button>`).join('');
       return `<div class="sc-sec"><h4>${T('Saved presets')}</h4><div class="sc-chips">${pre || `<span class="sc-empty">${T('No presets yet. Fill the calculator and press Save as preset.')}</span>`}</div></div>
         <div class="sc-sec"><h4>${T('Last quotes')}</h4><div class="sc-chips">${his || `<span class="sc-empty">${T('Your last 10 quotes show here.')}</span>`}</div></div>`;
     }
@@ -73,10 +78,10 @@
           <label class="field"><span>${T('Product type')}</span><select name="category">${KINDS.map(cat).join('')}</select></label>
           <label class="field"><span>${T('Weight (kg)')}</span><input name="weight" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 0.25'))}" value="${esc(st.weight || '')}"></label>
           <div class="field"><span>${T('Size L × W × H (cm)')}</span><div class="dims"><input name="l" type="number" min="0" placeholder="${esc(T('Length'))}" aria-label="${esc(T('Length'))}" value="${esc(st.l || '')}"><input name="w" type="number" min="0" placeholder="${esc(T('Width'))}" aria-label="${esc(T('Width'))}" value="${esc(st.w || '')}"><input name="h" type="number" min="0" placeholder="${esc(T('Height'))}" aria-label="${esc(T('Height'))}" value="${esc(st.h || '')}"></div></div>
-          ${admin ? `<label class="field"><span>${T('Product price (USD)')} <small>${T('optional, adds the product to the cost')}</small></span><span class="money"><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 10'))}" value="${esc(st.price || '')}"></span></label>` : ''}
+          ${`<label class="field"><span>${T('Product price (USD)')} <small>${T('optional, adds the product to the cost')}</small></span><span class="money"><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 10'))}" value="${esc(st.price || '')}"></span></label>`}
         </form>
         ${admin ? `<div class="sc-order"><label class="field"><span>${T('Order number')} <small>${T('fills the country, weight and type, and checks the shipping billed')}</small></span><span class="sc-orderrow"><input name="order" data-sc-order type="text" inputmode="text" autocomplete="off" placeholder="${esc(T('e.g. 1042'))}" maxlength="60"><button type="button" class="btn" data-sc-fill>${T('Fill from order')}</button></span></label><p class="form-msg" data-sc-ordermsg role="status"></p></div>` : ''}
-        <div class="calc-out" data-calc-out><small>${T('Shipping fee')}</small><strong>—</strong><div class="bd">${T('Enter a weight.')}</div></div>
+        <div class="calc-out" data-calc-out><small>${T('Shipping fee')}</small><strong>—</strong><div class="bd">${T('Enter the weight or the size (or both).')}</div></div>
         <div class="sc-check" data-sc-check hidden></div>
         <div class="sc-size" data-sc-size></div>
         <div class="sc-actions"><button type="button" class="btn btn-sm" data-sc-compare aria-expanded="false">${T('Compare all countries')}</button><button type="button" class="btn btn-sm" data-sc-save>${T('Save as preset')}</button></div>
@@ -106,13 +111,17 @@
     function result() {
       const out = el.querySelector('[data-calc-out]'), f = el.querySelector('[data-calc]'), q = quote(cfg.data, input());
       st.last = q;
-      if (!q) { out.innerHTML = `<small>${T('Shipping fee')}</small><strong>—</strong><div class="bd">${T('Enter a weight.')}</div>`; check(null); size(null); return; }
-      const name = nameOf(rates(), f.country.value), notes = `${peakNote(q)}${q.estimated ? `<br>${T('Estimated rate (not confirmed by the supplier yet).')}` : ''}${q.rounded ? `<br>${T('Rounded up')}: +${M(q.rounded)}` : ''}`;
+      if (!q) { out.innerHTML = `<small>${T('Shipping fee')}</small><strong>—</strong><div class="bd">${T('Enter the weight or the size (or both).')}</div>`; check(null); size(null); return; }
+      const est = q.basis === 'size' ? `<br><b>${T('Estimate from the size only (weight unknown).')}</b> ${T('It costs more if the parcel is heavier than')} <span dir="ltr">${q.volumetric} ${T('kg')}</span>.`
+        : q.basis === 'weight' ? `<br><b>${T('Estimate from the weight only (size unknown).')}</b> ${T('Same price if the box is at most')} <span dir="ltr">${q.cube} × ${q.cube} × ${q.cube} ${T('cm')} (${q.maxCm3} cm³)</span>.` : '';
+      const name = nameOf(rates(), f.country.value), notes = `${est}${peakNote(q)}${q.estimated ? `<br>${T('Estimated rate (not confirmed by the supplier yet).')}` : ''}${q.rounded ? `<br>${T('Rounded up')}: +${M(q.rounded)}` : ''}`;
       const bd = breakdown(q), price = f.price && f.price.value.trim() !== '' ? Number(f.price.value) : NaN;
-      if (!admin || !(price >= 0)) out.innerHTML = `<small>${T('Shipping fee to')} ${esc(T(name))}</small><strong>${M(q.total)}</strong><div class="bd">${bd}${notes}</div>`;
+      if (!(price >= 0)) out.innerHTML = `<small>${T('Shipping fee to')} ${esc(T(name))}</small><strong>${M(q.total)}</strong><div class="bd">${bd}${notes}</div>`;
       else {
-        const c = v => Math.round(v * 100), prodC = c(price), shipC = c(q.total), costC = prodC + shipC, feeC = c(feeNow());
-        out.innerHTML = `<small>${T('Cost to')} ${esc(T(name))}</small><strong>${M(costC / 100)}</strong><div class="bd"><span dir="ltr" class="bd-f">${T('Product')} ${M(prodC / 100)} + ${T('shipping')} ${M(shipC / 100)} = ${T('Cost')} ${M(costC / 100)}</span><br><span dir="ltr" class="bd-f">${T('Client pays')} ${M((costC + feeC) / 100)} (${T('with our fee')} ${M(feeC / 100)})</span><br>${bd}${notes}</div>`;
+        const c = v => Math.round(v * 100), prodC = c(price), shipC = c(q.total), costC = prodC + shipC;
+        // The supplier sees product + shipping only; the client price with our fee is for admins (never sent to the supplier).
+        const client = admin ? (feeC => `<br><span dir="ltr" class="bd-f">${T('Client pays')} ${M((costC + feeC) / 100)} (${T('with our fee')} ${M(feeC / 100)})</span>`)(c(feeNow())) : '';
+        out.innerHTML = `<small>${T('Cost to')} ${esc(T(name))}</small><strong>${M(costC / 100)}</strong><div class="bd"><span dir="ltr" class="bd-f">${T('Product')} ${M(prodC / 100)} + ${T('shipping')} ${M(shipC / 100)} = ${T('Cost')} ${M(costC / 100)}</span>${client}<br>${bd}${notes}</div>`;
       }
       check(q); size(q);
     }
@@ -128,13 +137,13 @@
       const has = [f.l, f.w, f.h].every(x => Number(x.value) > 0);
       if (!q || !has) { box.innerHTML = `<p class="sc-empty">${T('Enter the weight and the size to compare the real and the size-based weight.')}</p>`; return; }
       const s = shrink(q), row = (a, b, cls = '') => `<div class="sc-row ${cls}"><span>${T(a)}</span><b dir="ltr">${b}</b></div>`;
-      box.innerHTML = `<h4>${T('Real weight vs size-based weight')}</h4>${row('Real weight', q.actual + ' ' + T('kg'))}${row('Size-based weight', `${q.volumetric} ${T('kg')} (${q.dims.join(' × ')} ÷ ${q.divisor})`)}${row('Charged', `${q.chargeable} ${T('kg')}`, 'strong')}<p class="sc-verdict">${q.usedVolumetric ? T('The size-based weight is charged.') : T('The real weight is charged.')}</p>${s ? `<p class="sc-tip">${T('To be charged the real weight, make the box smaller:')}</p>${row('Height', `${s.height.from} → ${s.height.to} ${T('cm')} (−${s.height.by} ${T('cm')})`)}${row('Length', `${s.length.from} → ${s.length.to} ${T('cm')} (−${s.length.by} ${T('cm')})`)}${row('Width', `${s.width.from} → ${s.width.to} ${T('cm')} (−${s.width.by} ${T('cm')})`)}<p class="sc-empty">${T('Shrink any one of these.')}</p>` : ''}`;
+      box.innerHTML = `<h4>${T('Real weight vs size-based weight')}</h4>${row('Real weight', q.basis === 'size' ? T('unknown') : q.actual + ' ' + T('kg'))}${row('Size-based weight', `${q.volumetric} ${T('kg')} (${q.dims.join(' × ')} ÷ ${q.divisor})`)}${row('Charged', `${q.chargeable} ${T('kg')}`, 'strong')}<p class="sc-verdict">${q.basis === 'size' ? T('Estimated from the size. Add the weight when you know it.') : q.usedVolumetric ? T('The size-based weight is charged.') : T('The real weight is charged.')}</p>${s ? `<p class="sc-tip">${T('To be charged the real weight, make the box smaller:')}</p>${row('Height', `${s.height.from} → ${s.height.to} ${T('cm')} (−${s.height.by} ${T('cm')})`)}${row('Length', `${s.length.from} → ${s.length.to} ${T('cm')} (−${s.length.by} ${T('cm')})`)}${row('Width', `${s.width.from} → ${s.width.to} ${T('cm')} (−${s.width.by} ${T('cm')})`)}<p class="sc-empty">${T('Shrink any one of these.')}</p>` : ''}`;
     }
     function compare() {
       const box = el.querySelector('[data-sc-comparebox]'), i = input(), rows = [];
       let peak = 0;
       for (const c of Object.keys(rates())) { if (hidden(cfg, c)) continue; const q = quote(cfg.data, { ...i, country: c }); if (q) { rows.push([c, q]); peak = peak || q.peak; } }
-      if (!rows.length) { box.innerHTML = `<p class="sc-empty">${T('Enter a weight to compare the countries.')}</p>`; return; }
+      if (!rows.length) { box.innerHTML = `<p class="sc-empty">${T('Enter the weight or the size to compare the countries.')}</p>`; return; }
       rows.sort((a, b) => a[1].total - b[1].total || a[0].localeCompare(b[0]));
       box.innerHTML = `<table class="sc-table"><thead><tr><th>${T('Country')}</th><th>${T('Rate per kg')}</th><th>${T('Total')}</th></tr></thead><tbody>${rows.map(([c, q], n) => `<tr${n === 0 ? ' class="best"' : ''}${c === i.country ? ' aria-current="true"' : ''} data-sc-row="${c}"><td>${esc(T(label(c)))}</td><td dir="ltr">${M(q.perKg)}</td><td dir="ltr"><b>${M(q.total)}</b></td></tr>`).join('')}</tbody></table>${peak ? `<p class="sc-empty">${peakNote(rows.find(r => r[1].peak)[1]).replace(/^<br>/, '')}</p>` : ''}`;
     }
@@ -162,7 +171,7 @@
       q('[data-sc-options]').addEventListener('click', openOptions);
       q('[data-sc-compare]').addEventListener('click', e => { const b = q('[data-sc-comparebox]'); b.hidden = !b.hidden; e.currentTarget.setAttribute('aria-expanded', String(!b.hidden)); if (!b.hidden) compare(); });
       const pf = q('[data-sc-presetform]');
-      q('[data-sc-save]').addEventListener('click', () => { if (!st.last) { const m = q('[data-sc-presetmsg]'); pf.hidden = false; m.textContent = T('Enter a weight first.'); m.className = 'form-msg err'; return; } pf.hidden = false; q('[data-sc-presetmsg]').textContent = ''; pf.pname.focus(); });
+      q('[data-sc-save]').addEventListener('click', () => { if (!st.last) { const m = q('[data-sc-presetmsg]'); pf.hidden = false; m.textContent = T('Enter the weight or the size first.'); m.className = 'form-msg err'; return; } pf.hidden = false; q('[data-sc-presetmsg]').textContent = ''; pf.pname.focus(); });
       q('[data-sc-save-cancel]').addEventListener('click', () => { pf.hidden = true; });
       pf.addEventListener('submit', async e => {
         e.preventDefault(); const i = input(), m = q('[data-sc-presetmsg]'), b = pf.querySelector('[type=submit]'); b.disabled = true;

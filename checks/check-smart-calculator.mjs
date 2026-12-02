@@ -156,9 +156,19 @@ try {
     const calc = page.locator('[data-calc]'), out = page.locator('[data-calc-out]');
     await calc.locator('[name=country]').selectOption('FR'); await calc.locator('[name=category]').selectOption('cosmetic'); await calc.locator('[name=weight]').fill('0.2'); await page.waitForTimeout(150);
     assert.match(flat(await out.innerText()), /\$11\.60/, tag + ': FR 0.2 kg cosmetic = $11.60');
-    assert.equal(await calc.locator('[name=price]').count(), 0, tag + ': no product price / client pays'); assert.equal(await page.locator('[data-sc-order]').count(), 0, tag + ': no order check');
+    await calc.locator('[name=price]').fill('10'); await page.waitForTimeout(150);
+    const cost = flat(await out.innerText());
+    assert.match(cost, /\$21\.60/, tag + ': product $10 + shipping $11.60 = cost $21.60'); assert.ok(!/client pays|our fee|支付|佣金/i.test(cost), tag + ': cost only, no client price ' + cost);
+    assert.equal(await page.locator('[data-sc-order]').count(), 0, tag + ': no order check');
     await calc.locator('[name=l]').fill('30'); await calc.locator('[name=w]').fill('30'); await calc.locator('[name=h]').fill('30'); await page.waitForTimeout(150);
     assert.ok(/4\.5/.test(flat(await page.locator('[data-sc-size]').innerText())), tag + ': size helper (27000 / 6000 = 4.5 kg)');
+    // listings with only the size or only the weight: an estimate from what is there
+    await calc.locator('[name=weight]').fill(''); await page.waitForTimeout(150);
+    assert.match(flat(await out.innerText()), /size only|仅按尺寸/, tag + ': size-only estimate');
+    await page.locator('[data-sc-size]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-size-only.png`) });
+    await calc.locator('[name=weight]').fill('0.2'); await calc.locator('[name=l]').fill(''); await page.waitForTimeout(150);
+    assert.match(flat(await out.innerText()), /weight only|仅按重量/, tag + ': weight-only estimate');
+    await calc.locator('[name=l]').fill('30'); await page.waitForTimeout(150);
     await page.locator('[data-sc-compare]').click(); await page.waitForSelector('.sc-table tbody tr');
     await page.locator('[data-sc-compare]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-calculator.png`) });
     await page.locator('[data-sc-options]').click(); await page.waitForSelector('dialog.sc-dlg[open]');

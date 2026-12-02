@@ -231,7 +231,7 @@ export async function routeShipping(request, path, ctx, who) {
     const num = v => { if (v === '' || v === null || v === undefined) return ''; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 100000 ? String(r2(n)) : null; };
     const p = { country: String(b.country || '').toUpperCase().slice(0, 4), category: KINDS.includes(b.category) ? b.category : 'general', weight: num(b.weight), l: num(b.l), w: num(b.w), h: num(b.h) };
     if (Object.values(p).includes(null) || !knownCode(p.country)) return json({ ok: false, error: 'Check the country, weight and size.' }, 400);
-    if (!(Number(p.weight) > 0)) return json({ ok: false, error: 'Enter a weight first.' }, 400);
+    if (!(Number(p.weight) > 0) && ![p.l, p.w, p.h].every(v => Number(v) > 0)) return json({ ok: false, error: 'Enter the weight or the size first.' }, 400);
     const list = await readPresets(DB), same = list.find(x => x.name.toLowerCase() === name.toLowerCase());
     if (same) Object.assign(same, p, { name }); else { if (list.length >= 40) return json({ ok: false, error: 'Too many presets: remove one first.' }, 400); list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, ...p }); }
     await save(DB, PRESETS_KEY, list); return done();

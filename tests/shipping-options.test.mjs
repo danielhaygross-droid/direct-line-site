@@ -39,6 +39,16 @@ test('calculator math: size-based weight, rounding, how much smaller the box mus
   assert.equal(quote({ ...cfg, options: { ...cfg.options, rounding: 'up50' } }, { country: 'US', category: 'general', weightKg: 0.12 }).total, 6.5);
 });
 
+test('calculator estimates from weight only or size only (Taobao / AliExpress listings)', () => {
+  const { quote, shrink } = load();
+  const cfg = { rates: shippingRatesNow(Date.UTC(2026, 11, 2) / 1000), options: { registration: 4, euTax: 4, divisorEffective: 6000, rounding: 'none' } };
+  const s = quote(cfg, { country: 'US', category: 'general', weightKg: '', lengthCm: 27, widthCm: 27, heightCm: 14 });
+  assert.equal(s.basis, 'size'); assert.equal(s.chargeable, 1.701); assert.equal(s.total, Math.round((19 * 1.701 + 4) * 100) / 100); assert.equal(shrink(s), null);
+  const w = quote(cfg, { country: 'US', category: 'general', weightKg: 0.3, lengthCm: '', widthCm: '', heightCm: '' });
+  assert.equal(w.basis, 'weight'); assert.equal(w.total, 19 * 0.3 + 4); assert.equal(w.maxCm3, 1800); assert.equal(w.cube, 12);
+  assert.equal(quote(cfg, { country: 'US', category: 'general', weightKg: '', lengthCm: 27, widthCm: '', heightCm: 14 }), null, 'part of the size alone is not enough');
+});
+
 test('supplier code never mentions our fee, markup, client price or profit', () => {
   for (const f of ['../src/supplier/05-calculator.js']) assert.ok(!/ourFee|commission|client pays|markup|profit/i.test(readFileSync(new URL(f, import.meta.url), 'utf8')), f);
   const server = readFileSync(new URL('../server/shipping.mjs', import.meta.url), 'utf8');
