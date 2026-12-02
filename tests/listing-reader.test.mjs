@@ -93,3 +93,10 @@ test('listing reader: no key → a clear error, nothing is fetched', async () =>
     assert.equal((await readListing(null, {}, { admin: true, by: 'x' })).ok, false);
   } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; }
 });
+
+test('a package size from the listing is the parcel: packing is rigid (no second squeeze)', async () => {
+  const { listingToFields } = await import('../server/listing-reader.mjs');
+  const f = listingToFields({ title: 'Pillow', notes: '', price: 3.7, currency: 'USD', productSizeCm: [30, 30, 10], productWeightKg: null, packageSizeCm: [35, 12, 12], packageWeightKg: 0.4, material: 'light', packing: 'squeezed', productType: 'general' }, {});
+  assert.deepEqual(f.size, { cm: [35, 12, 12], of: 'package' }); assert.equal(f.weight.kg, 0.4); assert.equal(f.packing, 'rigid');
+  assert.equal(listingToFields({ title: 'P', notes: '', price: null, currency: 'USD', productSizeCm: [27, 27, 14], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'light', packing: 'squeezed', productType: 'general' }, {}).packing, 'soft');
+});
