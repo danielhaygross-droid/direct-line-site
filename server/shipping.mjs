@@ -4,7 +4,7 @@
 // Everything lives in portal_settings; the constants below are the defaults, so nothing changes until someone edits.
 // STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
 
-import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
+import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, fetchListingViaReader, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const now = () => Math.floor(Date.now() / 1000);
@@ -253,8 +253,11 @@ export async function readListing(DB, b, who) {
   else {
     const bad = listingUrlError(url); if (bad) return { ok: false, error: bad };
     const html = await fetchListingHtml(url);
-    if (!html || looksBlocked(html)) return { ok: false, needText: true, error: 'The page could not be read. Paste the listing text instead.' };
-    text = pageToText(html);
+    if (html && !looksBlocked(html)) text = pageToText(html);
+    else {
+      text = await fetchListingViaReader(url); // site blocked our server: try the free page reader
+      if (!text) return { ok: false, needText: true, error: 'The page could not be read. Paste the listing text instead.' };
+    }
   }
   if (!(await takeRead(DB, who))) return { ok: false, error: `You already read ${READS_PER_DAY} listings today. Try again tomorrow or fill in by hand.` };
   const g = await callGemini(text, key, process.env.GEMINI_MODEL || DEFAULT_MODEL);

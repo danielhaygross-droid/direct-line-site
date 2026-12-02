@@ -50,6 +50,21 @@ export async function fetchListingHtml(url) {
   return null; // too many redirects
 }
 
+// Fallback when the site blocks our server (Alibaba does): the free, keyless page reader r.jina.ai opens the page and
+// returns its text. Only for links that passed listingUrlError, and only this one fixed host. AliExpress blocks it too.
+export const READER_BASE = 'https://r.jina.ai/';
+export async function fetchListingViaReader(url) {
+  if (listingUrlError(url)) return null;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const res = await hooks.fetch(READER_BASE + String(url).trim(), { signal: ctl.signal, headers: { 'x-return-format': 'text', accept: 'text/plain' } });
+    if (!res.ok) return null;
+    const t = (await readCapped(res)).slice(0, MAX_TEXT);
+    if (t.trim().length < 300 || /page under maintenance|captcha|slide to verify|verify you are human|unusual traffic/i.test(t.slice(0, 3000))) return null;
+    return 'PAGE TEXT: ' + t;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
 // ---------- page → text for the model ----------
 const decodeEntities = s => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)));
 // Embedded JSON / price data first (AliExpress keeps the price, specs and packaging in window.runParams and similar), then the plain text.
