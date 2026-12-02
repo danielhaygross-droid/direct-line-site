@@ -54,3 +54,34 @@ test('supplier code never mentions our fee, markup, client price or profit', () 
   const server = readFileSync(new URL('../server/shipping.mjs', import.meta.url), 'utf8');
   assert.match(server, /if \(admin\) \{\s*options\.ourFee = o\.ourFee;/, 'ourFee only added to the admin catalog');
 });
+
+test('calculator: weight from size + material, packing for soft items (AliExpress neck pillow 27x27x14)', () => {
+  const { quote } = load();
+  const cfg = { rates: shippingRatesNow(Date.UTC(2026, 11, 2) / 1000), options: { ...normalizeOptions({}), divisorEffective: 6000 } };
+  const pillow = { country: 'US', category: 'general', weightKg: '', lengthCm: 27, widthCm: 27, heightCm: 14, material: 'light' };
+  const v = quote(cfg, { ...pillow, packing: 'vacuum' });
+  assert.equal(v.basis, 'estimate'); assert.equal(v.weight, 0.51); assert.equal(v.estLow, 0.38); assert.equal(v.estHigh, 0.64);
+  assert.equal(v.volumetric, 0.425); assert.equal(v.chargeable, 0.51); assert.equal(v.usedVolumetric, false); assert.equal(v.total, 13.69, '19 x 0.51 + 4');
+  const sq = quote(cfg, { ...pillow, packing: 'soft' }); assert.equal(sq.volumetric, 0.851); assert.equal(sq.usedVolumetric, true); assert.equal(sq.total, 20.16);
+  assert.equal(quote(cfg, pillow).packing, 'soft', 'light material defaults to squeezed when no packing is picked');
+  const rigid = quote(cfg, { ...pillow, packing: 'rigid' }); assert.equal(rigid.total, 36.32, 'rigid box = the old maximum');
+  const none = quote(cfg, { ...pillow, material: '' }); assert.equal(none.basis, 'size'); assert.equal(none.packing, 'rigid'); assert.equal(none.total, 36.32);
+  // a real weight beats the estimate; heavy material estimates more
+  assert.equal(quote(cfg, { ...pillow, weightKg: 0.3, packing: 'vacuum' }).chargeable, 0.425);
+  assert.equal(quote(cfg, { ...pillow, material: 'heavy', packing: 'rigid' }).weight, 6.12);
+  // size-based off: only the real or estimated weight is charged
+  const off = { ...cfg, options: { ...cfg.options, sizeBased: false } };
+  assert.equal(quote(off, { ...pillow, packing: 'rigid' }).total, 13.69); assert.equal(quote(off, { ...pillow, weightKg: 2, packing: 'rigid' }).chargeable, 2);
+  assert.equal(quote(off, { ...pillow, material: '' }), null, 'nothing to charge without a weight');
+  // the densities and factors are options
+  const dens = { ...cfg, options: { ...cfg.options, densityLight: 0.1 } }; assert.equal(quote(dens, { ...pillow, packing: 'vacuum' }).weight, 1.02);
+});
+
+test('shipping options: estimate fields are validated, logged and supplier-editable', () => {
+  const cur = normalizeOptions({});
+  assert.equal(cur.densityLight, 0.05); assert.equal(cur.densityMedium, 0.2); assert.equal(cur.densityHeavy, 0.6); assert.equal(cur.packSoft, 0.5); assert.equal(cur.packVacuum, 0.25); assert.equal(cur.sizeBased, true);
+  for (const bad of [{ densityLight: 0 }, { densityHeavy: 3.5 }, { densityMedium: 'x' }, { packSoft: 0.01 }, { packVacuum: 1.5 }, { sizeBased: 'no' }]) assert.equal(typeof applyOptionsPatch(cur, bad, false), 'string', JSON.stringify(bad));
+  const r = applyOptionsPatch(cur, { densityLight: 0.08, packSoft: 0.6, sizeBased: false }, false);
+  assert.equal(r.next.densityLight, 0.08); assert.equal(r.next.packSoft, 0.6); assert.equal(r.next.sizeBased, false); assert.equal(r.notes.length, 3);
+  assert.equal(normalizeOptions({ densityLight: 99, packVacuum: 0 }).densityLight, 0.05, 'bad stored values fall back to the defaults');
+});
