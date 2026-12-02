@@ -64,7 +64,7 @@ for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
   await page.goto(`${base}/portal/?lang=${lang}#/guides`); await page.waitForSelector('[data-guides] [data-guide-play]');
   const v = await page.evaluate(() => ({ n: document.querySelectorAll('[data-guides] [data-guide-play]').length, srcs: [...document.querySelectorAll('[data-guides] [data-guide-play]')].map(x => x.dataset.guidePlay), posters: [...document.querySelectorAll('[data-guides] [data-guide-play] img')].map(x => x.getAttribute('src')), videos: document.querySelectorAll('[data-guides] video').length, sideways: document.documentElement.scrollWidth > innerWidth + 1, h3: [...document.querySelectorAll('[data-guides] h3')].map(h => h.innerText) }));
   assert.equal(v.n, 7); assert.equal(v.videos, 0, 'no video element before play'); assert.ok(!v.sideways, 'no sideways scroll');
-  v.srcs.forEach((s, i) => { assert.equal(s, `/p/guides/${lang}-0${i}.mp4`); assert.equal(v.posters[i], `/p/guides/${lang}-0${i}.webp`); });
+  v.srcs.forEach((s, i) => { assert.equal(s, `/p/guides/${lang}-0${i}.mp4`); assert.equal(v.posters[i], `/p/guides/${lang}-0${i}.webp?v=2`, "covers versioned so phones load the new big-title covers (3 Dec 2026)"); });
   if (lang === 'he') assert.equal(v.h3[0], 'סיור בפורטל'); else assert.equal(v.h3[0], 'Portal tour');
   await page.waitForTimeout(400); await page.screenshot({ path: path.join(out, `guides-${lang}-${w}.png`), fullPage: w < 600 });
   assert.ok(!served.some(f => f.endsWith('.mp4')), 'no video downloaded before play');

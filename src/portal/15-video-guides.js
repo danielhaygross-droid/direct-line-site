@@ -18,7 +18,7 @@
     const L = guideLang();
     return `<section class="guides-grid" data-guides>${GUIDES.map(([n, title, sub, len]) => `
       <article class="card guide-card" data-guide="${n}">
-        <div class="guide-media"><button class="guide-play" type="button" data-guide-play="/p/guides/${L}-${n}.mp4" aria-label="${esc(title)}"><img src="/p/guides/${L}-${n}.webp" alt="" width="640" height="360" loading="lazy"><span class="guide-play-dot" aria-hidden="true">${UI.svg('<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>')}</span></button></div>
+        <div class="guide-media"><button class="guide-play" type="button" data-guide-play="/p/guides/${L}-${n}.mp4" aria-label="${esc(title)}"><img src="/p/guides/${L}-${n}.webp?v=2" alt="" width="640" height="360" loading="lazy"><span class="guide-play-dot" aria-hidden="true">${UI.svg('<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>')}</span></button></div>
         <div class="guide-body"><h3>${esc(title)}</h3><p class="muted">${esc(sub)}</p><span class="guide-len" data-no-i18n>${len[L]}</span></div>
       </article>`).join('')}</section>`;
   }

@@ -39,6 +39,13 @@
   const rerenderOrders = () => { S.keepScroll = true; render(); };
   document.addEventListener('click', async e => {
     const l = e.target.closest('[data-lang]'); if (l) { setLang(l.dataset.lang); return; }
+    if (e.target.closest('[data-theme-toggle]')) {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem('dl_supplier_theme', next); } catch (ex) { /* private mode */ }
+      document.querySelectorAll('[data-theme-toggle]').forEach(b => { b.innerHTML = themeIcon(); });
+      return;
+    }
     if (e.target.closest('[data-supplier-login]')) { S.me = null; S.view = false; render(); return; }
     if (e.target.closest('[data-logout]')) { await fetch('/api/auth/logout', { method: 'POST', headers: { 'x-dl-portal': S.view ? 'admin' : 'supplier' } }).catch(() => {}); location.href = S.view ? '/' : '/supplier/'; return; }
     if (e.target.closest('[data-retry]')) { load(); return; }
