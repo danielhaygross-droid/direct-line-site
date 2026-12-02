@@ -7,7 +7,7 @@ const realFetch = hooks.fetch;
 test.afterEach(() => { hooks.fetch = realFetch; });
 
 test('listing reader: only listing sites over https (SSRF guard)', () => {
-  for (const ok of ['https://www.aliexpress.com/item/1005001.html', 'https://a.aliexpress.com/_abc', 'https://s.click.aliexpress.com/e/_x', 'https://he.aliexpress.com/item/1.html', 'https://item.taobao.com/item.htm?id=1', 'https://detail.tmall.com/item.htm?id=1', 'https://detail.1688.com/offer/1.html', 'https://m.tb.cn/h.abc'])
+  for (const ok of ['https://www.aliexpress.com/item/1005001.html', 'https://www.alibaba.com/product-detail/U-Shaped-Memory-Foam-Travel-Neck_1601885093025.html?spm=a2700.x', 'https://m.alibaba.com/product/1601885093025/x.html', 'https://a.aliexpress.com/_abc', 'https://s.click.aliexpress.com/e/_x', 'https://he.aliexpress.com/item/1.html', 'https://item.taobao.com/item.htm?id=1', 'https://detail.tmall.com/item.htm?id=1', 'https://detail.1688.com/offer/1.html', 'https://m.tb.cn/h.abc'])
     assert.equal(listingUrlError(ok), null, ok);
   for (const bad of ['http://www.aliexpress.com/item/1.html', 'https://evil.com/', 'https://aliexpress.com.evil.com/', 'https://evilaliexpress.com/', 'https://127.0.0.1/', 'https://169.254.169.254/latest/meta-data', 'https://[::1]/', 'https://localhost/', 'https://10.0.0.1/', 'https://www.aliexpress.com:8443/x', 'https://user:pw@www.aliexpress.com/', 'https://tb.cn/x', 'ftp://www.aliexpress.com/', 'not a url', '', 'https://evil.com/?u=https://www.aliexpress.com/'])
     assert.ok(listingUrlError(bad), 'refused: ' + bad);
