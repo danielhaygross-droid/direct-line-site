@@ -418,3 +418,11 @@ small{font-size:max(12px,.85em)}.store-label small{opacity:1;color:var(--muted)}
 .guide-home-close:hover{background:var(--surface-3)}
 .guide-home-close svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 @media (max-width:560px){.guides-grid{grid-template-columns:1fr}.guide-home{padding-inline-end:46px}.guide-home-actions{width:100%}.guide-home-actions .btn{flex:1;justify-content:center}.guide-home-close{width:44px;height:44px;top:4px;inset-inline-end:4px}}
+/* QA 2 Dec 2026 (phone): Orders toolbar fields full width, chips fade at the edge they scroll to; pay banner button under the text. */
+@media (max-width:640px){
+.toolbar [data-period-slot]{display:block;width:100%}.toolbar .search{width:100%}
+.toolbar [data-excel-export]{width:100%;justify-content:center;min-height:44px}
+.toolbar .chips{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+[dir=rtl] .toolbar .chips{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent)}
+.pay-strip{flex-wrap:wrap}.pay-strip>.btn{flex:1 1 100%;justify-content:center;min-height:44px}
+}
