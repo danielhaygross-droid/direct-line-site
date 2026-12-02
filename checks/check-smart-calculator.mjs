@@ -107,6 +107,9 @@ try {
     assert.ok(/4/.test(size) && /2\.5/.test(size) && /17\.5/.test(size), tag + ': size-based 4 kg charged, height 20 -> 2.5 (-17.5) ' + size);
     // 3) order check (admin only)
     await run('US', 'general', '', '', '', '');
+    // the calculator is for quotes before an order exists: the order check is optional and closed at first
+    assert.equal(await ui.locator('details.sc-order').evaluate(d => d.open), false, tag + ': order check closed by default');
+    await ui.locator('details.sc-order > summary').click();
     await ui.locator('[data-sc-order]').fill('SC-1'); await ui.locator('[data-sc-fill]').click(); await ui.waitForSelector('[data-sc-check]:not([hidden])');
     assert.equal(await calc.locator('[name=weight]').inputValue(), '0.1'); assert.equal(await calc.locator('[name=country]').inputValue(), 'US');
     const m1 = flat(await ui.locator('[data-sc-check]').innerText()); assert.ok(m1.includes('$5.90') && await ui.locator('[data-sc-check].ok').count() === 1, tag + ': matches ' + m1);

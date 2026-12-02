@@ -70,3 +70,7 @@ dialog.sc-dlg::backdrop{background:rgba(0,0,0,.45)}
   .sc-orderrow{flex-wrap:wrap}.sc-orderrow .btn{flex:1;min-height:44px}
   .sc-dact .btn{flex:1;min-height:44px}
 }
+
+details.sc-order{margin-top:12px;border:1px solid var(--line,#e7e2d8);border-radius:12px;padding:10px 14px}
+details.sc-order>summary{cursor:pointer;font-weight:600;font-size:14px}
+details.sc-order[open]>summary{margin-bottom:10px}
