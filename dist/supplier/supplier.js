@@ -292,6 +292,8 @@
     'edited': '已修改', 'Hidden': '已隐藏', 'Shown': '显示中', 'Fees': '费用', 'Registration fee (USD)': '挂号费（美元）', 'EU tax (USD)': '欧盟税（美元）', 'Size divisor': '体积重除数', 'cm³ per kg. Empty = the standard value.': '立方厘米/公斤。留空 = 标准值。',
     'Rounding': '进位', 'No rounding': '不进位', 'Up to the next $0.50': '进位到下一个 $0.50', 'Up to the next $1': '进位到下一个 $1', 'Peak / season surcharge': '旺季加价', 'Peak surcharge is on': '旺季加价已开启', 'Extra per kg (USD)': '每公斤加价（美元）',
     'Starts on': '开始日期', 'optional': '可选', 'Normal rates are back on': '恢复正常价格的日期', 'Save options': '保存设置',
+    'Product price (USD)': '产品价格（美元）', 'optional, adds the product to the cost': '可选，会把产品价格加进总成本', 'e.g. 10': '例如 10', 'Cost to': '总成本 - 寄往', 'Product': '产品', 'shipping': '运费', 'Cost': '总成本',
+    'Enter the weight or the size (or both).': '请输入重量或尺寸（或两者）。', 'Enter the weight or the size to compare the countries.': '输入重量或尺寸即可比较各国。', 'Enter the weight or the size first.': '请先输入重量或尺寸。', 'Estimate from the size only (weight unknown).': '仅按尺寸估算（重量未知）。', 'It costs more if the parcel is heavier than': '如果包裹重于以下重量，运费会更高：', 'Estimate from the weight only (size unknown).': '仅按重量估算（尺寸未知）。', 'Same price if the box is at most': '箱子不超过以下尺寸时价格不变：', 'unknown': '未知', 'Estimated from the size. Add the weight when you know it.': '按尺寸估算。知道重量后请补上。',
     'Registration fee must be a number from 0 to 100.': '挂号费必须是 0 到 100 的数字。', 'Each rate must be a number from 0 to 200 ($ per kg).': '每个价格必须是 0 到 200 的数字（美元/公斤）。', 'Choose a country from the list.': '请从列表中选择国家。',
     'Give the preset a name (up to 40 characters).': '请给预设起个名字（最多 40 个字符）。', 'Check the country, weight and size.': '请检查国家、重量和尺寸。', 'The peak must start before it ends.': '旺季必须先开始再结束。',
   };

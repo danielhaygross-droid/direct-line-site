@@ -107,6 +107,9 @@ try {
     assert.ok(/4/.test(size) && /2\.5/.test(size) && /17\.5/.test(size), tag + ': size-based 4 kg charged, height 20 -> 2.5 (-17.5) ' + size);
     // 3) order check (admin only)
     await run('US', 'general', '', '', '', '');
+    // the calculator is for quotes before an order exists: the order check is optional and closed at first
+    assert.equal(await ui.locator('details.sc-order').evaluate(d => d.open), false, tag + ': order check closed by default');
+    await ui.locator('details.sc-order > summary').click();
     await ui.locator('[data-sc-order]').fill('SC-1'); await ui.locator('[data-sc-fill]').click(); await ui.waitForSelector('[data-sc-check]:not([hidden])');
     assert.equal(await calc.locator('[name=weight]').inputValue(), '0.1'); assert.equal(await calc.locator('[name=country]').inputValue(), 'US');
     const m1 = flat(await ui.locator('[data-sc-check]').innerText()); assert.ok(m1.includes('$5.90') && await ui.locator('[data-sc-check].ok').count() === 1, tag + ': matches ' + m1);
@@ -156,9 +159,19 @@ try {
     const calc = page.locator('[data-calc]'), out = page.locator('[data-calc-out]');
     await calc.locator('[name=country]').selectOption('FR'); await calc.locator('[name=category]').selectOption('cosmetic'); await calc.locator('[name=weight]').fill('0.2'); await page.waitForTimeout(150);
     assert.match(flat(await out.innerText()), /\$11\.60/, tag + ': FR 0.2 kg cosmetic = $11.60');
-    assert.equal(await calc.locator('[name=price]').count(), 0, tag + ': no product price / client pays'); assert.equal(await page.locator('[data-sc-order]').count(), 0, tag + ': no order check');
+    await calc.locator('[name=price]').fill('10'); await page.waitForTimeout(150);
+    const cost = flat(await out.innerText());
+    assert.match(cost, /\$21\.60/, tag + ': product $10 + shipping $11.60 = cost $21.60'); assert.ok(!/client pays|our fee|支付|佣金/i.test(cost), tag + ': cost only, no client price ' + cost);
+    assert.equal(await page.locator('[data-sc-order]').count(), 0, tag + ': no order check');
     await calc.locator('[name=l]').fill('30'); await calc.locator('[name=w]').fill('30'); await calc.locator('[name=h]').fill('30'); await page.waitForTimeout(150);
     assert.ok(/4\.5/.test(flat(await page.locator('[data-sc-size]').innerText())), tag + ': size helper (27000 / 6000 = 4.5 kg)');
+    // listings with only the size or only the weight: an estimate from what is there
+    await calc.locator('[name=weight]').fill(''); await page.waitForTimeout(150);
+    assert.match(flat(await out.innerText()), /size only|仅按尺寸/, tag + ': size-only estimate');
+    await page.locator('[data-sc-size]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-size-only.png`) });
+    await calc.locator('[name=weight]').fill('0.2'); await calc.locator('[name=l]').fill(''); await page.waitForTimeout(150);
+    assert.match(flat(await out.innerText()), /weight only|仅按重量/, tag + ': weight-only estimate');
+    await calc.locator('[name=l]').fill('30'); await page.waitForTimeout(150);
     await page.locator('[data-sc-compare]').click(); await page.waitForSelector('.sc-table tbody tr');
     await page.locator('[data-sc-compare]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-calculator.png`) });
     await page.locator('[data-sc-options]').click(); await page.waitForSelector('dialog.sc-dlg[open]');
