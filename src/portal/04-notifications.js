@@ -16,6 +16,7 @@
     let it;
     if(e.kind==='product'&&/^revision_kept/.test(e.detail||''))it={...base,product:true,productId:e.productId,action:'View product',icon:'wallet',tone:'gold',title:'Cost revision answered',text:e.productName};
     else if(e.kind==='product')it={...base,product:true,productId:e.productId,action:'View product',icon:'order',tone:'gold',title:'Product quote updated',text:e.productName};
+    else if (e.kind === 'pay_reminder') it = { ...base, go: 'payments', action: 'View payments', icon: 'wallet', tone: 'red', title: 'Reminder: please pay your bill', text: e.detail || 'You can see what to pay on the Payments page.' };
     else if (e.kind === 'invoice') { const [amt, day] = String(e.detail || '').split('|'); it = {...base, invoice:true, action:'View payments', icon:'wallet',tone:'mint',title:'New receipt',text:day ? `For your ${money(amt)} payment of ${window.DLPayOrders.day(day)}` : e.detail}; }
     else if(e.kind==='claim')it={...base,icon:'alert',tone:'gold',title:'Claim updated',text:ref};
     else if (e.kind === 'subscription' && String(e.detail || '').startsWith('bill|')) { const price = String(e.detail).split('|')[2]; it = { ...base, go: 'home', action: 'View', icon: 'alert', tone: 'gold', title: 'Subscription added to your bill', text: `The subscription (${shekels(price)} / month) is added to your bill every month.` }; }

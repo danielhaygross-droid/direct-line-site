@@ -264,6 +264,7 @@
     let it;
     if(e.kind==='product'&&/^revision_kept/.test(e.detail||''))it={...base,product:true,productId:e.productId,action:'View product',icon:'wallet',tone:'gold',title:'Cost revision answered',text:e.productName};
     else if(e.kind==='product')it={...base,product:true,productId:e.productId,action:'View product',icon:'order',tone:'gold',title:'Product quote updated',text:e.productName};
+    else if (e.kind === 'pay_reminder') it = { ...base, go: 'payments', action: 'View payments', icon: 'wallet', tone: 'red', title: 'Reminder: please pay your bill', text: e.detail || 'You can see what to pay on the Payments page.' };
     else if (e.kind === 'invoice') { const [amt, day] = String(e.detail || '').split('|'); it = {...base, invoice:true, action:'View payments', icon:'wallet',tone:'mint',title:'New receipt',text:day ? `For your ${money(amt)} payment of ${window.DLPayOrders.day(day)}` : e.detail}; }
     else if(e.kind==='claim')it={...base,icon:'alert',tone:'gold',title:'Claim updated',text:ref};
     else if (e.kind === 'subscription' && String(e.detail || '').startsWith('bill|')) { const price = String(e.detail).split('|')[2]; it = { ...base, go: 'home', action: 'View', icon: 'alert', tone: 'gold', title: 'Subscription added to your bill', text: `The subscription (${shekels(price)} / month) is added to your bill every month.` }; }
@@ -1061,8 +1062,8 @@
     const list = unpaidOrders().filter(o => !o.coveredByCredit); if (!list.length || S.me.preview || !toSendCents()) return '';
     // Reminder (portal review, 28 Oct 2026): once the oldest unpaid order is more than 14 days old the strip turns red and
     // says since when. Only a reminder: nothing is blocked or charged.
-    const oldest = list.map(o => window.DLClientStoreMath.dateKey(o)).sort()[0], days = oldest ? Math.floor((Date.now() - Date.parse(oldest + 'T12:00:00Z')) / 864e5) : 0, late = days > 14;
-    return `<a class="pay-strip${late ? ' late' : ''}" href="#/payments?pay=1" data-pay-go><span class="pay-strip-ic">${ic('wallet')}</span><span class="pay-strip-txt"><b>${list.length} ${list.length === 1 ? 'order' : 'orders'} not paid yet</b><small>${money(toSendCents() / 100)}${late ? ` · <span>oldest from</span> <span data-no-i18n>${esc(window.DLPayOrders.day(oldest))}</span> (<span>${days} days ago</span>)` : ''}</small></span><span class="btn btn-primary btn-sm">Pay for orders</span></a>`;
+    const oldest = list.map(o => window.DLClientStoreMath.dateKey(o)).sort()[0], days = oldest ? Math.floor((Date.now() - Date.parse(oldest + 'T12:00:00Z')) / 864e5) : 0, late = days > 14, rem = S.me.payReminder;
+    return `<a class="pay-strip${late || rem ? ' late' : ''}" href="#/payments?pay=1" data-pay-go><span class="pay-strip-ic">${ic('wallet')}</span><span class="pay-strip-txt">${rem ? `<em class="pay-strip-remind" data-pay-reminder>Reminder from Direct Line: please pay your bill</em>${rem.note ? `<em class="pay-strip-remind note"><bdi data-no-i18n>${esc(rem.note)}</bdi></em>` : ''}` : ''}<b>${list.length} ${list.length === 1 ? 'order' : 'orders'} not paid yet</b><small>${money(toSendCents() / 100)}${late ? ` · <span>oldest from</span> <span data-no-i18n>${esc(window.DLPayOrders.day(oldest))}</span> (<span>${days} days ago</span>)` : ''}</small></span><span class="btn btn-primary btn-sm">Pay for orders</span></a>`;
   }
   // "Not paid yet": the orders still to pay, so the client can see what the balance is made of (preview mode only;
   // clients get the same list as step 1 of "Pay for your orders").

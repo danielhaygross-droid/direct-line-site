@@ -330,6 +330,15 @@
       } catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; b.disabled = false; }
       return;
     }
+    const rmf = e.target.closest('[data-remind-form]');
+    if (rmf) { // pay reminder to a client (4 Dec 2026)
+      e.preventDefault();
+      const b = $('[type=submit]', rmf), m = $('[data-remind-msg]', rmf); if (b.disabled) return; b.disabled = true; m.textContent = ''; m.className = 'form-msg';
+      const id = Number(rmf.dataset.remindForm);
+      try { await api('/admin/pay-reminders', { method: 'POST', body: { clientId: id, note: rmf.note.value } }); toast('Reminder sent'); await loadPayments(id); }
+      catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; b.disabled = false; }
+      return;
+    }
     const abf = e.target.closest('[data-admin-billing]');
     if (abf) {
       e.preventDefault();

@@ -1271,11 +1271,12 @@
   }
 
   // ---------- side panel: one client ----------
+  let payReminders = [];
   let cancelledMoney = null, payments = [], transferProofs = [], invoiceFiles=[], balanceAdjustments=[], billing = null, savedPrices = null, clientActivity = null;
   async function openClient(id, tab = 'orders') {
     const c = clientOf(id); if (!c) return;
     const d = UI.getDrawer();
-    closeChat(); payments = []; transferProofs = []; invoiceFiles=[];balanceAdjustments=[]; billing = null; savedPrices = null; clientActivity = null;
+    closeChat(); payReminders = []; payments = []; transferProofs = []; invoiceFiles=[];balanceAdjustments=[]; billing = null; savedPrices = null; clientActivity = null;
     S.drawer = { kind: 'client', id: c.id, tab };
     d.onClose = () => { S.drawer = null; };
     d.open('c' + c.id);
@@ -1367,7 +1368,7 @@
       <section class="card card-pad"><h3 class="sec-title">Changes made by admins logged in as this client</h3>${a.adminActions.length ? foldList(a.adminActions.map(x => { const d = adminDid(x); return actRow(d.label, d.ref, x.createdAt, x.ok ? '' : ' <span class="neg">Didn’t go through</span>'); })) : '<p class="muted">None yet.</p>'}</section>`;
   }
   async function loadPayments(id) {
-    try { const [p,t,f] = await Promise.all([api('/admin/payments?clientId=' + id), api('/admin/transfers?clientId=' + id),api('/admin/invoices?clientId='+id)]); payments=p.payments; cancelledMoney=p.cancelled||null; transferProofs=t.transfers;invoiceFiles=f.invoices;balanceAdjustments=p.adjustments||[];billing=p.billing||null; } catch (e) { payments = []; transferProofs = []; invoiceFiles=[]; toast('Couldn’t load payments: ' + e.message); }
+    try { const [p,t,f] = await Promise.all([api('/admin/payments?clientId=' + id), api('/admin/transfers?clientId=' + id),api('/admin/invoices?clientId='+id)]); payReminders = (await api('/admin/pay-reminders?clientId=' + id).catch(() => ({ reminders: [] }))).reminders || []; payments=p.payments; cancelledMoney=p.cancelled||null; transferProofs=t.transfers;invoiceFiles=f.invoices;balanceAdjustments=p.adjustments||[];billing=p.billing||null; } catch (e) { payments = []; transferProofs = []; invoiceFiles=[]; toast('Couldn’t load payments: ' + e.message); }
     if (S.drawer?.kind === 'client' && S.drawer.id === id) fillClient(clientOf(id), true);
   }
   // Receipts (stored as portal_files kind 'invoice'): the file Direct Line sends the client for money already paid.
@@ -1409,6 +1410,19 @@
     const owed = Math.round(Math.max(0, Number(c.outstanding || 0)) * 100);
     return Math.max(0, owed - fee) / 100;
   }
+  // Pay reminder (4 Dec 2026): the client sees a red bell item and a red Home strip from "Direct Line" until a payment
+  // is recorded after it. Admins may add a note; the supplier sends one from its Billing page. One per client per 24 hours.
+  function remindHTML(c, due) {
+    const last = payReminders[0], recent = last && Date.now() / 1000 - last.at < 86400;
+    const who = r => `${esc(r.by || (r.role === 'supplier' ? 'Supplier' : 'Admin'))} <span class="dim">(${r.role === 'supplier' ? 'supplier' : 'admin'})</span>`;
+    const list = payReminders.length ? `<ul class="remind-list" data-remind-list>${payReminders.slice(0, 5).map(r => `<li><span><b>${who(r)}</b> <small class="dim"><time datetime="${new Date(r.at * 1000).toISOString()}">${esc(fullDate(r.at))}</time></small></span>${r.note ? `<bdi data-no-i18n>${esc(r.note)}</bdi>` : ''}</li>`).join('')}</ul>` : '<p class="muted">No reminders sent yet.</p>';
+    return `<section class="card card-pad" data-remind-card><h3 class="sec-title">Pay reminders</h3>
+      <p class="note">The client sees a red reminder in the bell and on Home until they pay. Sent as Direct Line.</p>
+      ${due > 0.004 && recent ? `<p class="remind-wait" data-remind-wait><b>Reminder sent</b> <span class="dim">Next one possible after ${esc(fullDate(last.at + 86400))}</span></p>` : ''}
+      ${due > 0.004 && !recent ? `<form class="form-grid" data-remind-form="${c.id}" novalidate><label class="field full"><span>Note to the client (optional)</span><input name="note" maxlength="300" autocomplete="off"></label>
+        <div class="full pay-actions"><button class="btn btn-primary" type="submit">Send pay reminder</button><p class="form-msg" data-remind-msg></p></div></form>` : ''}
+      ${list}</section>`;
+  }
   function paySummary(c) {
     const mine = S.orders.filter(o => o.clientId === c.id && !o.archived), st = o => PO.state(o, balanceAdjustments);
     const unpaid = mine.filter(o => st(o) === 'unpaid'), due = unpaid.reduce((n, o) => n + PO.dueCents(o, balanceAdjustments), 0) / 100;
@@ -1419,6 +1433,7 @@
     // One account statement instead of four separate tiles (12 Nov 2026): billed - received = to pay / credit, with the
     // same statement without our fee next to it (the supplier sheet's way of counting).
     return `${PO.statement({ summary: c, orders: mine, adjustments: balanceAdjustments, cancelled: cancelledMoney, payments: live.length, admin: true })}
+      ${remindHTML(c, due)}
       ${todo.length ? `<section class="card card-pad"><div class="pay-todo"><b class="pay-todo-title">To do</b>${todo.map(([l, one, many, hint]) => `<p><button type="button" class="link-btn" data-scroll-pay="pay-${l[0].id}"><b>${l.length}</b> <span>${l.length === 1 ? one : many}</span></button> <span class="dim">${hint}</span></p>`).join('')}</div></section>` : ''}`;
   }
   // Billing details for receipts (the client fills them in on their Payments page; Ada uses them for the invoice header).
@@ -2159,6 +2174,15 @@
         await api('/admin/invoices', { method: 'POST', body: { clientId: S.drawer.id, paymentId: p.id, orderIds: p.orderIds || [], date: rf.invoiceDate.value, file } });
         delete S.drawer.payAttach; rf.reset(); document.activeElement?.blur(); await loadPayments(S.drawer.id); fillClient(clientOf(S.drawer.id), false); toast('Receipt sent. The client can download it now.');
       } catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; b.disabled = false; }
+      return;
+    }
+    const rmf = e.target.closest('[data-remind-form]');
+    if (rmf) { // pay reminder to a client (4 Dec 2026)
+      e.preventDefault();
+      const b = $('[type=submit]', rmf), m = $('[data-remind-msg]', rmf); if (b.disabled) return; b.disabled = true; m.textContent = ''; m.className = 'form-msg';
+      const id = Number(rmf.dataset.remindForm);
+      try { await api('/admin/pay-reminders', { method: 'POST', body: { clientId: id, note: rmf.note.value } }); toast('Reminder sent'); await loadPayments(id); }
+      catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; b.disabled = false; }
       return;
     }
     const abf = e.target.closest('[data-admin-billing]');

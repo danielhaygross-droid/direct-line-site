@@ -15,6 +15,9 @@
   try { lang = new URLSearchParams(location.search).get('lang') || localStorage.getItem('dl_supplier_lang') || 'en'; } catch (e) { /* private mode */ }
   if (lang !== 'zh') lang = 'en';
   const ZH = {
+    'Send pay reminder': '发送付款提醒', 'Reminder sent': '已发送提醒',
+    'Send this client a reminder to pay their bill? They see it from Direct Line, in the bell and on their Home page.': '要给这个客户发送付款提醒吗？客户会在铃铛和首页看到，显示为 Direct Line 发送。',
+    'A reminder was already sent to this client in the last 24 hours.': '过去 24 小时内已给这个客户发过提醒。',
     'Admin view': '管理员查看', 'Sign in with a supplier login': '用供应商账号登录', 'Back to admin': '返回管理后台', 'Admin view: this is the supplier portal. Your changes are saved, like the supplier’s.': '管理员查看：这是供应商平台。您的修改会像供应商的修改一样保存。',
     'SUPPLIER PORTAL': '供应商平台', 'Billing': '账单', 'Sign in': '登录', 'Username': '用户名', 'Password': '密码', 'Keep me signed in': '保持登录',
     'Sign in to see your billing.': '登录查看您的账单。', 'Wrong username or password.': '用户名或密码不正确。', 'Too many tries. Please wait 15 minutes.': '尝试次数过多，请等待 15 分钟。',
@@ -132,6 +135,10 @@
     : b < -0.004 ? `<span class="sp-bal credit"><small>${t('Credit')}</small><b>${money(-b)}</b></span>`
     : `<span class="sp-bal zero"><small>${t('All paid')}</small><b>${money(0)}</b></span>`;
   const countLine = c => `${c.ordersTotal} ${t(c.ordersTotal === 1 ? 'order' : 'orders')}${c.cancelledCount ? ` · ${c.cancelledCount} ${t('cancelled')}` : ''}`;
+  // Pay reminder (4 Dec 2026): when the last one went out, and whether another can be sent (one per 24 hours).
+  const remAgo = sec => { const d = Math.max(0, Math.floor(Date.now() / 1000) - sec); return d < 60 ? t('just now') : d < 3600 ? Math.floor(d / 60) + ' ' + t('min ago') : d < 86400 ? Math.floor(d / 3600) + ' ' + t('h ago') : fmtDay(sec); };
+  const remRecent = c => !!(c.reminder && Date.now() / 1000 - c.reminder.at < 86400);
+  const remTag = c => c.reminder ? `<small class="sp-remind-tag" data-remind-tag>${t('Reminder sent')} ${esc(remAgo(c.reminder.at))}${c.reminder.by ? ` · ${esc(c.reminder.by)}` : ''}</small>` : '';
   Object.assign(ZH, { 'Still to pay': '还需支付', 'Your payments count for the oldest orders first, across all clients.': '您的付款先计入最早的订单（所有客户一起算）。' });
   const shareIntro = rate => lang === 'zh'
     ? `每个订单您付给 Direct Line ${money(rate)}，已取消的订单不算。您付的款由 Direct Line 记录。`
@@ -144,9 +151,9 @@
     const bar = owe.length > 1 ? `<div class="sp-split" aria-hidden="true">${owe.map(c => `<span style="flex:${Math.max(1, Math.round(c.balance * 100))}"></span>`).join('')}</div>` : '';
     const net = T.net;
     const rows = d.clients.map(c => `<tr data-client="${c.id}" tabindex="0">
-        <td><b>${esc(c.name)}</b><small>${countLine(c)}</small></td><td class="num">${money(c.orders)}</td><td class="num">${money(c.cancelFees)}</td><td class="num">${money(c.paidForYourPart)}</td>
+        <td><b>${esc(c.name)}</b><small>${countLine(c)}</small>${remTag(c)}</td><td class="num">${money(c.orders)}</td><td class="num">${money(c.cancelFees)}</td><td class="num">${money(c.paidForYourPart)}</td>
         <td class="num">${balCell(c.balance)}</td><td class="go">${ICON.next}</td></tr>`).join('');
-    const cards = d.clients.map(c => `<button type="button" class="sp-ccard" data-client="${c.id}"><span class="sp-ccard-h"><span><b>${esc(c.name)}</b><small>${countLine(c)}</small></span>${balCell(c.balance)}</span>
+    const cards = d.clients.map(c => `<button type="button" class="sp-ccard" data-client="${c.id}"><span class="sp-ccard-h"><span><b>${esc(c.name)}</b><small>${countLine(c)}</small>${remTag(c)}</span>${balCell(c.balance)}</span>
         <span class="sp-ccard-n"><span><small>${t('Orders')}</small>${money(c.orders)}</span><span><small>${t('Cancellation fees')}</small>${money(c.cancelFees)}</span><span><small>${t('Paid for your part')}</small>${money(c.paidForYourPart)}</span></span></button>`).join('');
     // Per client: what was paid (oldest orders first, across clients) and what is still to pay (17 Nov 2026).
     const leftCell = v => `<td class="num"><b class="${v > 0.004 ? 'red' : ''}">${money(Math.max(0, v))}</b></td>`;
@@ -244,7 +251,8 @@
   }
   function clientHTML(c) {
     return `<a class="sp-backlink" href="#billing">${ICON.back}${t('All clients')}</a>
-      <div class="sp-head"><div><h1>${esc(c.name)}</h1><p class="sp-upd">${countLine(c)} · ${t('Updated')} ${esc(fmtTime(S.clientAt))} ${t('(China time)')}</p></div></div>
+      <div class="sp-head"><div><h1>${esc(c.name)}</h1><p class="sp-upd">${countLine(c)} · ${t('Updated')} ${esc(fmtTime(S.clientAt))} ${t('(China time)')}</p>${remTag(c)}</div>
+        ${c.balance > 0.004 ? `<div class="sp-head-a"><button type="button" class="btn btn-primary" data-remind="${c.id}"${remRecent(c) ? ' disabled' : ''}>${t(remRecent(c) ? 'Reminder sent' : 'Send pay reminder')}</button></div>` : ''}</div>
       <div class="sp-grid2">${statementHTML(c)}${addsHTML(c)}</div>
       ${paymentsHTML(c)}${cancelledHTML(c)}
       <div class="sp-grid2">${notPaidHTML(c)}${changedHTML(c)}</div>
@@ -1003,6 +1011,14 @@
       document.documentElement.dataset.theme = next;
       try { localStorage.setItem('dl_supplier_theme', next); } catch (ex) { /* private mode */ }
       document.querySelectorAll('[data-theme-toggle]').forEach(b => { b.innerHTML = themeIcon(); });
+      return;
+    }
+    const rb = e.target.closest('[data-remind]');
+    if (rb) { // pay reminder to a client (4 Dec 2026): fixed text, the client sees it from "Direct Line"
+      if (!confirm(t('Send this client a reminder to pay their bill? They see it from Direct Line, in the bell and on their Home page.'))) return;
+      rb.disabled = true;
+      try { const d = await api('/supplier/billing/' + rb.dataset.remind + '/remind', { method: 'POST', body: {} }); if (S.client) S.client.reminder = { at: d.reminder.at, by: d.reminder.by }; S.billing = null; toast(t('Reminder sent')); render(); }
+      catch (err) { rb.disabled = false; toast(err.message); }
       return;
     }
     if (e.target.closest('[data-supplier-login]')) { S.me = null; S.view = false; render(); return; }

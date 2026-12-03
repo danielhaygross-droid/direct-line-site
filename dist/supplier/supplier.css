@@ -352,3 +352,4 @@ dialog.sp-dw::backdrop{background:rgba(0,0,0,.45)}
 /* The light / dark button made the phone top bar tighter: keep "中文" on one line (3 Dec 2026). */
 .sp-lang button{white-space:nowrap}
 @media (max-width:560px){.sp-lang button{min-width:38px;padding:0 7px}.sp-right{gap:6px}}
+.sp-remind-tag{display:block;margin-top:3px;color:var(--red-ink);font-size:12px;font-weight:600}

@@ -46,6 +46,14 @@
       document.querySelectorAll('[data-theme-toggle]').forEach(b => { b.innerHTML = themeIcon(); });
       return;
     }
+    const rb = e.target.closest('[data-remind]');
+    if (rb) { // pay reminder to a client (4 Dec 2026): fixed text, the client sees it from "Direct Line"
+      if (!confirm(t('Send this client a reminder to pay their bill? They see it from Direct Line, in the bell and on their Home page.'))) return;
+      rb.disabled = true;
+      try { const d = await api('/supplier/billing/' + rb.dataset.remind + '/remind', { method: 'POST', body: {} }); if (S.client) S.client.reminder = { at: d.reminder.at, by: d.reminder.by }; S.billing = null; toast(t('Reminder sent')); render(); }
+      catch (err) { rb.disabled = false; toast(err.message); }
+      return;
+    }
     if (e.target.closest('[data-supplier-login]')) { S.me = null; S.view = false; render(); return; }
     if (e.target.closest('[data-logout]')) { await fetch('/api/auth/logout', { method: 'POST', headers: { 'x-dl-portal': S.view ? 'admin' : 'supplier' } }).catch(() => {}); location.href = S.view ? '/' : '/supplier/'; return; }
     if (e.target.closest('[data-retry]')) { load(); return; }

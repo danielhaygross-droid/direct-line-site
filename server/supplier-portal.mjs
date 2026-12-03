@@ -11,6 +11,7 @@ import { QUEUE_SCHEMA, routeQueue, alerts } from './supplier-queue.mjs';
 import { routeShipping } from './shipping.mjs';
 import { routeRequests, requestCounts } from './supplier-requests.mjs';
 import { routeReceipts, receiptCount } from './supplier-receipts.mjs';
+import { latestReminders, sendReminder } from './pay-reminders.mjs';
 
 export const SUPPLIER_SCHEMA = [
   // What the supplier paid Direct Line for the supplier share ($1 per order that is not cancelled). Recorded by admins.
@@ -142,6 +143,9 @@ export async function routeSupplier(request, path, ctx, who, deps, viewer = null
     const counted = clients.reduce((n, c) => n + c.share.counted, 0), shareAmount = r2(clients.reduce((n, c) => n + c.share.amount, 0));
     const pays = await sharePayments(DB), sharePaid = r2(pays.reduce((n, p) => n + p.amount, 0));
     await shareByClient(DB, clients, sharePaid, await shareRate(DB));
+    // Pay reminders (4 Dec 2026): when the last one went out, so the button can say "Sent ... ago".
+    const rem = await latestReminders(DB, clients.map(c => c.id));
+    for (const c of clients) { const r = rem.get(Number(c.id)); c.reminder = r ? { at: r.at, by: r.by } : null; }
     return json({ ok: true, updatedAt: now(), clients,
       totals: { orders: sum('orders'), cancelFees: sum('cancelFees'), paidForYourPart: sum('paidForYourPart'), stillOwed: owe, credit, net: r2(owe - credit),
         ordersTotal: clients.reduce((n, c) => n + c.ordersTotal, 0), cancelledCount: clients.reduce((n, c) => n + c.cancelledCount, 0) },
@@ -153,8 +157,13 @@ export async function routeSupplier(request, path, ctx, who, deps, viewer = null
     const u = await DB.prepare("SELECT id, username, display_name FROM users WHERE id = ? AND role = 'client' AND NOT archived").bind(Number(one[1])).first();
     if (!u) return json({ ok: false, error: 'Not found' }, 404);
     const settings = await getSettings(DB);
-    return json({ ok: true, updatedAt: now(), client: await clientBilling(DB, u, await clientSummary(DB, u.id, settings), { detail: true }) });
+    const client = await clientBilling(DB, u, await clientSummary(DB, u.id, settings), { detail: true });
+    const r = (await latestReminders(DB, [u.id])).get(Number(u.id)); client.reminder = r ? { at: r.at, by: r.by } : null;
+    return json({ ok: true, updatedAt: now(), client });
   }
+  const remind = /^\/supplier\/billing\/(\d+)\/remind$/.exec(path);
+  if (remind && method === 'POST') // fixed text only; an admin in the supplier portal sends as admin
+    return sendReminder(DB, { clientId: Number(remind[1]), role: viewer ? 'admin' : 'supplier', senderId: Number(me.id) || null, senderName: me.display_name || me.username || 'Supplier' });
   if (viewer && (path === '/supplier/password' || path === '/supplier/alerts/seen')) return json({ ok: false, error: 'This belongs to the supplier login.' }, 403);
   if (path === '/supplier/password' && method === 'POST') {
     const body = await request.json().catch(() => ({})), password = String(body.password || '');
