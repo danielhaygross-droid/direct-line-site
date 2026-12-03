@@ -8,6 +8,7 @@ import { waitUntil } from '@vercel/functions';
 import worker from '../server/worker.mjs';
 import { createD1 } from '../server/d1-postgres.mjs';
 import { LOCK_MESSAGE } from '../server/login-limit.mjs';
+import { startHandoff, acceptHandoff } from '../server/domain-move.mjs';
 import { SCHEMA as PORTAL_SCHEMA, handlePortal, signIn, createSessionCookie, readSessionRole, logoutCookie, parseRole, clientSession, adminSession } from '../server/portal.mjs';
 import { supplierSession } from '../server/supplier-portal.mjs';
 import { syncFileStorage } from '../server/file-storage.mjs';
@@ -77,6 +78,9 @@ export async function route(request, { db = DB, env: baseEnv = process.env } = {
       return await handlePortal(request, url, { DB: db, env, waitUntil });
     }
 
+    // Move to portal.direct-line-supply.com without signing in again (server/domain-move.mjs).
+    if (path === '/api/auth/handoff/start' && request.method === 'POST') return json(await startHandoff(request, db, env.APP_SESSION_SECRET), 200, { 'cache-control': 'no-store' });
+    if (path === '/api/auth/handoff' && request.method === 'GET') return await acceptHandoff(url, db, env.APP_SESSION_SECRET);
     if (path === '/api/auth/login' && request.method === 'POST') {
       const body = await request.json().catch(() => ({}));
       const signed = await signIn(db, env, request, String(body.username || '').trim().slice(0, 120), String(body.password || ''));
