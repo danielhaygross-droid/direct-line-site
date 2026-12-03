@@ -297,6 +297,7 @@
     'Starts on': '开始日期', 'optional': '可选', 'Normal rates are back on': '恢复正常价格的日期', 'could not be refreshed today': '今天无法更新', 'added on the built-in countries, not on countries you added': '加在内置国家上，不加在你添加的国家上', 'Save options': '保存设置',
     'Product price (USD)': '产品价格（美元）', 'optional, adds the product to the cost': '可选，会把产品价格加进总成本', 'e.g. 10': '例如 10', 'Cost to': '总成本 - 寄往', 'Product': '产品', 'shipping': '运费', 'Cost': '总成本',
     'Enter the weight or the size (or both).': '请输入重量或尺寸（或两者）。', 'Enter the weight or the size to compare the countries.': '输入重量或尺寸即可比较各国。', 'Enter the weight or the size first.': '请先输入重量或尺寸。', 'Estimate from the size only (weight unknown).': '仅按尺寸估算（重量未知）。', 'It costs more if the parcel is heavier than': '如果包裹重于以下重量，运费会更高：', 'Estimate from the weight only (size unknown).': '仅按重量估算（尺寸未知）。', 'Same price if the box is at most': '箱子不超过以下尺寸时价格不变：', 'unknown': '未知', 'Estimated from the size. Add the weight when you know it.': '按尺寸估算。知道重量后请补上。',
+    'for reference only, not used in the price': '仅供参考，不计入价格', 'not on the listing: type the weight': '页面上没有：请输入重量',
     'Registration fee must be a number from 0 to 100.': '挂号费必须是 0 到 100 的数字。', 'Each rate must be a number from 0 to 200 ($ per kg).': '每个价格必须是 0 到 200 的数字（美元/公斤）。', 'Choose a country from the list.': '请从列表中选择国家。',
     'Give the preset a name (up to 40 characters).': '请给预设起个名字（最多 40 个字符）。', 'Check the country, weight and size.': '请检查国家、重量和尺寸。', 'The peak must start before it ends.': '旺季必须先开始再结束。',
     'What is it made of?': '是什么材质？',
