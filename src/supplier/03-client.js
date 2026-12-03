@@ -64,7 +64,8 @@
   }
   function clientHTML(c) {
     return `<a class="sp-backlink" href="#billing">${ICON.back}${t('All clients')}</a>
-      <div class="sp-head"><div><h1>${esc(c.name)}</h1><p class="sp-upd">${countLine(c)} · ${t('Updated')} ${esc(fmtTime(S.clientAt))} ${t('(China time)')}</p></div></div>
+      <div class="sp-head"><div><h1>${esc(c.name)}</h1><p class="sp-upd">${countLine(c)} · ${t('Updated')} ${esc(fmtTime(S.clientAt))} ${t('(China time)')}</p>${remTag(c)}</div>
+        ${c.balance > 0.004 ? `<div class="sp-head-a"><button type="button" class="btn btn-primary" data-remind="${c.id}"${remRecent(c) ? ' disabled' : ''}>${t(remRecent(c) ? 'Reminder sent' : 'Send pay reminder')}</button></div>` : ''}</div>
       <div class="sp-grid2">${statementHTML(c)}${addsHTML(c)}</div>
       ${paymentsHTML(c)}${cancelledHTML(c)}
       <div class="sp-grid2">${notPaidHTML(c)}${changedHTML(c)}</div>

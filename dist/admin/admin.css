@@ -317,3 +317,4 @@ dialog.cxw::backdrop{background:rgba(17,27,39,.45)}
 [data-calc-card] .dims input{min-height:44px;min-width:0}[data-calc-card] .field>span small{display:block;margin-top:2px}.dest-row .btn{min-height:40px}@media(max-width:760px){[data-calc-card] .form-grid{grid-template-columns:minmax(0,1fr)}[data-calc-card] .field select,[data-calc-card] .field input:not([type=checkbox]){width:100%;min-width:0}.dest-add .btn{width:100%;min-height:44px}.dest-form .check-row{min-height:44px}}
 /* QA 2 Dec 2026: "No tracking yet" may wrap (it was cut with … in the phone card). */
 .ord-cell .t-main small.no-trk{white-space:normal;overflow:visible}
+.remind-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}.remind-list li{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}.remind-list li:first-child{border-top:0}.remind-wait{margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}

@@ -4,6 +4,10 @@
     : b < -0.004 ? `<span class="sp-bal credit"><small>${t('Credit')}</small><b>${money(-b)}</b></span>`
     : `<span class="sp-bal zero"><small>${t('All paid')}</small><b>${money(0)}</b></span>`;
   const countLine = c => `${c.ordersTotal} ${t(c.ordersTotal === 1 ? 'order' : 'orders')}${c.cancelledCount ? ` · ${c.cancelledCount} ${t('cancelled')}` : ''}`;
+  // Pay reminder (4 Dec 2026): when the last one went out, and whether another can be sent (one per 24 hours).
+  const remAgo = sec => { const d = Math.max(0, Math.floor(Date.now() / 1000) - sec); return d < 60 ? t('just now') : d < 3600 ? Math.floor(d / 60) + ' ' + t('min ago') : d < 86400 ? Math.floor(d / 3600) + ' ' + t('h ago') : fmtDay(sec); };
+  const remRecent = c => !!(c.reminder && Date.now() / 1000 - c.reminder.at < 86400);
+  const remTag = c => c.reminder ? `<small class="sp-remind-tag" data-remind-tag>${t('Reminder sent')} ${esc(remAgo(c.reminder.at))}${c.reminder.by ? ` · ${esc(c.reminder.by)}` : ''}</small>` : '';
   Object.assign(ZH, { 'Still to pay': '还需支付', 'Your payments count for the oldest orders first, across all clients.': '您的付款先计入最早的订单（所有客户一起算）。' });
   const shareIntro = rate => lang === 'zh'
     ? `每个订单您付给 Direct Line ${money(rate)}，已取消的订单不算。您付的款由 Direct Line 记录。`
@@ -16,9 +20,9 @@
     const bar = owe.length > 1 ? `<div class="sp-split" aria-hidden="true">${owe.map(c => `<span style="flex:${Math.max(1, Math.round(c.balance * 100))}"></span>`).join('')}</div>` : '';
     const net = T.net;
     const rows = d.clients.map(c => `<tr data-client="${c.id}" tabindex="0">
-        <td><b>${esc(c.name)}</b><small>${countLine(c)}</small></td><td class="num">${money(c.orders)}</td><td class="num">${money(c.cancelFees)}</td><td class="num">${money(c.paidForYourPart)}</td>
+        <td><b>${esc(c.name)}</b><small>${countLine(c)}</small>${remTag(c)}</td><td class="num">${money(c.orders)}</td><td class="num">${money(c.cancelFees)}</td><td class="num">${money(c.paidForYourPart)}</td>
         <td class="num">${balCell(c.balance)}</td><td class="go">${ICON.next}</td></tr>`).join('');
-    const cards = d.clients.map(c => `<button type="button" class="sp-ccard" data-client="${c.id}"><span class="sp-ccard-h"><span><b>${esc(c.name)}</b><small>${countLine(c)}</small></span>${balCell(c.balance)}</span>
+    const cards = d.clients.map(c => `<button type="button" class="sp-ccard" data-client="${c.id}"><span class="sp-ccard-h"><span><b>${esc(c.name)}</b><small>${countLine(c)}</small>${remTag(c)}</span>${balCell(c.balance)}</span>
         <span class="sp-ccard-n"><span><small>${t('Orders')}</small>${money(c.orders)}</span><span><small>${t('Cancellation fees')}</small>${money(c.cancelFees)}</span><span><small>${t('Paid for your part')}</small>${money(c.paidForYourPart)}</span></span></button>`).join('');
     // Per client: what was paid (oldest orders first, across clients) and what is still to pay (17 Nov 2026).
     const leftCell = v => `<td class="num"><b class="${v > 0.004 ? 'red' : ''}">${money(Math.max(0, v))}</b></td>`;

@@ -426,3 +426,5 @@ small{font-size:max(12px,.85em)}.store-label small{opacity:1;color:var(--muted)}
 [dir=rtl] .toolbar .chips{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 28px),transparent)}
 .pay-strip{flex-wrap:wrap}.pay-strip>.btn{flex:1 1 100%;justify-content:center;min-height:44px}
 }
+.pay-strip-remind{font-style:normal;font-size:12.5px;font-weight:600;color:var(--red);margin-bottom:2px;overflow-wrap:anywhere}
+.pay-strip-remind.note{font-weight:500;color:var(--text)}

@@ -31,6 +31,7 @@ import { PRODUCT_SCHEMA, products, addProduct, quoteProduct, productPhoto, produ
 
 import { CLAIM_SCHEMA, claims, submitClaim, decideClaim, claimEligibility } from './claims.mjs';
 import { SUPPLIER_SCHEMA, supplierSession, routeSupplier, routeSupplierAdmin } from './supplier-portal.mjs';
+import { PAY_REMINDER_SCHEMA, clientReminder, reminderBellRows, sendReminder, remindersFor } from './pay-reminders.mjs';
 import { RECEIPT_SCHEMA, routeReceiptsAdmin, ISSUER, ISSUER_DETAILS } from './supplier-receipts.mjs';
 
 import { guessCourier } from './supplier-queue.mjs';
@@ -237,7 +238,7 @@ SCHEMA.push(`CREATE TABLE IF NOT EXISTS payment_edits (
   id SERIAL PRIMARY KEY, payment_id INTEGER NOT NULL REFERENCES client_payments(id), field TEXT NOT NULL,
   old_value TEXT NOT NULL DEFAULT '', new_value TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
 // Which orders each payment is for (payment-orders.mjs).
-SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REVISION_SCHEMA);
+SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REVISION_SCHEMA, ...PAY_REMINDER_SCHEMA);
 // Supplier logins (supplier portal phase 1, 14 Nov 2026): the role list gets 'supplier'.
 SCHEMA.push('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check',
   "ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','client','supplier'))", ...SUPPLIER_SCHEMA);
@@ -896,7 +897,7 @@ async function routePortal(request, url, ctx, meta) {
     if (!who.preview && !who.acting) await DB.prepare('UPDATE users SET last_seen_at=? WHERE id=? AND COALESCE(last_seen_at,0)<?').bind(now(), who.clientId, now() - 300).run();
     const u = await DB.prepare('SELECT id, username, display_name, active, trial_start, trial_end, sub_status, sub_last_payment FROM users WHERE id = ?').bind(who.clientId).first();
     if (!u || !u.active) return json({ ok: false, error: 'Account disabled' }, 403);
-    return json({ ok: true, role: 'client', preview: !!who.preview, acting: !!who.acting, id: u.id, username: u.username, name: u.display_name, settings: { volumetric_divisor: settings.volumetric_divisor, ...Object.fromEntries(BANK_FIELDS.map(k => [k, settings[k] || ''])) }, subscription: subscriptionOut(u, settings), summary: (({ commission, supplierShare, ourShare, keptFees, supplier, ...rest }) => rest)(await clientSummary(DB, u.id, settings)) });
+    return json({ ok: true, role: 'client', preview: !!who.preview, acting: !!who.acting, id: u.id, username: u.username, name: u.display_name, settings: { volumetric_divisor: settings.volumetric_divisor, ...Object.fromEntries(BANK_FIELDS.map(k => [k, settings[k] || ''])) }, subscription: subscriptionOut(u, settings), payReminder: await clientReminder(DB, u.id), summary: (({ commission, supplierShare, ourShare, keptFees, supplier, ...rest }) => rest)(await clientSummary(DB, u.id, settings)) });
   }
 
   // Archived orders are read-only for admins and unavailable to clients.
@@ -997,6 +998,7 @@ async function routePortal(request, url, ctx, meta) {
       const at = Number((await DB.prepare('SELECT value FROM portal_settings WHERE key = ?').bind(key).first())?.value || now());
       rows.push({ id: 'sub-' + who.clientId, order_id: null, client_id: who.clientId, kind: 'subscription', actor: 'admin', detail: [sub.status, sub.trialEnd || '', sub.price].join('|'), created_at: at });
     }
+    rows.push(...await reminderBellRows(DB, who.clientId)); // pay reminders (4 Dec 2026), always from "Direct Line"
     rows.sort((a,b)=>Number(b.created_at)-Number(a.created_at));
     const u = await DB.prepare('SELECT notif_seen_at FROM users WHERE id = ?').bind(who.clientId).first();
     return json({ ok: true, items: [...rows.map(eventOut),...await productEvents(DB,who.clientId)].sort((a,b)=>b.createdAt-a.createdAt).slice(0,50), seenAt: Number(u?.notif_seen_at || 0), now: now() });
@@ -1212,6 +1214,13 @@ async function routePortal(request, url, ctx, meta) {
   // ----- admin-only routes -----
   if (!who.admin) return json({ ok: false, error: 'Forbidden' }, 403);
   { const r = await routeSupplierAdmin(request, path, ctx); if (r) return r; }
+  // Pay reminders (4 Dec 2026): admins see who sent which reminder and send one (optional note) from the client panel.
+  if (path === '/admin/pay-reminders' && method === 'GET') return json({ ok: true, reminders: await remindersFor(DB, Number(url.searchParams.get('clientId'))) });
+  if (path === '/admin/pay-reminders' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const a = who.adminId ? await DB.prepare('SELECT display_name, username FROM users WHERE id = ?').bind(who.adminId).first() : null;
+    return sendReminder(DB, { clientId: Number(body.clientId), role: 'admin', senderId: who.adminId || null, senderName: a?.display_name || a?.username || 'Admin', note: body.note });
+  }
   // Receipts made in the supplier portal: preview, approve (sent to the client) or send back.
   if (path.startsWith('/admin/receipts')) {
     const a = who.adminId ? await DB.prepare('SELECT display_name FROM users WHERE id = ?').bind(who.adminId).first() : null;

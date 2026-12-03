@@ -15,6 +15,9 @@
   try { lang = new URLSearchParams(location.search).get('lang') || localStorage.getItem('dl_supplier_lang') || 'en'; } catch (e) { /* private mode */ }
   if (lang !== 'zh') lang = 'en';
   const ZH = {
+    'Send pay reminder': '发送付款提醒', 'Reminder sent': '已发送提醒',
+    'Send this client a reminder to pay their bill? They see it from Direct Line, in the bell and on their Home page.': '要给这个客户发送付款提醒吗？客户会在铃铛和首页看到，显示为 Direct Line 发送。',
+    'A reminder was already sent to this client in the last 24 hours.': '过去 24 小时内已给这个客户发过提醒。',
     'Admin view': '管理员查看', 'Sign in with a supplier login': '用供应商账号登录', 'Back to admin': '返回管理后台', 'Admin view: this is the supplier portal. Your changes are saved, like the supplier’s.': '管理员查看：这是供应商平台。您的修改会像供应商的修改一样保存。',
     'SUPPLIER PORTAL': '供应商平台', 'Billing': '账单', 'Sign in': '登录', 'Username': '用户名', 'Password': '密码', 'Keep me signed in': '保持登录',
     'Sign in to see your billing.': '登录查看您的账单。', 'Wrong username or password.': '用户名或密码不正确。', 'Too many tries. Please wait 15 minutes.': '尝试次数过多，请等待 15 分钟。',
