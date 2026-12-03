@@ -50,6 +50,15 @@ export async function fetchListingHtml(url) {
   return null; // too many redirects
 }
 
+// 1688 share links (qr.1688.com/s/...) return a page that only opens the 1688 phone app (wireless1688://...offerId=123).
+// Find the product id in it and read the real product page instead (Ye, 3 Dec 2026).
+export function shareLinkTarget(html) {
+  const s = String(html || '').slice(0, 20000);
+  if (!/wireless1688:|qr\.1688\.com|offerDetail|ma\.m\.1688\.com/i.test(s)) return null;
+  const m = /[?&;]offerId=(\d{6,15})/i.exec(s) || /offer\?id=(\d{6,15})/i.exec(s) || /\/offer\/(\d{6,15})\.html/i.exec(s);
+  return m ? `https://detail.1688.com/offer/${m[1]}.html` : null;
+}
+
 // Fallback when the site blocks our server (Alibaba does): the free, keyless page reader r.jina.ai opens the page and
 // returns its text. Only for links that passed listingUrlError, and only this one fixed host. AliExpress blocks it too.
 export const READER_BASE = 'https://r.jina.ai/';

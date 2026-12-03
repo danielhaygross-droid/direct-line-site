@@ -4,7 +4,7 @@
 // Everything lives in portal_settings; the constants below are the defaults, so nothing changes until someone edits.
 // STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
 
-import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, fetchListingViaReader, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
+import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, fetchListingViaReader, shareLinkTarget, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const now = () => Math.floor(Date.now() / 1000);
@@ -243,7 +243,7 @@ async function takeRead(DB, who) {
   return true;
 }
 export async function readListing(DB, b, who) {
-  const url = String(b?.url || '').trim(), pasted = String(b?.text || '').trim();
+  let url = String(b?.url || '').trim(); const pasted = String(b?.text || '').trim();
   if (!url && !pasted) return { ok: false, error: 'Paste a link or the listing text.' };
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { ok: false, error: MESSAGES.nokey };
@@ -253,7 +253,9 @@ export async function readListing(DB, b, who) {
   let text;
   if (pasted) text = pasted.slice(0, MAX_PASTED);
   else {
-    const html = await fetchListingHtml(url);
+    let html = await fetchListingHtml(url);
+    const real = shareLinkTarget(html); // a 1688 share link: go to the real product page
+    if (real) { url = real; html = await fetchListingHtml(url); }
     if (html && !looksBlocked(html)) text = pageToText(html);
     else {
       text = await fetchListingViaReader(url); // site blocked our server: try the free page reader

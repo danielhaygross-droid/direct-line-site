@@ -115,3 +115,11 @@ test('a package size from the listing is the parcel: packing is rigid (no second
   assert.deepEqual(f.size, { cm: [35, 12, 12], of: 'package' }); assert.equal(f.weight.kg, 0.4); assert.equal(f.packing, 'rigid');
   assert.equal(listingToFields({ title: 'P', notes: '', price: null, currency: 'USD', productSizeCm: [27, 27, 14], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'light', packing: 'squeezed', productType: 'general' }, {}).packing, 'soft');
 });
+
+test('1688 share links lead to the real product page', async () => {
+  const { shareLinkTarget } = await import('../server/listing-reader.mjs');
+  const app = 'wireless1688://ma.m.1688.com/offer?id=762160719699.html?share_token=x&amp;rpg-cnt=share.offerDetail&amp;offerId=762160719699&amp;__zhi_token=1';
+  assert.equal(shareLinkTarget(app), 'https://detail.1688.com/offer/762160719699.html');
+  assert.equal(shareLinkTarget('<html>a normal page offerId=123456789</html>'), null, 'only app share pages');
+  assert.equal(shareLinkTarget(null), null);
+});
