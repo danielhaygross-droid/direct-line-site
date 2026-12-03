@@ -37,6 +37,7 @@
  "check-login-as-client.mjs": 24,
  "check-login-language.mjs": 4,
  "check-login-limit.mjs": 14,
+ "check-domain-move.mjs": 10,
  "check-month-view.mjs": 16,
  "check-my-products.mjs": 39,
  "check-order-lines.mjs": 31,
