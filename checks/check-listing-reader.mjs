@@ -109,8 +109,8 @@ try {
     const calc = ui.locator('[data-calc]'); await calc.locator('[name=country]').selectOption('FR');
     await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader-empty.png`) });
     await fillBox(ui, PILLOW_TEXT); await ui.waitForTimeout(200);
-    assert.deepEqual([await calc.locator('[name=l]').inputValue(), await calc.locator('[name=w]').inputValue(), await calc.locator('[name=h]').inputValue()], ['27', '27', '14'], tag + ': size from the listing');
-    assert.equal(await calc.locator('[name=weight]').inputValue(), '', tag + ': weight left empty'); assert.equal(await calc.locator('[name=material]').inputValue(), 'light'); assert.equal(await calc.locator('[name=packing]').inputValue(), 'soft');
+    assert.deepEqual([await calc.locator('[name=l]').inputValue(), await calc.locator('[name=w]').inputValue(), await calc.locator('[name=h]').inputValue()], ['', '', ''], tag + ': a listed size is never put in the size boxes');
+    assert.equal(await calc.locator('[name=weight]').inputValue(), '0.51', tag + ': weight estimated from 27x27x14 x light density'); assert.equal(await calc.locator('[name=material]').inputValue(), 'light'); assert.equal(await calc.locator('[name=packing]').inputValue(), 'rigid');
     assert.equal(await calc.locator('[name=price]').inputValue(), '8.62', tag + ': price in dollars'); assert.equal(await calc.locator('[name=country]').inputValue(), 'FR', tag + ': destination stays as chosen');
     const tbl = flat(await ui.locator('.sc-srctable').innerText()), out = flat(await ui.locator('[data-calc-out]').innerText());
     assert.ok(tbl.includes('₱497.50 → $8.62'), tag + ': original and converted price ' + tbl); assert.ok(tbl.includes('≈'), tag + ': estimated weight shown');
@@ -123,7 +123,7 @@ try {
     if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no horizontal scroll');
     if (w === 1440 && lang === 'en') {
       // a link: package data wins, a blocked page asks for text
-      await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/1005001.html'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => document.querySelector('[name=l]').value === '12');
+      await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/1005001.html'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => document.querySelector('[name=weight]').value === '0.35'); assert.equal(await calc.locator('[name=l]').inputValue(), '', 'package size not put in the boxes either');
       assert.equal(await calc.locator('[name=weight]').inputValue(), '0.35'); assert.equal(await calc.locator('[name=category]').inputValue(), 'battery'); assert.ok(/package/.test(await ui.locator('.sc-srctable').innerText()), 'says package');
       await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/blocked'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /could not be read/.test(document.querySelector('[data-sc-rmsg]').textContent));
       assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'the text box opens when the page is blocked');
@@ -141,8 +141,8 @@ try {
     const calc = page.locator('[data-calc]'); await calc.locator('[name=country]').selectOption('FR');
     await page.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader-empty.png`) });
     await fillBox(page, PILLOW_TEXT); await page.waitForTimeout(200);
-    assert.deepEqual([await calc.locator('[name=l]').inputValue(), await calc.locator('[name=w]').inputValue(), await calc.locator('[name=h]').inputValue()], ['27', '27', '14'], tag);
-    assert.equal(await calc.locator('[name=weight]').inputValue(), ''); assert.equal(await calc.locator('[name=material]').inputValue(), 'light'); assert.equal(await calc.locator('[name=price]').inputValue(), '8.62'); assert.equal(await calc.locator('[name=country]').inputValue(), 'FR');
+    assert.deepEqual([await calc.locator('[name=l]').inputValue(), await calc.locator('[name=w]').inputValue(), await calc.locator('[name=h]').inputValue()], ['', '', ''], tag + ': no size in the boxes');
+    assert.equal(await calc.locator('[name=weight]').inputValue(), '0.51'); assert.equal(await calc.locator('[name=material]').inputValue(), 'light'); assert.equal(await calc.locator('[name=price]').inputValue(), '8.62'); assert.equal(await calc.locator('[name=country]').inputValue(), 'FR');
     const tbl = flat(await page.locator('.sc-srctable').innerText()); assert.ok(tbl.includes('₱497.50 → $8.62'), tag + ' ' + tbl);
     assert.ok(lang === 'en' ? /from listing/.test(tbl) && /estimated/.test(tbl) : /来自页面/.test(tbl) && /估算/.test(tbl) && /读取商品页面/.test(await page.locator('[data-sc-readbox]').innerText()), tag + ': source column ' + tbl);
     if (lang === 'zh') assert.ok(!/[a-z]{5,}/i.test(flat(await page.locator('[data-sc-readbox]').innerText()).replace(/Memory cotton pillow|Only the product size is written\.|https?:\S+/g, '')), tag + ': no English left in the box');

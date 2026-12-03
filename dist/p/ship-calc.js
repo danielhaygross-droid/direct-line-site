@@ -202,20 +202,24 @@
         else if (d.price.usd != null) { price = ltr(`${SYM[d.price.currency] || ''}${num2(d.price.original)} → $${num2(d.price.usd)}`); rate = `<p class="sc-rate"><span>${T('Currency rate used')}</span>: ${ltr(`1 ${d.price.currency} = $${d.price.rate}`)} (<span>${T(r.fxMeta && r.fxMeta.source === 'auto' ? 'updated automatically' : r.fxMeta && r.fxMeta.source === 'manual' ? 'set in Options' : 'stored rate')}</span>)${r.fxMeta && r.fxMeta.failed ? ` · <span>${T('could not be refreshed today')}</span>` : ''}</p>`; }
         else price = `${ltr(num2(d.price.original) + ' ' + d.price.currency)} (<span>${T('unknown currency: enter the price in dollars')}</span>)`;
       }
-      const size = d.size ? ltr(d.size.cm.join(' × ') + ' cm') + of(d.size.of) : `<span>${T('not on the listing')}</span>`;
-      const weight = d.weight ? ltr(d.weight.kg + ' kg') + of(d.weight.of) : q && q.basis === 'estimate' ? ltr('≈ ' + q.weight + ' kg') + ` (<span>${T('not on the listing, estimated from the size and material')}</span>)` : `<span>${T('not on the listing')}</span>`;
+      const size = d.size ? ltr(d.size.cm.join(' × ') + ' cm') + of(d.size.of) + ` · <span>${T('for reference only, not used in the price')}</span>` : `<span>${T('not on the listing')}</span>`;
+      const weight = d.weight ? ltr(d.weight.kg + ' kg') + of(d.weight.of) : st.readEst ? ltr('≈ ' + st.readEst + ' kg') + ` (<span>${T('not on the listing, estimated from the size and material')}</span>)` : `<span>${T('not on the listing: type the weight')}</span>`;
       box.innerHTML = `<table class="sc-table sc-srctable"><thead><tr><th>${T('What was read')}</th><th>${T('Value')}</th><th>${T('Source')}</th></tr></thead><tbody>
         ${row('Price', price, priceSrc)}${row('Size', size, d.size ? 'from listing' : 'estimated')}${row('Weight', weight, d.weight ? 'from listing' : 'estimated')}
         ${row('Product type', `<span>${T(KIND_LABEL[d.category] || KIND_LABEL.general)}</span>`, 'estimated')}
-        ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, 'estimated')}
-        ${row('Packing', `<span>${d.packing ? T(PACKING_LABEL[d.packing]) : '—'}</span>`, 'estimated')}</tbody></table>${rate}
+        ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, 'estimated')}</tbody></table>${rate}
         ${d.title ? `<p class="sc-rtitle" dir="auto" data-no-i18n>${esc(d.title)}</p>` : ''}${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}<p class="sc-empty">${T('You can change any field above.')}</p>`;
     }
     function applyRead(r) {
       const f = el.querySelector('[data-calc]'), d = r.fields;
       f.price.value = d.price && d.price.usd != null ? d.price.usd : '';
       st.read = r; st.packPicked = false;
-      fill({ category: d.category, weight: d.weight ? d.weight.kg : '', l: d.size ? d.size.cm[0] : '', w: d.size ? d.size.cm[1] : '', h: d.size ? d.size.cm[2] : '', material: d.material, packing: d.packing });
+      // Erwin, 3 Dec: a link fills the WEIGHT only. A listed size is the product's, not the parcel's, so it is shown for reference
+      // and never put in the size boxes. No weight on the listing: estimate it from that size x the material density.
+      const o = opts(), dens = { light: o.densityLight ?? 0.05, medium: o.densityMedium ?? 0.2, heavy: o.densityHeavy ?? 0.6 }[d.material];
+      const vol = d.size ? d.size.cm.reduce((a, b) => a * b, 1) : 0;
+      st.readEst = !d.weight && vol > 0 && dens ? Math.max(0.01, Math.round(vol * dens / 1000 * 100) / 100) : 0;
+      fill({ category: d.category, weight: d.weight ? d.weight.kg : st.readEst || '', l: '', w: '', h: '', material: d.material, packing: 'rigid' });
       sources();
     }
     async function runRead(useText) {
