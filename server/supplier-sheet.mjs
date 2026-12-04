@@ -831,10 +831,14 @@ const websiteProtection = (sheetId, email, c = C) => [[{ sheetId, startColumnInd
 // back removes the lock and puts the usual note back. The minute check applies it whenever the switch and the sheet disagree.
 export const LOCK_DESC = 'Portal only: read-only backup (Direct Line)';
 export const LOCK_SET = 'supplier_sheet_locked';
-const PORTAL_URL = 'https://direct-line-control.vercel.app/supplier/';
+const PORTAL_URL = 'https://portal.direct-line-supply.com/supplier/';
+// The setting holds which note is on the sheet: '1' = locked with the old address, LOCKED = locked with this one.
+// A sheet still on '1' counts as not yet locked, so the next minute check puts the lock and the new note back once.
+const LOCKED = '2';
 export const PORTAL_NOTE = `READ-ONLY BACKUP. Please work in the supplier portal: ${PORTAL_URL} (typing here is blocked; the website still updates this sheet).\n只读备份。请在供应商门户中操作：${PORTAL_URL}（此处无法输入；网站仍会更新此表格）。`;
 export async function applySheetLock(DB, env, fetchImpl = fetch) {
-  const want = await portalOnly(DB), have = (await getSetting(DB, LOCK_SET)) === '1';
+  const want = await portalOnly(DB), set = await getSetting(DB, LOCK_SET), have = set === LOCKED;
+  if (!want && set === '1') { await putSetting(DB, LOCK_SET, LOCKED); return applySheetLock(DB, env, fetchImpl); } // old-note lock: unlock normally
   if (want === have) return null;
   const { wq } = await tabNames(DB);
   const meta = (await sheetsRequest(env, '?fields=sheets(properties(sheetId,title),protectedRanges(protectedRangeId,description))', {}, fetchImpl)).sheets || [];
@@ -846,7 +850,7 @@ export async function applySheetLock(DB, env, fetchImpl = fetch) {
   if (old.length || add.length) await batch(env, [...old, ...add], fetchImpl);
   const usual = { [wq]: instructions, [SHIPPED_TAB]: tabText[SHIPPED_TAB][1], [CANCELLED_TAB]: tabText[CANCELLED_TAB][1], [QT]: QUOTE_HELP };
   await batchValues(env, tabs.map(t => ({ range: `${t}!A${t === QT ? 2 : 3}`, values: [[want ? PORTAL_NOTE : usual[t]]] })), fetchImpl);
-  await putSetting(DB, LOCK_SET, want ? '1' : '0');
+  await putSetting(DB, LOCK_SET, want ? LOCKED : '0');
   return want ? 'locked' : 'unlocked';
 }
 const lockSafely = async (DB, env, fetchImpl) => { try { return await applySheetLock(DB, env, fetchImpl); } catch (e) { console.error('Sheet lock', e?.message || e); return 'error: ' + (e?.message || e); } };
