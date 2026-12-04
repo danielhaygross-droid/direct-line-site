@@ -8,6 +8,7 @@
 import { paidOrders, paymentOrderIds } from './payment-orders.mjs';
 import { cancelledSummary, KEPT_FEE } from './cancellations.mjs';
 import { QUEUE_SCHEMA, routeQueue, alerts } from './supplier-queue.mjs';
+import { routeSupplierReminders, openReminderCount } from './supplier-reminders.mjs';
 import { routeShipping } from './shipping.mjs';
 import { routeRequests, requestCounts } from './supplier-requests.mjs';
 import { routeReceipts, receiptCount } from './supplier-receipts.mjs';
@@ -175,7 +176,8 @@ export async function routeSupplier(request, path, ctx, who, deps, viewer = null
     if (!changed) return json({ ok: false, error: 'Please sign in again.' }, 401);
     return json({ ok: true }, 200, { 'set-cookie': await createSessionCookie('supplier-' + me.id + '-v' + changed.session_version, env.APP_SESSION_SECRET) });
   }
-  if (path === '/supplier/alerts' && method === 'GET') return json({ ok: true, ...(await alerts(DB, me)), ...(await requestCounts(DB)), receiptsSentBack: await receiptCount(DB) });
+  if (path === '/supplier/alerts' && method === 'GET') return json({ ok: true, ...(await alerts(DB, me)), ...(await requestCounts(DB)), receiptsSentBack: await receiptCount(DB), reminders: await openReminderCount(DB, me) });
+  if (path.startsWith('/supplier/reminders')) { const r = await routeSupplierReminders(request, path, ctx, me, viewer); if (r) return r; }
   const rc = await routeReceipts(request, path, ctx, me, { clientsFor, clientBilling, clientSummary, getSettings });
   if (rc) return rc;
   // Calculator: rates, Options, presets. Supplier-safe: never our fee (server/shipping.mjs). An admin viewing the supplier portal gets the same.

@@ -52,6 +52,7 @@
     doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     chev: '<path d="m9 6 6 6-6 6"/>',
     back: '<path d="m15 6-6 6 6 6"/>',
@@ -90,7 +91,7 @@
     : u.kind === 'claim' ? ['Problem reported', 'red'] : u.kind === 'tracking' ? ['Tracking added', 'mint'] : u.kind === 'photo' ? [u.detail === 'removed' ? 'Photo removed' : 'Photo added', 'orange']
     : u.kind === 'supplier_sheet' ? (/"f":"dup_tracking"/.test(u.detail || '') ? ['Same tracking as another order', 'red'] : /"f":"dup_order"/.test(u.detail || '') ? ['Twice in the sheet', 'red'] : /"f":"cancel_fee"/.test(u.detail || '') ? ['Supplier cancellation fee', 'red']
       : /"f":"rev_auto"/.test(u.detail || '') ? ['Cost lowered automatically', 'mint'] : /"f":"rev_check"/.test(u.detail || '') ? ['Check the new cost', 'red'] : /"f":"rev_no"/.test(u.detail || '') ? ['Supplier can’t lower the cost', 'gold']
-      : /"f":"accepted"/.test(u.detail || '') ? ['Supplier accepted', 'mint'] : /"f":"details"/.test(u.detail || '') ? ['Supplier edited details', 'orange'] : /"f":"unshipped"/.test(u.detail || '') ? ['Supplier set back to not shipped', 'red'] : ['Supplier changed cost', 'orange'])
+      : /"f":"cxl_ok"/.test(u.detail || '') ? ['Supplier cancelled it', 'red'] : /"f":"cxl_no"/.test(u.detail || '') ? ['Supplier can’t cancel', 'orange'] : /"f":"accepted"/.test(u.detail || '') ? ['Supplier accepted', 'mint'] : /"f":"details"/.test(u.detail || '') ? ['Supplier edited details', 'orange'] : /"f":"unshipped"/.test(u.detail || '') ? ['Supplier set back to not shipped', 'red'] : ['Supplier changed cost', 'orange'])
     : u.kind === 'status' ? ({ cancellation_requested: ['Cancellation requested', 'red'], delivered: ['Marked delivered', 'mint'], cancelled: ['Cancelled by client', 'red'] }[u.detail] || ['Status changed', 'mint'])
     : u.kind === 'edited' ? (u.detail === 'customer' ? ['Customer details changed', 'orange'] : ['Order edited', 'orange']) : ['Order updated', 'gold'];
   // One tag per kind of change, newest first, with ×2 when it happened more than once.
@@ -405,7 +406,9 @@
     const h1 = document.documentElement.lang !== 'he' && title.includes(' & ') ? title.split(' & ').map(esc).join(' <span>&amp;</span> ') : esc(title);
     // The month picker sits on the title line of Clients overview (7 Nov 2026: one row less); renderKpis fills it.
     const btn = tab === 'overview' ? `<label class="kpi-month"><span>Show</span><select data-kpi-month aria-label="Month"></select></label>` : act === 'order' ? `<button type="button" class="btn btn-primary" data-new-order>${ic('plus')}New order</button>` : act === 'client' ? `<button type="button" class="btn btn-primary" data-add-account="client">${ic('users')}Add client</button>` : '';
-    return `<div><p class="eyebrow">Direct Line clients</p><h1>${h1}</h1><p>${esc(line)}</p></div><div class="adm-actions">${gsHTML()}${btn}</div>`;
+    // Reminders to the supplier (4 Dec 2026): from Overview and Orders.
+    const rem = ['overview', 'orders'].includes(tab) ? `<button type="button" class="btn" data-remind-supplier>${ic('bell')}Remind supplier</button>` : '';
+    return `<div><p class="eyebrow">Direct Line clients</p><h1>${h1}</h1><p>${esc(line)}</p></div><div class="adm-actions">${gsHTML()}${rem}${btn}</div>`;
   }
   function shell() {
     $('#app').innerHTML = `
@@ -600,6 +603,67 @@
     sum(); dlg.showModal();
     dlg.querySelector('[data-cw-fee]')?.focus();
   }
+  // ---------- reminders to the supplier (Erwin, 4 Dec 2026: "give reminder to supplier to follow up on everything like
+  // orders and other matters") ----------
+  // An admin writes a short reminder, optionally with order numbers, to all supplier logins or one. The supplier sees it on
+  // top of every page and in the bell until they press Done. This window also lists the recent ones: sent, seen, done.
+  let srWin = null;
+  const srState = r => r.doneAt ? ['Done', 'mint', r.doneBy, r.doneAt] : r.seenAt ? ['Seen', 'gold', r.seenBy, r.seenAt] : ['Not seen yet', 'red', '', 0];
+  function srItem(r) {
+    const [label, tone, who, at] = srState(r);
+    return `<li class="srw-item" data-sr="${r.id}"><div class="srw-t"><p dir="auto" data-no-i18n>${esc(r.text)}</p>
+        ${r.orders.length ? `<small><span>Orders</span>: <span data-no-i18n>${esc(r.orders.join(', '))}</span></small>` : ''}
+        <small><span>${r.to ? 'Sent to' : 'To all suppliers'}</span>${r.to ? ` <span data-no-i18n>${esc(r.toName)}</span>` : ''} · <span>by</span> <span data-no-i18n>${esc(r.by)}</span> · <time data-no-i18n>${esc(fullDate(r.at))}</time></small></div>
+      <div class="srw-s"><span class="upd-tag t-${tone}">${label}</span>${at ? `<small data-no-i18n>${esc(who ? who + ' · ' : '')}${esc(fullDate(at))}</small>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm" data-sr-archive="${r.id}">Remove</button></div></li>`;
+  }
+  async function srList(dlg) {
+    const box = dlg.querySelector('[data-sr-list]');
+    try {
+      const d = await api('/admin/supplier-reminders');
+      const sel = dlg.querySelector('[name=to]');
+      if (sel && sel.options.length === 1) sel.insertAdjacentHTML('beforeend', d.suppliers.map(s => `<option value="${s.id}" data-no-i18n>${esc(s.name)}</option>`).join(''));
+      box.innerHTML = d.reminders.length ? `<ul class="srw-list">${d.reminders.map(srItem).join('')}</ul>` : '<p class="muted" style="margin:0">No reminders yet.</p>';
+    } catch (e) { box.innerHTML = `<p class="form-msg err">${esc(e.message)}</p>`; }
+  }
+  function openSupplierReminders(orders = '') {
+    srWin?.remove();
+    const dlg = srWin = document.createElement('dialog');
+    dlg.className = 'cxw srw'; dlg.setAttribute('aria-labelledby', 'srw-h');
+    dlg.innerHTML = `<form method="dialog" class="cxw-box" novalidate>
+      <div class="kw-head"><h3 id="srw-h">Remind the supplier</h3><button type="button" class="kw-x" data-sr-close aria-label="Close">${UI.svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
+      <p class="muted cxw-lead">The supplier sees it on top of every page of the supplier portal and in the bell, until they press Done. Write it in simple English.</p>
+      <div class="form-grid">
+        <label class="field full"><span>Reminder</span><textarea name="text" rows="3" maxlength="500" required placeholder="e.g. Please add the tracking numbers for these orders today."></textarea></label>
+        <label class="field"><span>Order numbers <small>optional</small></span><input name="orders" maxlength="200" value="${esc(orders)}" placeholder="e.g. 4264509782, 4263568254" data-no-i18n></label>
+        <label class="field"><span>Send to</span><select name="to"><option value="">All supplier logins</option></select></label>
+      </div>
+      <p class="form-msg" data-sr-msg role="alert"></p>
+      <div class="cxw-actions"><button type="button" class="btn btn-ghost" data-sr-close>Close</button><button type="submit" class="btn btn-primary">Send reminder</button></div>
+      <h4 class="srw-h">Recent reminders</h4><div data-sr-list><p class="muted" style="margin:0">Loading…</p></div>
+    </form>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener('click', async e => {
+      if (e.target.closest('[data-sr-close]') || e.target === dlg) { dlg.close(); return; }
+      const a = e.target.closest('[data-sr-archive]');
+      if (a) { if (!confirm('Remove this reminder? The supplier won’t see it any more.')) return; a.disabled = true; try { await api('/admin/supplier-reminders/' + a.dataset.srArchive + '/archive', { method: 'POST', body: {} }); a.closest('li')?.remove(); } catch (ex) { a.disabled = false; toast(ex.message); } }
+    });
+    dlg.addEventListener('close', () => { dlg.remove(); if (srWin === dlg) srWin = null; });
+    dlg.querySelector('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target, msg = dlg.querySelector('[data-sr-msg]'), btn = f.querySelector('[type=submit]');
+      if (!f.text.value.trim()) { msg.className = 'form-msg err'; msg.textContent = 'Write the reminder.'; f.text.focus(); return; }
+      btn.disabled = true; msg.className = 'form-msg'; msg.textContent = '';
+      try { await api('/admin/supplier-reminders', { method: 'POST', body: { text: f.text.value, orders: f.orders.value, to: f.to.value || null } }); f.text.value = ''; f.orders.value = ''; msg.textContent = 'Reminder sent. The supplier sees it now.'; await srList(dlg); }
+      catch (ex) { msg.className = 'form-msg err'; msg.textContent = ex.message; }
+      btn.disabled = false;
+    });
+    dlg.showModal(); dlg.querySelector('textarea').focus(); srList(dlg);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-remind-supplier]'); if (!b) return;
+    e.preventDefault(); openSupplierReminders(b.dataset.remindSupplier || '');
+  });
   // ---------- overview tab: what needs doing for clients today ----------
   // "Needs your attention": the jobs waiting, most urgent first. key = the job, so a card's button never repeats one
   // (cardActions in 02-card-window.js). Money owed is not a row here: it is the "Not paid yet" card (Erwin, 5 Nov 2026).
@@ -1160,7 +1224,7 @@
     info.innerHTML = `
       <section class="card card-pad">${UI.delayNote(o)}${UI.tracker(o, events)}</section>
       ${foldCard('op-media', 'Product photos &amp; link', `${(o.photos || []).length ? `<span>${(o.photos || []).length === 1 ? '1 photo' : o.photos.length + ' photos'}</span>` : '<span>No photo yet</span>'}${o.etsyUrl ? ' · <span>link</span>' : ''}`, productMedia(o, { removable: true, canAdd: (o.photos || []).length < 8 }), ' data-d-media')}
-      <section class="card card-pad"><h3 class="sec-title">Update status</h3>
+      <section class="card card-pad"><h3 class="sec-title op-status-h"><span>Update status</span><button type="button" class="btn btn-ghost btn-sm" data-remind-supplier="${esc((o.orderRef || '').replace(/^#/, ''))}">Remind supplier</button></h3>
         ${o.status==='cancelled' ? '<p class="note">This order is cancelled. Choose a status to reopen it; its cancellation fee is then removed.</p>' : ''}
         ${o.status==='cancelled' && (cx => cx?.detail === 'Cancellation approved' && !events.some(e => e.kind === 'status' && e.createdAt > cx.createdAt))(events.filter(e => e.kind === 'cancellation').at(-1)) ? `<div class="cancel-row undo-cx"><button type="button" class="btn" data-undo-cancel="${o.id}">Undo approval</button><small class="dim">Back to the client’s cancellation request, with no cancellation fee.</small></div>` : ''}
         <div class="status-btns">${ADMIN_STATUSES.map(s => `<button type="button" class="t-${s}${s === o.status ? ' on' : ''}" data-set-status="${s}" data-id="${o.id}">${UI.LABEL[s]}</button>`).join('')}${o.status === 'cancellation_requested' ? '' : `<button type="button" class="t-cancelled${o.status === 'cancelled' ? ' on' : ''}"${o.status === 'cancelled' ? '' : ` data-cancel-window="${o.id}" aria-haspopup="dialog"`}>${UI.LABEL.cancelled}</button>`}</div>
@@ -1169,7 +1233,7 @@
       ${foldCard('op-store', 'Store', `<span data-no-i18n>${esc(S.stores.find(s => s.id === o.storeId)?.name || '')}</span>`, `<label class="field"><span>Move to another store</span><select data-move-order="${o.id}">${S.stores.filter(s=>s.clientId===o.clientId&&(!s.archived||s.id===o.storeId)).map(s=>`<option value="${s.id}"${s.id===o.storeId?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`)}
       ${adminClaimCard(S.claims.find(c=>c.orderId===o.id))}
       ${o.revision && ['open', 'offered'].includes(o.revision.status) ? (r => `<section class="card card-pad rev-admin" data-rev-admin><h3 class="sec-title">Cost revision requested</h3><div class="money-rows"><div><span>Client’s competitor price</span><span><b data-no-i18n>${r.items ? `<bdi dir="ltr">${esc(r.items)}</bdi>` : money(r.competitorPrice)}</b></span></div><div><span>Client pays now</span><span data-no-i18n>${money(o.price)}</span></div>${r.offeredCost != null ? `<div class="total"><span>Supplier’s new cost (sheet)</span><span><b data-no-i18n>${money(r.offeredCost)}</b> <small class="dim">→ <span>client pays</span> <span data-no-i18n>${money(r.offeredCost + (o.commission || 0))}</span></small></span></div>` : '<div><span>Supplier’s new cost</span><span class="dim">Waiting for the supplier in the sheet</span></div>'}</div>${r.offeredCost != null ? `<p class="note rev-why">${r.offeredCost + (o.commission || 0) >= o.price ? 'Not lower than what the client pays now, so it waits for you.' : 'More than half off: check it isn’t a typo before you approve.'}</p>` : '<p class="dim rev-why">A lower cost from the supplier is approved automatically. The supplier can type NO in the sheet if it can’t be lower.</p>'}${r.note ? `<p class="note" data-no-i18n>${esc(r.note)}</p>` : ''}<form class="form-grid rev-answer" data-rev-answer="${o.id}" novalidate><label class="field"><span>New supplier cost (USD) <small>our fee is added</small></span><span class="money"><input name="cost" type="number" min="0" step="0.01" inputmode="decimal" value="${r.offeredCost ?? ''}"></span></label><label class="field"><span>Reply to the client <small>optional</small></span><input name="reply" maxlength="1000"></label><div class="full form-actions"><a class="btn" href="${revisionWhatsApp(o, r)}" target="_blank" rel="noopener" data-rev-wa>${ic('chat')}Tell the supplier on WhatsApp</a><button type="button" class="btn" data-rev-keep="${o.id}">Keep the price</button><button type="submit" class="btn btn-primary">Approve new cost</button></div></form></section>`)(o.revision) : ''}
-      ${o.status==='cancellation_requested' ? `<section class="card card-pad"><h3 class="sec-title">Cancellation request</h3><p data-no-i18n>${esc(o.cancellationReason)}</p>${o.supplierCancelFee != null ? `<p class="note cancel-sup"><span>Supplier's cancellation fee (from the sheet)</span>: <b data-no-i18n>${money(o.supplierCancelFee)}</b></p>` : '<p class="note cancel-sup">No cancellation fee from the supplier yet.</p>'}<div class="cancel-row"><button type="button" class="btn btn-danger" data-cancel-window="${o.id}" aria-haspopup="dialog">Approve cancellation…</button><button type="button" class="btn" data-cancel-decision="reject" data-id="${o.id}">Reject cancellation</button></div></section>` : ''}
+      ${o.status==='cancellation_requested' ? `<section class="card card-pad"><h3 class="sec-title">Cancellation request</h3><p data-no-i18n>${esc(o.cancellationReason)}</p>${o.supplierCancelFee != null ? `<p class="note cancel-sup"><span>Supplier's cancellation fee (from the sheet)</span>: <b data-no-i18n>${money(o.supplierCancelFee)}</b></p>` : '<p class="note cancel-sup">No cancellation fee from the supplier yet.</p>'}${o.cancelReply ? `<p class="note cancel-sup cancel-no"><b>Supplier can’t cancel</b>: <span data-no-i18n dir="auto">${esc(o.cancelReply.why)}</span> <small class="dim" data-no-i18n>${esc(o.cancelReply.by)} · ${esc(fullDate(o.cancelReply.at))}</small></p>` : ''}<div class="cancel-row"><button type="button" class="btn btn-danger" data-cancel-window="${o.id}" aria-haspopup="dialog">Approve cancellation…</button><button type="button" class="btn" data-cancel-decision="reject" data-id="${o.id}">Reject cancellation</button><button type="button" class="btn btn-ghost" data-remind-supplier="${esc((o.orderRef || '').replace(/^#/, ''))}">Remind supplier</button></div></section>` : ''}
       ${(r => foldCard('op-receipts', 'Receipts', r.length ? `<span>${r.length === 1 ? '1 receipt' : r.length + ' receipts'}</span>` : '<span>None yet</span>', adminInvoiceLinks(r) + invoiceForm(o.clientId, o.id)))(invoiceFiles.filter(f => f.orderIds.includes(o.id)))}
       ${o.quotedUnitPrice!=null ? `<section class="card card-pad"><span>Fixed unit quote</span> <b>${money(o.quotedUnitPrice)}</b> × ${o.quantity} = <b>${money(o.price)}</b></section>` : billHTML(o)}
       ${foldCard('op-details', 'Details', `<span data-no-i18n>${esc(o.buyerName || '')}</span>${o.destination ? ` · <span>${esc(place(o.destination))}</span>` : ''}`, `<dl class="kv">

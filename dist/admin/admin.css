@@ -318,3 +318,14 @@ dialog.cxw::backdrop{background:rgba(17,27,39,.45)}
 /* QA 2 Dec 2026: "No tracking yet" may wrap (it was cut with … in the phone card). */
 .ord-cell .t-main small.no-trk{white-space:normal;overflow:visible}
 .remind-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}.remind-list li{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}.remind-list li:first-child{border-top:0}.remind-wait{margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+/* Reminders to the supplier (4 Dec 2026) */
+.srw .cxw-box{max-height:calc(100vh - 40px);overflow:auto}
+.srw textarea{width:100%;resize:vertical}
+.srw-h{margin:6px 0 0;font-size:14px;font-weight:600}
+.srw-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.srw-item{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.srw-t{display:grid;gap:3px;min-width:0}.srw-t p{margin:0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}.srw-t small,.srw-s small{color:var(--muted);font-size:12px}
+.srw-s{display:grid;justify-items:end;gap:4px;flex:none;text-align:end}
+.op-status-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cancel-no{color:var(--text)}
+@media(max-width:640px){.srw .form-grid{grid-template-columns:1fr}.srw-item{flex-direction:column}.srw-s{justify-items:start;text-align:start}}

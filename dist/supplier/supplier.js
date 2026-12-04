@@ -126,7 +126,7 @@
         <details class="sp-me"><summary aria-label="${esc(t('Supplier'))}"><span class="sp-ava">${esc(ini)}</span><span class="sp-who"><b>${esc(name)}</b><small>${t('Supplier')}</small></span></summary>
           <div class="sp-menu">${S.view ? `<a href="/admin/">${t('Back to admin')}</a><button type="button" data-supplier-login>${t('Sign in with a supplier login')}</button>` : `<a href="#password">${t('Change password')}</a>`}<button type="button" data-logout>${t('Log out')}</button></div></details></div></header>
       ${S.view ? `<div class="sp-view" role="status"><span>${t('Admin view: this is the supplier portal. Your changes are saved, like the supplier’s.')}</span><a href="/admin/">${t('Back to admin')}</a></div>` : ''}
-      <main class="sp-main${S.page === 'orders' ? ' wide' : ''}" id="sp-main">${inner}</main>
+      <main class="sp-main${S.page === 'orders' ? ' wide' : ''}" id="sp-main">${S.page === 'password' ? '' : remindersHTML()}${inner}</main>
       <nav class="sp-bottom">${navItems('')}</nav>`;
   }
 
@@ -669,7 +669,7 @@
     return `<div class="sp-dhead"><div><h2>${esc(o.ref)}</h2><p class="muted">${esc(o.client)}${o.shop ? ' · ' + esc(o.shop) : ''} · ${esc(fmtDay(o.createdAt))} · ${t('Ship to')} ${esc(o.country)}</p></div>
         <button type="button" class="icon-btn" data-close aria-label="${esc(t('Close'))}">✕</button></div>
       <div class="sp-dbody">
-        ${o.cancelRequested ? `<p class="sp-alert"><b>${t('Cancel requested')}</b><span>${t('don’t buy or ship them. Wait for Direct Line.')}</span></p>` : ''}
+        ${o.cancelRequested ? cancelBoxHTML(o) : ''}
         <section class="card sp-card"><span class="sp-eyebrow">${t('Product')}</span>
           <div class="sp-dprod"><div class="sp-gallery">${big ? `<a href="${esc(big.url)}" target="_blank" rel="noopener"><img class="sp-big" src="${esc(big.url)}" alt=""></a>` : `<div class="sp-big none">${t('No photos')}</div>`}
             ${o.photos.length > 1 ? `<div class="sp-thumbs">${o.photos.map((p, i) => `<button type="button" data-photo="${i}" aria-pressed="${(S.photo || 0) === i}"><img src="${esc(p.thumb)}" alt="">${p.label ? `<span>${esc(p.label)}</span>` : ''}</button>`).join('')}</div>` : ''}
@@ -683,7 +683,7 @@
           <button type="button" class="btn btn-sm" data-copy-address="${o.id}">${t('Copy address')}</button></section>
         ${o.notes || o.giftMessage ? `<section class="card sp-card">${o.notes ? `<span class="sp-eyebrow">${t('Notes from Direct Line')}</span><p class="sp-note-box">${esc(o.notes)}</p>` : ''}${o.giftMessage ? `<span class="sp-eyebrow">${t('Gift message')}</span><p class="sp-note-box">${esc(o.giftMessage)}</p>` : ''}</section>` : ''}
         <section class="card sp-card"><span class="sp-eyebrow">${t('Your part')}</span>
-          <div class="sp-fgrid">${f(t('Total cost (USD)'), cellBox(o, 'cost') + errLine(o))}${cx || o.cancelRequested ? f(t('Cancellation fee (USD)'), cellBox(o, 'cancelFee')) : f(t('Shipping status'), cellBox(o, 'ship'))}
+          <div class="sp-fgrid">${f(t('Total cost (USD)'), cellBox(o, 'cost') + errLine(o))}${cx ? f(t('Cancellation fee (USD)'), cellBox(o, 'cancelFee')) : o.cancelRequested ? '' : f(t('Shipping status'), cellBox(o, 'ship'))}
             ${f(t('Cost per product (USD)'), cellBox(o, 'itemCosts'))}${f(t('Tracking number'), cellBox(o, 'tracking') + warnLine(o))}
             ${cx ? '' : f(t('Courier'), cellBox(o, 'courier')) + f(t('Delayed? + reason'), cellBox(o, 'delayed'))}${f(t('Domestic express tracking'), cellBox(o, 'domestic'))}</div></section>
       </div>
@@ -701,7 +701,7 @@
     if (!d) { document.body.insertAdjacentHTML('beforeend', '<div class="sp-scrim" data-close></div><aside id="sp-drawer" class="sp-drawer" role="dialog" aria-modal="true"></aside>'); d = $('#sp-drawer'); }
     drawerFill(); document.body.classList.add('sp-noscroll'); $('[data-close]', d)?.focus();
   }
-  function closeDrawer() { S.drawer = null; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll'); }
+  function closeDrawer() { S.drawer = null; S.cxlNo = null; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll'); }
   function nextOrder() { const list = visibleOrders(), i = list.findIndex(o => o.id === S.drawer); if (list[i + 1]) { S.drawer = list[i + 1].id; S.photo = 0; drawerFill(); } else closeDrawer(); }
   // ---------- alerts: badge on the bell, a short message, an optional sound, and a notification on this computer / phone ----------
   // Device notifications (16 Nov 2026, Erwin: no email, "just send a notification on their pc or phone when they use the
@@ -759,7 +759,7 @@
   }
   const newCountText = n => `${n} ${t(n === 1 ? 'new order' : 'new orders')}`;
   // What became new since the last check, e.g. "2 new orders · 1 cancel request", and the page to open for it.
-  const KINDS = [['newOrders', 'new order', 'new orders', 'orders'], ['cancelRequests', 'cancel request', 'cancel requests', 'orders'], ['quotes', 'quote to answer', 'quotes to answer', 'quotes'], ['requests', 'price request', 'price requests', 'requests'], ['receiptsSentBack', 'receipt sent back', 'receipts sent back', 'receipts']];
+  const KINDS = [['newOrders', 'new order', 'new orders', 'orders'], ['cancelRequests', 'cancel request', 'cancel requests', 'orders'], ['quotes', 'quote to answer', 'quotes to answer', 'quotes'], ['requests', 'price request', 'price requests', 'requests'], ['receiptsSentBack', 'receipt sent back', 'receipts sent back', 'receipts'], ['reminders', 'reminder', 'reminders', '']];
   function whatIsNew(before, now) {
     const parts = [], pages = [];
     for (const [k, one, many, page] of KINDS) { const d = Number(now[k] || 0) - Number(before[k] || 0); if (d > 0) { parts.push(`${d} ${t(d === 1 ? one : many)}`); pages.push(page); } }
@@ -767,14 +767,14 @@
   }
   // The bell lists what waits (17 Nov 2026): each new order, cancel request, quote, price request and receipt sent back; a
   // click opens it. The badge counts all of them.
-  const KIND_LABEL = { order: 'New order', cancel: 'Cancel request', quote: 'Quote', request: 'Price request', receipt: 'Receipt sent back' };
-  const bellCount = A => ['newOrders', 'cancelRequests', 'quotes', 'requests', 'receiptsSentBack'].reduce((n, k) => n + Number(A?.[k] || 0), 0);
+  const KIND_LABEL = { order: 'New order', cancel: 'Cancel request', quote: 'Quote', request: 'Price request', receipt: 'Receipt sent back', reminder: 'Reminder from Direct Line' };
+  const bellCount = A => ['newOrders', 'cancelRequests', 'quotes', 'requests', 'receiptsSentBack', 'reminders'].reduce((n, k) => n + Number(A?.[k] || 0), 0);
   function bellItem(x) {
     const line = [x.ref, x.title].filter(Boolean).join(' · ') || '—';
     return `<button type="button" class="sp-bitem k-${esc(x.kind)}" data-bell-go="${esc(x.kind)}:${x.id}"><small>${t(KIND_LABEL[x.kind] || '')}</small><span dir="auto">${esc(line)}</span></button>`;
   }
   function bellHTML() {
-    const n = bellCount(S.alerts), newN = S.alerts?.newOrders || 0, items = S.alerts?.items || [];
+    const n = bellCount(S.alerts), newN = S.alerts?.newOrders || 0, items = [...(S.reminders?.open || []).map(r => ({ kind: 'reminder', id: r.id, ref: '', title: r.text })), ...(S.alerts?.items || [])];
     return `<details class="sp-bell"><summary class="icon-btn" aria-label="${esc(n ? `${n} · ${t('Notifications on this device')}` : t('Nothing new.'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>${n ? `<b class="sp-badge">${n}</b>` : ''}</summary>
       <div class="sp-menu sp-bellmenu"><p class="sp-menu-h">${newN ? esc(newCountText(newN)) : t(items.length ? 'No new orders.' : 'Nothing new.')}</p>
         ${items.length ? `<div class="sp-blist">${items.map(bellItem).join('')}</div>` : ''}${newN ? `<button type="button" data-see-new>${t('See new orders')}</button>` : ''}
@@ -792,6 +792,7 @@
     try {
       const a = await api('/supplier/alerts'), before = S.alerts;
       S.alerts = a; if (S.seenAt == null) S.seenAt = a.seenAt;
+      if (first || a.reminders !== (before?.reminders ?? -1) || (S.reminders?.open?.length || 0) !== a.reminders) await loadReminders();
       const bell = $('.sp-bell'); if (bell && !bell.open) bell.outerHTML = bellHTML();
       const nav = $('.sp-nav'); if (nav) nav.innerHTML = navItems('sp-tab'); const bot = $('.sp-bottom'); if (bot) bot.innerHTML = navItems('');
       if (first && a.newOrders) toast(newCountText(a.newOrders));
@@ -809,6 +810,7 @@
   function bellGo(v) {
     const [kind, idText] = v.split(':'), id = Number(idText), page = { quote: 'quotes', receipt: 'receipts' }[kind] || (kind === 'request' ? 'requests' : 'orders');
     $('.sp-bell')?.removeAttribute('open');
+    if (kind === 'reminder') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('.sp-rems')?.classList.add('flash'); setTimeout(() => $('.sp-rems')?.classList.remove('flash'), 1200); return; }
     const isOrder = kind === 'order' || kind === 'cancel';
     if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
     if (location.hash !== '#' + page) location.hash = page;
@@ -862,6 +864,67 @@
     catch (e) { S.formErr['rc' + id] = e.message; }
     rerenderOrders();
   }
+  // ---------- reminders from Direct Line (4 Dec 2026) and answers to cancel requests ----------
+  // Admins send the supplier short reminders ("please update tracking for …"). They show as a banner on top of every page
+  // and in the bell until the supplier presses Done. Cancel requests: the supplier accepts (with their cancellation fee)
+  // or says it can't be cancelled any more, with a reason for Direct Line.
+  Object.assign(ZH, {
+    'Reminder from Direct Line': 'Direct Line 提醒', 'Reminders from Direct Line': 'Direct Line 提醒', 'Done': '已完成', 'Orders:': '订单：', 'Reminder': '提醒',
+    'reminder': '条提醒', 'reminders': '条提醒',
+    'The client asked to cancel this order. Can you still cancel it?': '客户申请取消这个订单。您还能取消吗？',
+    'Accept cancel': '同意取消', 'Can’t cancel': '无法取消', 'Why can’t it be cancelled?': '为什么无法取消？',
+    'e.g. already bought, or already shipped': '例如：已经购买，或已经发货', 'Send to Direct Line': '发送给 Direct Line', 'Back': '返回',
+    'Leave the fee empty if there is no fee.': '如果没有取消费，请留空。',
+    'Cancel this order? The client is told right away.': '确定取消这个订单吗？客户会马上收到通知。',
+    'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',
+    'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。',
+    'This order has no open cancel request.': '这个订单没有待处理的取消申请。', 'Write why it can’t be cancelled.': '请写明无法取消的原因。',
+  });
+  async function loadReminders() {
+    try { S.reminders = await api('/supplier/reminders'); } catch (e) { /* next minute */ }
+    const w = $('.sp-rems-wrap'); if (w) w.outerHTML = remindersHTML();
+  }
+  function reminderItem(r) {
+    const orders = r.orders.length ? `<span class="sp-rem-orders">${t('Orders:')} ${r.orders.map(x => `<button type="button" class="sp-chip" data-rem-order="${esc(x)}" data-no-i18n>${esc(x)}</button>`).join('')}</span>` : '';
+    return `<li class="sp-rem"><div class="sp-rem-t"><p dir="auto">${esc(r.text)}</p>${orders}<small>${esc(fmtTime(r.at))}</small></div>
+      <button type="button" class="btn btn-sm" data-rem-done="${r.id}">${t('Done')}</button></li>`;
+  }
+  function remindersHTML() {
+    const list = S.reminders?.open || [];
+    if (!list.length) return '<div class="sp-rems-wrap"></div>';
+    return `<div class="sp-rems-wrap"><section class="sp-rems" role="region" aria-label="${esc(t('Reminders from Direct Line'))}">
+      <span class="sp-eyebrow">${t(list.length > 1 ? 'Reminders from Direct Line' : 'Reminder from Direct Line')}</span><ul>${list.map(reminderItem).join('')}</ul></section></div>`;
+  }
+  // The cancel box in the order panel.
+  function cancelBoxHTML(o) {
+    const r = o.cancelReply, no = S.cxlNo === o.id;
+    return `<section class="card sp-card sp-cxl"><p class="sp-alert"><b>${t('Cancel requested')}</b><span>${t('The client asked to cancel this order. Can you still cancel it?')}</span></p>
+      ${r ? `<p class="sp-cxl-reply"><b>${t('You said it can’t be cancelled')}:</b> <span dir="auto">${esc(r.why)}</span> <small>${esc(fmtTime(r.at))}${r.by ? ' · ' + esc(r.by) : ''}</small><br><small>${t('Direct Line will decide and tell you.')}</small></p>` : ''}
+      ${no ? `<label class="sp-f"><span>${t('Why can’t it be cancelled?')}</span><textarea data-cxl-why maxlength="300" rows="2" placeholder="${esc(t('e.g. already bought, or already shipped'))}"></textarea></label>
+        <p class="sp-err" data-cxl-msg role="alert"></p>
+        <div class="sp-btnrow"><button type="button" class="btn btn-primary" data-cxl-no="${o.id}">${t('Send to Direct Line')}</button><button type="button" class="btn" data-cxl-back>${t('Back')}</button></div>`
+      : `<label class="sp-f sp-cxl-fee"><span>${t('Cancellation fee (USD)')}</span><span class="sp-money"><span>$</span><input data-cxl-fee inputmode="decimal" maxlength="7" value="${esc(o.cells.cancelFee || '')}" placeholder="0.00"></span></label>
+        <p class="muted sp-cxl-hint">${t('Leave the fee empty if there is no fee.')}</p>
+        <p class="sp-err" data-cxl-msg role="alert"></p>
+        <div class="sp-btnrow"><button type="button" class="btn btn-primary" data-cxl-ok="${o.id}">${t('Accept cancel')}</button>${r ? '' : `<button type="button" class="btn" data-cxl-open-no="${o.id}">${t('Can’t cancel')}</button>`}</div>`}</section>`;
+  }
+  async function cancelAnswer(id, value, btn) {
+    const o = S.queue?.orders.find(x => x.id === id), msg = $('[data-cxl-msg]'); if (!o) return;
+    btn.disabled = true; if (msg) msg.textContent = '';
+    try { const r = await api('/supplier/orders/' + id, { method: 'PUT', body: { field: 'cancelAnswer', value } }); Object.assign(o, r.order); S.cxlNo = null; toast(t(value.accept ? 'Order cancelled' : 'Sent to Direct Line')); drawerFill(); rerenderOrders(); pollAlerts(); }
+    catch (e) { btn.disabled = false; if (msg) msg.textContent = e.message; }
+  }
+  document.addEventListener('click', e => {
+    const d = e.target.closest?.('[data-rem-done]');
+    if (d) { d.disabled = true; api('/supplier/reminders/' + d.dataset.remDone + '/done', { method: 'POST', body: {} }).then(() => { S.reminders.open = S.reminders.open.filter(r => r.id !== Number(d.dataset.remDone)); if (S.alerts) S.alerts.reminders = S.reminders.open.length; const w = $('.sp-rems-wrap'); if (w) w.outerHTML = remindersHTML(); const b = $('.sp-bell'); if (b && !b.open) b.outerHTML = bellHTML(); }).catch(x => { d.disabled = false; toast(x.message); }); return; }
+    const ro = e.target.closest?.('[data-rem-order]');
+    if (ro) { const ref = ro.dataset.remOrder.toLowerCase(), o = S.queue?.orders.find(x => x.ref.replace(/^#/, '').toLowerCase() === ref); if (o) { if (S.page !== 'orders') { S.openAfter = o.id; location.hash = 'orders'; } else openDrawer(o.id); } else { S.page = 'orders'; S.q = ro.dataset.remOrder; S.tab = 'all'; if (location.hash !== '#orders') location.hash = 'orders'; else render(); } return; }
+    const ok = e.target.closest?.('[data-cxl-ok]');
+    if (ok) { if (!confirm(t('Cancel this order? The client is told right away.'))) return; cancelAnswer(Number(ok.dataset.cxlOk), { accept: true, fee: ($('[data-cxl-fee]')?.value || '').trim() }, ok); return; }
+    const on = e.target.closest?.('[data-cxl-open-no]'); if (on) { S.cxlNo = Number(on.dataset.cxlOpenNo); drawerFill(); $('[data-cxl-why]')?.focus(); return; }
+    if (e.target.closest?.('[data-cxl-back]')) { S.cxlNo = null; drawerFill(); return; }
+    const no = e.target.closest?.('[data-cxl-no]'); if (no) { cancelAnswer(Number(no.dataset.cxlNo), { accept: false, reason: ($('[data-cxl-why]')?.value || '').trim() }, no); return; }
+  });
 
   // ---------- phase 3: product quotes and price requests ----------
   Object.assign(ZH, {

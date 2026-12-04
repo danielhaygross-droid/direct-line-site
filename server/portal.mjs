@@ -32,6 +32,7 @@ import { PRODUCT_SCHEMA, products, addProduct, quoteProduct, productPhoto, produ
 import { CLAIM_SCHEMA, claims, submitClaim, decideClaim, claimEligibility } from './claims.mjs';
 import { SUPPLIER_SCHEMA, supplierSession, routeSupplier, routeSupplierAdmin } from './supplier-portal.mjs';
 import { PAY_REMINDER_SCHEMA, clientReminder, reminderBellRows, sendReminder, remindersFor } from './pay-reminders.mjs';
+import { SUPPLIER_REMINDER_SCHEMA, routeAdminSupplierReminders } from './supplier-reminders.mjs';
 import { RECEIPT_SCHEMA, routeReceiptsAdmin, ISSUER, ISSUER_DETAILS } from './supplier-receipts.mjs';
 
 import { guessCourier } from './supplier-queue.mjs';
@@ -239,7 +240,7 @@ SCHEMA.push(`CREATE TABLE IF NOT EXISTS payment_edits (
   id SERIAL PRIMARY KEY, payment_id INTEGER NOT NULL REFERENCES client_payments(id), field TEXT NOT NULL,
   old_value TEXT NOT NULL DEFAULT '', new_value TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
 // Which orders each payment is for (payment-orders.mjs).
-SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REVISION_SCHEMA, ...PAY_REMINDER_SCHEMA);
+SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REVISION_SCHEMA, ...PAY_REMINDER_SCHEMA, ...SUPPLIER_REMINDER_SCHEMA);
 // Supplier logins (supplier portal phase 1, 14 Nov 2026): the role list gets 'supplier'.
 SCHEMA.push('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check',
   "ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','client','supplier'))", ...SUPPLIER_SCHEMA);
@@ -499,13 +500,15 @@ function orderOut(r) {
     // Supplier's total for the whole order (product + shipping), from the supplier Work Queue. Admin only.
     supplierCost: r.supplier_cost == null ? null : Number(r.supplier_cost),
     supplierCancelFee: r.supplier_cancel_fee == null ? null : Number(r.supplier_cancel_fee), keepFee: r.keep_fee || 'auto',
+    // The supplier said a cancel request can't be done (4 Dec 2026). Admin only.
+    cancelReply: r.status === 'cancellation_requested' && r.cancel_reply_at ? { why: r.cancel_reply || '', at: Number(r.cancel_reply_at), by: r.cancel_reply_by || '' } : null,
     // Cost per product: the supplier's (admin only) and each product's share of the price (client and admin).
     itemCosts: r.item_costs ? itemCostList(r.item_costs) : null, itemPrices: r.status === 'cancelled' ? null : itemPrices(r),
     createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), statusChangedAt: statusAt(r),
   };
 }
 // What a client may see of an order: total only, never the product vs shipping breakdown (item #6).
-const CLIENT_HIDDEN = ['addressChangedAt', 'itemCosts', 'commission', 'supplierShare', 'ourShare', 'sheetSyncStatus', 'sheetSyncedAt', 'sheetSyncError', 'productCost', 'shippingFee', 'supplierCost', 'priceSource', 'supplierCancelFee', 'keepFee'];
+const CLIENT_HIDDEN = ['addressChangedAt', 'itemCosts', 'commission', 'supplierShare', 'ourShare', 'sheetSyncStatus', 'sheetSyncedAt', 'sheetSyncError', 'productCost', 'shippingFee', 'supplierCost', 'priceSource', 'supplierCancelFee', 'keepFee', 'cancelReply'];
 function clientOrder(o) {
   const out = { ...o, priced: o.productCost != null || o.shippingFee != null || o.quotedUnitPrice != null };
   for (const k of CLIENT_HIDDEN) delete out[k];
@@ -541,8 +544,8 @@ async function withMessages(DB, orders, forAdmin) {
 const messageOut = m => ({ id: m.id, orderId: m.order_id, author: m.author, body: m.body, createdAt: Number(m.created_at) });
 // What the admin is told about: anything a client did, and the supplier changing a cost or a cancellation fee in the sheet.
 // rev_*: a cost revision the supplier answered in the sheet (approved by itself, kept, or waiting for an admin).
-const ADMIN_FEED = "(e.actor = 'client' OR e.kind = 'supplier_sheet' AND (e.detail LIKE ? OR e.detail LIKE ? OR e.detail LIKE ? OR e.detail LIKE ?))";
-const ADMIN_FEED_ARGS = ['{"f":"cost","from":"_%', '{"f":"cancel_fee",%"to":"_%', '{"f":"dup_%', '{"f":"rev_%'];
+const ADMIN_FEED = "(e.actor = 'client' OR e.kind = 'supplier_sheet' AND (e.detail LIKE ? OR e.detail LIKE ? OR e.detail LIKE ? OR e.detail LIKE ? OR e.detail LIKE ?))";
+const ADMIN_FEED_ARGS = ['{"f":"cost","from":"_%', '{"f":"cancel_fee",%"to":"_%', '{"f":"dup_%', '{"f":"rev_%', '{"f":"cxl_%'];
 // Each admin order carries its updates from the last 30 days (same feed as the bell), so the Client orders list can put
 // orders with unseen updates first and say what changed (Erwin, 2 Nov 2026). Seen / not seen is the bell's read state.
 async function withUpdates(DB, orders) {
@@ -1215,6 +1218,7 @@ async function routePortal(request, url, ctx, meta) {
   // ----- admin-only routes -----
   if (!who.admin) return json({ ok: false, error: 'Forbidden' }, 403);
   { const r = await routeSupplierAdmin(request, path, ctx); if (r) return r; }
+  if (path.startsWith('/admin/supplier-reminders')) { const r = await routeAdminSupplierReminders(request, path, ctx, who); if (r) return r; }
   // Pay reminders (4 Dec 2026): admins see who sent which reminder and send one (optional note) from the client panel.
   if (path === '/admin/pay-reminders' && method === 'GET') return json({ ok: true, reminders: await remindersFor(DB, Number(url.searchParams.get('clientId'))) });
   if (path === '/admin/pay-reminders' && method === 'POST') {
