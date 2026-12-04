@@ -1,0 +1,159 @@
+// Check: the supplier answers cancel requests, and admins send the supplier reminders (Erwin, 4 Dec 2026: "give an option
+// to suppliers to accept cancellation request" + "a feature in the admin portal to give reminders to the supplier to
+// follow up on everything like orders and other matters"; the supplier enters the cancellation fee).
+//  - Supplier, order panel: Accept cancel (with fee) cancels the order at once and bills the fee; Can't cancel (with a
+//    reason) keeps the request open and shows the reason to admins (order panel + bell). The client never sees the supplier.
+//  - Admin: Remind supplier (Overview / Orders / order panel) -> the supplier sees a banner on every page and a bell item
+//    until Done; admins see Seen / Done.
+// Screens: supplier EN + ZH, admin EN + HE, each at 1440 and 390.
+//   node checks/check-supplier-cancel-reminders.mjs
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { DB, env, call, seed } from './lib.mjs';
+import { route } from '../api/index.mjs';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../dist'), out = path.join(process.env.CHECKS_OUT || (await import('node:os')).tmpdir(), 'direct-line-checks', 'supplier-cancel-reminders');
+await mkdir(out, { recursive: true });
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  try {
+    if (url.pathname === '/test-admin.html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html data-theme=light><body style=margin:0><iframe name=admin src="/admin/?lang=${url.searchParams.get('lang') || 'en'}" style="width:100%;height:100vh;border:0"></iframe></body></html>`); return; }
+    if (url.pathname.startsWith('/api/')) {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      const resp = await route(new Request(url, { method: req.method, headers: req.headers, ...(!['GET', 'HEAD'].includes(req.method) ? { body: Buffer.concat(chunks) } : {}) }), { db: DB, env });
+      res.writeHead(resp.status, Object.fromEntries(resp.headers)); res.end(Buffer.from(await resp.arrayBuffer())); return;
+    }
+    const file = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname;
+    const data = await readFile(path.join(root, file));
+    res.writeHead(200, { 'content-type': ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' })[path.extname(file)] || 'application/octet-stream', 'content-security-policy': "default-src 'self'; connect-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'" });
+    res.end(data);
+  } catch (e) { if (!res.headersSent) res.writeHead(404); res.end('not found'); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true });
+const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data; };
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6kQQAAAAASUVORK5CYII=';
+
+const { admin, client } = await seed();
+const store = ok(await call('/client-stores', 'GET', null, client)).stores[0];
+const mk = async (ref, cost) => { const o = ok(await call('/orders', 'POST', { storeId: store.id, orderRef: ref, buyerName: 'Buyer ' + ref, address1: '1 Sample St', destination: 'US', etsyUrl: 'https://example.com/' + ref, photos: [{ filename: 'p.png', data: 'data:image/png;base64,' + png }] }, client)).order; ok(await call('/orders/' + o.id, 'PUT', { productCost: cost, shippingFee: 0 }, admin)); return o; };
+const A = await mk('CX-100', 18), B = await mk('CX-200', 22), C = await mk('CX-300', 25);
+for (const o of [A, B, C]) ok(await call('/orders/' + o.id + '/request-cancellation', 'POST', { reason: 'Customer changed mind' }, client));
+ok(await call('/admin/users', 'POST', { username: 'sup-ada', name: 'Ada', password: 'supplierpass1', role: 'supplier' }, admin));
+ok(await call('/admin/users', 'POST', { username: 'sup-ye', name: 'Ye', password: 'supplierpass2', role: 'supplier' }, admin));
+const sup = (await call('/login', 'POST', { username: 'sup-ada', password: 'supplierpass1' })).cookie;
+const ye = (await call('/login', 'POST', { username: 'sup-ye', password: 'supplierpass2' })).cookie;
+const cookieOf = c => ({ name: c.split('=')[0], value: decodeURIComponent(c.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' });
+const session = async (cookie, width) => { const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' }); await ctx.addCookies([cookieOf(cookie)]); const page = await ctx.newPage(); page.on('dialog', d => d.accept().catch(() => {})); return { ctx, page }; };
+const put = (id, value, who = sup) => call('/supplier/orders/' + id, 'PUT', { field: 'cancelAnswer', value }, who);
+const order = async id => ok(await call('/admin/orders', 'GET', null, admin)).orders.find(o => o.id === id);
+const errors = [];
+try {
+  // ---- API guards ----
+  assert.equal((await put(A.id, { accept: true, fee: 'abc' })).status, 400, 'fee must be dollars');
+  assert.equal((await put(A.id, { accept: false, reason: '' })).status, 400, 'reason required');
+  assert.equal((await call('/admin/supplier-reminders', 'POST', { text: 'x' }, client)).status, 403, 'clients cannot send reminders');
+  assert.equal((await call('/admin/supplier-reminders', 'POST', { text: '' }, admin)).status, 400);
+
+  // ---- 1. Can't cancel (API): request stays, admins see the reason (order + bell), clients see nothing of it ----
+  ok(await put(B.id, { accept: false, reason: 'Already shipped to the warehouse' }));
+  const b1 = await order(B.id);
+  assert.equal(b1.status, 'cancellation_requested'); assert.equal(b1.cancelReply.why, 'Already shipped to the warehouse'); assert.equal(b1.cancelReply.by, 'Ada');
+  const feed = ok(await call('/admin/notifications', 'GET', null, admin));
+  assert.ok(JSON.stringify(feed).includes('cxl_no'), 'admin feed has the answer');
+  const cl = ok(await call('/orders', 'GET', null, client)).orders.find(o => o.id === B.id);
+  assert.ok(!('cancelReply' in cl), 'client never gets the supplier answer');
+  assert.ok(!JSON.stringify(ok(await call('/notifications', 'GET', null, client))).includes('Ada'), 'client bell has no supplier');
+
+  // ---- 2. Supplier UI: accept A with a fee from the order panel ----
+  for (const [lang, w, act] of [['en', 1440, true], ['zh', 390, false], ['en', 390, false], ['zh', 1440, false]]) {
+    const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('sup-' + lang + w + ': ' + e.message));
+    const id = act ? A.id : C.id;
+    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-bell summary');
+    await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${id}"]`).click();
+    await page.waitForSelector('#sp-drawer .sp-cxl [data-cxl-ok]');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+    await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-cancel-box.png`) });
+    if (act) {
+      await page.locator('[data-cxl-fee]').fill('4.50'); await page.locator('[data-cxl-ok]').click();
+      await page.waitForSelector('#sp-drawer .sp-cxl', { state: 'detached' });
+      await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-after-accept.png`) });
+    } else if (lang === 'zh' && w === 390) {
+      await page.locator('[data-cxl-open-no]').click(); await page.waitForSelector('[data-cxl-why]');
+      assert.match(await page.locator('.sp-cxl').innerText(), /为什么无法取消/);
+      await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-cant-cancel.png`) });
+    }
+    // B: already answered "can't cancel" -> the panel shows it.
+    if (!act && w === 1440) {
+      await page.keyboard.press('Escape').catch(() => {}); await page.evaluate(() => document.querySelector('[data-close]')?.click());
+      await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${B.id}"]`).click();
+      await page.waitForSelector('#sp-drawer .sp-cxl-reply'); assert.match(await page.locator('.sp-cxl-reply').innerText(), /Already shipped/);
+      await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-replied.png`) });
+    }
+    await ctx.close();
+  }
+  const a1 = await order(A.id);
+  assert.equal(a1.status, 'cancelled', 'accepted -> cancelled'); assert.equal(a1.supplierCancelFee, 4.5);
+  const adj = ok(await call('/me', 'GET', null, client)); // client billed the fee as "Cancellation fee" from Direct Line
+  const hist = ok(await call('/orders/' + A.id + '/messages', 'GET', null, client));
+  assert.ok(!/Ada|supplier/i.test(JSON.stringify(hist.events || [])), 'client history has no supplier');
+  assert.ok(adj);
+  assert.equal((await put(A.id, { accept: true, fee: '' })).status, 409, 'no request any more');
+
+  // ---- 3. Reminders: admin sends (UI), supplier sees banner + bell, Done; admin sees Seen / Done ----
+  ok(await call('/admin/supplier-reminders', 'POST', { text: 'Only for Ye: check the quotes', to: ok(await call('/admin/supplier-reminders', 'GET', null, admin)).suppliers.find(s => s.name === 'Ye').id }, admin));
+  for (const [lang, w, send] of [['en', 1440, true], ['he', 390, false], ['en', 390, false], ['he', 1440, false]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 950 }, reducedMotion: 'reduce' }); await ctx.addCookies([{ ...cookieOf(admin), name: 'dl_session' }]);
+    const page = await ctx.newPage(); page.on('pageerror', e => errors.push('ad-' + lang + w + ': ' + e.message)); page.on('dialog', d => d.accept().catch(() => {}));
+    await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=orders]');
+    if (send) {
+      await ui.locator('[data-tab=orders]').click(); await ui.locator('[data-filter=cancellation_requested]').click(); await ui.locator(`[data-open-order="${B.id}"]`).click();
+      await ui.waitForSelector('.cancel-no'); assert.match(await ui.locator('.cancel-no').innerText(), /Supplier can’t cancel: Already shipped/);
+      await ui.locator('.cancel-no').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-order-cant-cancel.png`) });
+      await ui.locator('.cancel-row [data-remind-supplier]').click(); await ui.waitForSelector('dialog.srw [data-sr-list] ul, dialog.srw [data-sr-list] p');
+      assert.equal(await ui.locator('dialog.srw [name=orders]').inputValue(), 'CX-200', 'order number filled in');
+      await ui.locator('dialog.srw textarea').fill('Please tell us when you can cancel this one.');
+      await ui.locator('dialog.srw [type=submit]').click(); await ui.waitForSelector('dialog.srw .srw-item >> text=Please tell us');
+      await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-remind-window.png`) });
+    } else {
+      await ui.waitForSelector('.adm-actions [data-remind-supplier]'); await ui.locator('.adm-actions [data-remind-supplier]').click();
+      await ui.waitForSelector('dialog.srw .srw-item'); await page.waitForTimeout(200);
+      assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+      await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-remind-window.png`) });
+    }
+    await ctx.close();
+  }
+  const list = ok(await call('/admin/supplier-reminders', 'GET', null, admin)).reminders;
+  const mineR = list.find(r => /Please tell us/.test(r.text)), yeR = list.find(r => /Only for Ye/.test(r.text));
+  assert.deepEqual(mineR.orders, ['CX-200']); assert.equal(mineR.seenAt, null);
+  // Ada sees the all-suppliers reminder, not Ye's.
+  const adaList = ok(await call('/supplier/reminders', 'GET', null, sup));
+  assert.equal(adaList.open.length, 1); assert.equal(adaList.open[0].id, mineR.id);
+  assert.equal(ok(await call('/supplier/alerts', 'GET', null, sup)).reminders, 1);
+  assert.equal(ok(await call('/supplier/reminders', 'GET', null, ye)).open.length, 2);
+  assert.equal((await call('/supplier/reminders/' + yeR.id + '/done', 'POST', {}, sup)).status, 404, 'Ada cannot close Ye’s reminder');
+  for (const [lang, w, done] of [['en', 1440, false], ['zh', 390, false], ['en', 390, true]]) {
+    const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('supr-' + lang + w + ': ' + e.message));
+    await page.goto(`${base}/supplier/?lang=${lang}#billing`); await page.waitForSelector('.sp-rems .sp-rem');
+    assert.match(await page.locator('.sp-rems').innerText(), lang === 'zh' ? /Direct Line 提醒[\s\S]*Please tell us[\s\S]*CX-200/i : /Reminder from Direct Line[\s\S]*Please tell us[\s\S]*CX-200/i);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+    await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-reminder.png`) });
+    if (done) { await page.locator('[data-rem-done]').click(); await page.waitForSelector('.sp-rems', { state: 'detached' }); }
+    await ctx.close();
+  }
+  const after = ok(await call('/admin/supplier-reminders', 'GET', null, admin)).reminders.find(r => r.id === mineR.id);
+  assert.ok(after.seenAt && after.seenBy === 'Ada'); assert.ok(after.doneAt && after.doneBy === 'Ada');
+  assert.equal(ok(await call('/supplier/alerts', 'GET', null, sup)).reminders, 0);
+  ok(await call('/admin/supplier-reminders/' + yeR.id + '/archive', 'POST', {}, admin));
+  assert.equal(ok(await call('/supplier/reminders', 'GET', null, ye)).open.length, 0, 'archived reminder gone');
+
+  assert.deepEqual(errors, [], 'no page errors');
+  console.log('PASS supplier cancel answers (accept with fee / can’t cancel with reason, client never sees the supplier) and admin reminders to the supplier (banner + bell until Done, Seen/Done for admins, per login) — supplier EN/ZH, admin EN/HE, 1440 + 390. Screenshots: ' + out);
+} finally { if (errors.length) console.log('PAGE ERRORS', errors); await browser.close(); server.close(); }

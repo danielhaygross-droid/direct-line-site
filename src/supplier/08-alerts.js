@@ -54,7 +54,7 @@
   }
   const newCountText = n => `${n} ${t(n === 1 ? 'new order' : 'new orders')}`;
   // What became new since the last check, e.g. "2 new orders · 1 cancel request", and the page to open for it.
-  const KINDS = [['newOrders', 'new order', 'new orders', 'orders'], ['cancelRequests', 'cancel request', 'cancel requests', 'orders'], ['quotes', 'quote to answer', 'quotes to answer', 'quotes'], ['requests', 'price request', 'price requests', 'requests'], ['receiptsSentBack', 'receipt sent back', 'receipts sent back', 'receipts']];
+  const KINDS = [['newOrders', 'new order', 'new orders', 'orders'], ['cancelRequests', 'cancel request', 'cancel requests', 'orders'], ['quotes', 'quote to answer', 'quotes to answer', 'quotes'], ['requests', 'price request', 'price requests', 'requests'], ['receiptsSentBack', 'receipt sent back', 'receipts sent back', 'receipts'], ['reminders', 'reminder', 'reminders', '']];
   function whatIsNew(before, now) {
     const parts = [], pages = [];
     for (const [k, one, many, page] of KINDS) { const d = Number(now[k] || 0) - Number(before[k] || 0); if (d > 0) { parts.push(`${d} ${t(d === 1 ? one : many)}`); pages.push(page); } }
@@ -62,14 +62,14 @@
   }
   // The bell lists what waits (17 Nov 2026): each new order, cancel request, quote, price request and receipt sent back; a
   // click opens it. The badge counts all of them.
-  const KIND_LABEL = { order: 'New order', cancel: 'Cancel request', quote: 'Quote', request: 'Price request', receipt: 'Receipt sent back' };
-  const bellCount = A => ['newOrders', 'cancelRequests', 'quotes', 'requests', 'receiptsSentBack'].reduce((n, k) => n + Number(A?.[k] || 0), 0);
+  const KIND_LABEL = { order: 'New order', cancel: 'Cancel request', quote: 'Quote', request: 'Price request', receipt: 'Receipt sent back', reminder: 'Reminder from Direct Line' };
+  const bellCount = A => ['newOrders', 'cancelRequests', 'quotes', 'requests', 'receiptsSentBack', 'reminders'].reduce((n, k) => n + Number(A?.[k] || 0), 0);
   function bellItem(x) {
     const line = [x.ref, x.title].filter(Boolean).join(' · ') || '—';
     return `<button type="button" class="sp-bitem k-${esc(x.kind)}" data-bell-go="${esc(x.kind)}:${x.id}"><small>${t(KIND_LABEL[x.kind] || '')}</small><span dir="auto">${esc(line)}</span></button>`;
   }
   function bellHTML() {
-    const n = bellCount(S.alerts), newN = S.alerts?.newOrders || 0, items = S.alerts?.items || [];
+    const n = bellCount(S.alerts), newN = S.alerts?.newOrders || 0, items = [...(S.reminders?.open || []).map(r => ({ kind: 'reminder', id: r.id, ref: '', title: r.text })), ...(S.alerts?.items || [])];
     return `<details class="sp-bell"><summary class="icon-btn" aria-label="${esc(n ? `${n} · ${t('Notifications on this device')}` : t('Nothing new.'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>${n ? `<b class="sp-badge">${n}</b>` : ''}</summary>
       <div class="sp-menu sp-bellmenu"><p class="sp-menu-h">${newN ? esc(newCountText(newN)) : t(items.length ? 'No new orders.' : 'Nothing new.')}</p>
         ${items.length ? `<div class="sp-blist">${items.map(bellItem).join('')}</div>` : ''}${newN ? `<button type="button" data-see-new>${t('See new orders')}</button>` : ''}
@@ -87,6 +87,7 @@
     try {
       const a = await api('/supplier/alerts'), before = S.alerts;
       S.alerts = a; if (S.seenAt == null) S.seenAt = a.seenAt;
+      if (first || a.reminders !== (before?.reminders ?? -1) || (S.reminders?.open?.length || 0) !== a.reminders) await loadReminders();
       const bell = $('.sp-bell'); if (bell && !bell.open) bell.outerHTML = bellHTML();
       const nav = $('.sp-nav'); if (nav) nav.innerHTML = navItems('sp-tab'); const bot = $('.sp-bottom'); if (bot) bot.innerHTML = navItems('');
       if (first && a.newOrders) toast(newCountText(a.newOrders));
@@ -104,6 +105,7 @@
   function bellGo(v) {
     const [kind, idText] = v.split(':'), id = Number(idText), page = { quote: 'quotes', receipt: 'receipts' }[kind] || (kind === 'request' ? 'requests' : 'orders');
     $('.sp-bell')?.removeAttribute('open');
+    if (kind === 'reminder') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('.sp-rems')?.classList.add('flash'); setTimeout(() => $('.sp-rems')?.classList.remove('flash'), 1200); return; }
     const isOrder = kind === 'order' || kind === 'cancel';
     if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
     if (location.hash !== '#' + page) location.hash = page;

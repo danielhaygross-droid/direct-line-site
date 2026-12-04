@@ -19,6 +19,10 @@ import { clientLabel } from './supplier-portal.mjs';
 export const QUEUE_SCHEMA = [
   'ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS bought_at INTEGER',
   "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS bought_by TEXT NOT NULL DEFAULT ''",
+  // The supplier's answer when a cancel request can't be done (4 Dec 2026), cleared when the order is cancelled.
+  "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS cancel_reply TEXT NOT NULL DEFAULT ''",
+  'ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS cancel_reply_at INTEGER',
+  "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS cancel_reply_by TEXT NOT NULL DEFAULT ''",
   // Who saved what in the supplier portal, and when (shown next to each box).
   `CREATE TABLE IF NOT EXISTS supplier_edits (
      id SERIAL PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES client_orders(id), field TEXT NOT NULL,
@@ -69,6 +73,7 @@ function queueOrder(env, o, photos, paid, edits) {
     id: Number(o.id), ref: norm(o.order_ref) || '#' + o.id, date: norm(o.order_date) || new Date(Number(o.created_at) * 1000).toISOString().slice(0, 10), createdAt: Number(o.created_at),
     client: clientLabel({ display_name: o.client_name, username: o.client_username }), shop: norm(o.shop), status: o.status, statusAt: statusAt(o), tab: tabOf(o), ship: shipWord(o),
     cancelRequested: o.status === 'cancellation_requested',
+    cancelReply: o.status === 'cancellation_requested' && o.cancel_reply_at ? { why: norm(o.cancel_reply), at: Number(o.cancel_reply_at), by: norm(o.cancel_reply_by) } : null,
     boughtAt: o.bought_at == null ? null : Number(o.bought_at), boughtBy: norm(o.bought_by),
     qty: Number(o.quantity || 1), product, links: String(o.etsy_url || '').split(/\s+/).filter(Boolean),
     photos: photos.map(p => { const u = `/api/portal/sheet-photos/${o.id}/${p.id}?key=${photoSignature(env, o.id, p.id)}`; return { url: u, thumb: u + '&size=thumb', label: label(p) }; }),
@@ -117,7 +122,7 @@ async function sameTracking(DB, id, tracking) {
   return rows.map(r => norm(r.order_ref) || '#' + r.id);
 }
 
-const FIELDS = ['cost', 'itemCosts', 'tracking', 'courier', 'shipped', 'delayed', 'reason', 'domestic', 'cancelFee', 'bought', 'accept', 'details'];
+const FIELDS = ['cost', 'itemCosts', 'tracking', 'courier', 'shipped', 'delayed', 'reason', 'domestic', 'cancelFee', 'bought', 'accept', 'details', 'cancelAnswer'];
 // Erwin, 25 Nov 2026: Ada and Ye may change prices, tracking and details at any time (shipped, paid or cancelled too);
 // every change is logged for the admin bell. They also accept new orders (pending -> processing).
 const DETAIL_COLS = { itemTitle: ['item_title', 300], variant: ['variant', 300], qty: ['quantity', 0], buyer: ['buyer_name', 120], address1: ['address_line_1', 200], address2: ['address_line_2', 200], city: ['city', 120], region: ['region', 120], zip: ['postal_code', 40] };
@@ -169,6 +174,28 @@ export async function saveCell(DB, env, waitUntil, me, id, field, value) {
       if (o.status !== 'pending') fail(409, 'This order is already accepted.');
       await changeStatus(DB, o, 'status', { status: 'processing' }, true, 'admin');
       await adminNote(DB, o, { f: 'accepted', by: by.slice(0, 60) }, t);
+      sheetField = false;
+    } else if (field === 'cancelAnswer') {
+      // The supplier answers a client's cancel request (Erwin, 4 Dec 2026): accept it with their cancellation fee (the
+      // order is cancelled at once, the client is told by "Direct Line"), or say it can't be cancelled any more, with a
+      // reason the admins see. Our own fee on the order stays the usual rule (admins decide it, see order-status.mjs).
+      if (o.status !== 'cancellation_requested') fail(409, 'This order has no open cancel request.');
+      const a = value && typeof value === 'object' ? value : fail(400, 'Nothing to save.');
+      if (a.accept === true) {
+        const fee = norm(a.fee);
+        if (fee !== '' && !/^\d{1,4}(\.\d{1,2})?$/.test(fee)) fail(400, 'Type the fee in US dollars, e.g. 4.');
+        if (fee !== norm(o.sheet_cancel_fee)) { const res = await applySupplierRow(DB, o, { ...cells, cancelFee: fee }, t); if (res.skipped.length) fail(400, res.skipped.join('; ')); }
+        const fresh = await DB.prepare('SELECT * FROM client_orders WHERE id = ?').bind(id).first();
+        await changeStatus(DB, fresh, 'approve-cancellation', {}, true, 'admin');
+        await DB.prepare("UPDATE client_orders SET cancel_reply='', cancel_reply_at=NULL, cancel_reply_by='' WHERE id=?").bind(id).run();
+        await adminNote(DB, o, { f: 'cxl_ok', to: fee, by: by.slice(0, 60) }, t);
+      } else {
+        const why = norm(a.reason).replace(/[\r\n]+/g, ' ');
+        if (!why) fail(400, 'Write why it can’t be cancelled.');
+        if (why.length > 300) fail(400, 'Keep the reason under 300 characters.');
+        await DB.prepare('UPDATE client_orders SET cancel_reply=?, cancel_reply_at=?, cancel_reply_by=? WHERE id=?').bind(why, t, by.slice(0, 60), id).run();
+        await adminNote(DB, o, { f: 'cxl_no', why, by: by.slice(0, 60) }, t);
+      }
       sheetField = false;
     } else if (field === 'details') {
       const d = value && typeof value === 'object' ? value : fail(400, 'Nothing to save.'), set = [], binds = [], changed = [];

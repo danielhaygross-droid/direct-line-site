@@ -52,6 +52,7 @@
     doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     chev: '<path d="m9 6 6 6-6 6"/>',
     back: '<path d="m15 6-6 6 6 6"/>',
@@ -90,7 +91,7 @@
     : u.kind === 'claim' ? ['Problem reported', 'red'] : u.kind === 'tracking' ? ['Tracking added', 'mint'] : u.kind === 'photo' ? [u.detail === 'removed' ? 'Photo removed' : 'Photo added', 'orange']
     : u.kind === 'supplier_sheet' ? (/"f":"dup_tracking"/.test(u.detail || '') ? ['Same tracking as another order', 'red'] : /"f":"dup_order"/.test(u.detail || '') ? ['Twice in the sheet', 'red'] : /"f":"cancel_fee"/.test(u.detail || '') ? ['Supplier cancellation fee', 'red']
       : /"f":"rev_auto"/.test(u.detail || '') ? ['Cost lowered automatically', 'mint'] : /"f":"rev_check"/.test(u.detail || '') ? ['Check the new cost', 'red'] : /"f":"rev_no"/.test(u.detail || '') ? ['Supplier can’t lower the cost', 'gold']
-      : /"f":"accepted"/.test(u.detail || '') ? ['Supplier accepted', 'mint'] : /"f":"details"/.test(u.detail || '') ? ['Supplier edited details', 'orange'] : /"f":"unshipped"/.test(u.detail || '') ? ['Supplier set back to not shipped', 'red'] : ['Supplier changed cost', 'orange'])
+      : /"f":"cxl_ok"/.test(u.detail || '') ? ['Supplier cancelled it', 'red'] : /"f":"cxl_no"/.test(u.detail || '') ? ['Supplier can’t cancel', 'orange'] : /"f":"accepted"/.test(u.detail || '') ? ['Supplier accepted', 'mint'] : /"f":"details"/.test(u.detail || '') ? ['Supplier edited details', 'orange'] : /"f":"unshipped"/.test(u.detail || '') ? ['Supplier set back to not shipped', 'red'] : ['Supplier changed cost', 'orange'])
     : u.kind === 'status' ? ({ cancellation_requested: ['Cancellation requested', 'red'], delivered: ['Marked delivered', 'mint'], cancelled: ['Cancelled by client', 'red'] }[u.detail] || ['Status changed', 'mint'])
     : u.kind === 'edited' ? (u.detail === 'customer' ? ['Customer details changed', 'orange'] : ['Order edited', 'orange']) : ['Order updated', 'gold'];
   // One tag per kind of change, newest first, with ×2 when it happened more than once.
