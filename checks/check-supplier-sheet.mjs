@@ -812,6 +812,13 @@ for (const t of TABS()) assert.equal(sheets.get(t).filter?.endColumnIndex, 36, t
   const lockedTabs = locks(); assert.ok(lockedTabs.length >= 3 && lockedTabs.includes('Shipped') && lockedTabs.includes('Cancelled'), 'tabs locked: ' + lockedTabs);
   for (const t of lockedTabs) { assert.match(note(t), /READ-ONLY BACKUP[\s\S]*\/supplier\//, t + ' note'); assert.deepEqual(sheets.get(t).prot.find(p => p.description === LOCK_DESC).editors.users.length, 1, t + ': only the website can write'); }
   later(); await cron(); assert.deepEqual(locks(), lockedTabs, 'the minute check does not lock twice');
+  for (const t of lockedTabs) assert.match(note(t), /portal\.direct-line-supply\.com\/supplier\//, t + ': note has the new address');
+  // A sheet locked before the address move ('1', old note): the next minute check puts the new note on once (4 Dec 2026).
+  await DB.prepare("UPDATE portal_settings SET value='1' WHERE key='supplier_sheet_locked'").run();
+  for (const t of lockedTabs) sheets.get(t).grid[t === 'Product Quotes' ? 1 : 2][0] = 'READ-ONLY BACKUP. https://direct-line-control.vercel.app/supplier/';
+  later(); await cron(); assert.deepEqual(locks(), lockedTabs, 'old lock swapped, still one per tab');
+  for (const t of lockedTabs) { assert.match(note(t), /portal\.direct-line-supply\.com/, t + ': old note replaced'); assert.equal(sheets.get(t).prot.filter(p => p.description === LOCK_DESC).length, 1, t + ': one lock'); }
+  later(); await cron(); assert.deepEqual(locks(), lockedTabs, 'and only once');
   supplierTypes(P3.id, N, 99); later(); const b1 = await cron();
   assert.equal(b1.ok, true, JSON.stringify(b1).slice(0, 300)); assert.equal(b1.portalOnly, true); assert.deepEqual(b1.changed, []); assert.ok(b1.restored.includes(P3.id), 'the typed row is put back');
   assert.equal(Number((await order(P3.id)).supplier_cost), 40, 'portal only: a cost typed in the sheet is not read');

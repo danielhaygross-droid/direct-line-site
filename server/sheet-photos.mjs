@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { photoBytes, storedBytes } from './file-storage.mjs';
 import { collageJpeg } from './photo-collage.mjs';
 
-const DEFAULT_ORIGIN = 'https://direct-line-control.vercel.app';
+// New links use the new address (Erwin, 4 Dec 2026); links already in the sheet keep working on the old one.
+const DEFAULT_ORIGIN = 'https://portal.direct-line-supply.com';
 // Photo-only bearer links: no session cookie or access to any order/customer fields.
 // Deleting a photo or disabling/archiving its client revokes access.
 export function photoSignature(env, orderId, photoId) {
