@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hooks, listingUrlError, fetchListingHtml, pageToText, callGemini, cleanListing, toUsd, listingToFields, FX_DEFAULTS } from '../server/listing-reader.mjs';
+import { hooks, listingUrlError, isKnownListingHost, cleanVariants, fetchListingHtml, pageToText, callGemini, cleanListing, toUsd, listingToFields, FX_DEFAULTS } from '../server/listing-reader.mjs';
 import { readListing, normalizeOptions, applyOptionsPatch } from '../server/shipping.mjs';
 
 const realFetch = hooks.fetch;
 test.afterEach(() => { hooks.fetch = realFetch; });
 
-test('listing reader: only listing sites over https (SSRF guard)', () => {
+test('listing reader: any public shop link over https; our server opens only the known listing sites (SSRF guard)', () => {
   for (const ok of ['https://www.aliexpress.com/item/1005001.html', 'https://www.alibaba.com/product-detail/U-Shaped-Memory-Foam-Travel-Neck_1601885093025.html?spm=a2700.x', 'https://m.alibaba.com/product/1601885093025/x.html', 'https://a.aliexpress.com/_abc', 'https://s.click.aliexpress.com/e/_x', 'https://he.aliexpress.com/item/1.html', 'https://item.taobao.com/item.htm?id=1', 'https://detail.tmall.com/item.htm?id=1', 'https://detail.1688.com/offer/1.html', 'https://m.tb.cn/h.abc'])
     assert.equal(listingUrlError(ok), null, ok);
-  for (const bad of ['http://www.aliexpress.com/item/1.html', 'https://evil.com/', 'https://aliexpress.com.evil.com/', 'https://evilaliexpress.com/', 'https://127.0.0.1/', 'https://169.254.169.254/latest/meta-data', 'https://[::1]/', 'https://localhost/', 'https://10.0.0.1/', 'https://www.aliexpress.com:8443/x', 'https://user:pw@www.aliexpress.com/', 'https://tb.cn/x', 'ftp://www.aliexpress.com/', 'not a url', '', 'https://evil.com/?u=https://www.aliexpress.com/'])
+  // 6 Dec 2026: other shops are allowed too (read by the outside page reader, never fetched by our server).
+  for (const ok of ['https://www.amazon.com/dp/B0ABC', 'https://www.temu.com/x-g-1.html', 'https://www.etsy.com/listing/1/x', 'https://shop.example.co.uk/products/x', 'https://www.ebay.com/itm/1'])
+    { assert.equal(listingUrlError(ok), null, ok); assert.equal(isKnownListingHost(ok), false, ok + ' is not opened by our server'); }
+  for (const known of ['https://detail.1688.com/offer/1.html', 'https://www.aliexpress.com/item/1.html', 'https://m.tb.cn/h.abc']) assert.equal(isKnownListingHost(known), true, known);
+  for (const bad of ['http://www.aliexpress.com/item/1.html', 'https://foo.internal/x', 'https://printer.local/', 'https://intranet/x', 'https://a.b.localhost/', 'https://127.0.0.1/', 'https://169.254.169.254/latest/meta-data', 'https://[::1]/', 'https://localhost/', 'https://10.0.0.1/', 'https://www.aliexpress.com:8443/x', 'https://user:pw@www.aliexpress.com/', 'ftp://www.aliexpress.com/', 'not a url', '', 'https://0x7f000001/', 'https://2130706433/', 'https://under_score.com/'])
     assert.ok(listingUrlError(bad), 'refused: ' + bad);
 });
 
@@ -53,7 +57,7 @@ test('listing reader: package data wins over product data; values are clamped', 
   assert.equal(l.material, 'unknown'); assert.equal(l.packing, 'unknown'); assert.equal(l.productType, 'general');
   const f = listingToFields(l, FX_DEFAULTS); assert.deepEqual(f.size, { cm: [12, 12, 12], of: 'package' }); assert.deepEqual(f.weight, { kg: 0.3, of: 'package' }); assert.equal(f.material, '');
   const c = cleanListing({ title: 't', price: -5, currency: 'EUR', productSizeCm: [0, 5, 5], productWeightKg: 5000, packageSizeCm: [1, 2], packageWeightKg: 'abc' });
-  assert.equal(c.price, null); assert.equal(c.currency, 'other'); assert.equal(c.productSizeCm, null); assert.equal(c.productWeightKg, null); assert.equal(c.packageSizeCm, null); assert.equal(c.packageWeightKg, null);
+  assert.equal(c.price, null); assert.equal(c.currency, 'EUR', 'euro is known now'); assert.equal(cleanListing({ currency: 'XYZ' }).currency, 'other'); assert.equal(c.productSizeCm, null); assert.equal(c.productWeightKg, null); assert.equal(c.packageSizeCm, null); assert.equal(c.packageWeightKg, null);
   assert.equal(cleanListing(null), null); assert.equal(cleanListing([1]), null);
 });
 
@@ -80,7 +84,7 @@ test('listing reader: currency conversion to USD', () => {
 test('listing reader: currency rates live in the options and are validated', () => {
   const cur = normalizeOptions({});
   assert.deepEqual(cur.fx, FX_DEFAULTS); assert.equal(cur.fxAuto, true);
-  assert.deepEqual(normalizeOptions({ fx: { CNY: 'x', PHP: 0.02, ILS: -1 } }).fx, { CNY: FX_DEFAULTS.CNY, PHP: 0.02, ILS: FX_DEFAULTS.ILS });
+  assert.deepEqual(normalizeOptions({ fx: { CNY: 'x', PHP: 0.02, ILS: -1 } }).fx, { ...FX_DEFAULTS, PHP: 0.02 }, 'bad rates fall back; new currencies get their default');
   const r = applyOptionsPatch(cur, { fx: { PHP: 0.02 } }, false); assert.deepEqual(r.notes, ['Currency rate PHP 0.01733 → 0.02']); assert.equal(r.next.fx.CNY, FX_DEFAULTS.CNY);
   for (const bad of [{ fx: { PHP: 0 } }, { fx: { CNY: 101 } }, { fx: 'x' }, { fxAuto: 'yes' }]) assert.equal(typeof applyOptionsPatch(cur, bad, true), 'string', JSON.stringify(bad));
 });
@@ -96,14 +100,15 @@ test('listing reader: no key → a clear error, nothing is fetched', async () =>
   } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; }
 });
 
-test('blocked site: the free page reader is tried, only for allowed links', async () => {
+test('the free page reader: blocked known sites and every other public shop, never private hosts', async () => {
   const { fetchListingViaReader, READER_BASE } = await import('../server/listing-reader.mjs');
   const old = hooks.fetch, seen = [];
   try {
     hooks.fetch = async (u) => { seen.push(u); return new Response('Packaging and delivery Single package size 30X30X10 cm Single gross weight 0.5 kg '.repeat(10)); };
     const t = await fetchListingViaReader('https://www.alibaba.com/product-detail/x_1601427042464.html');
     assert.match(t, /Single gross weight 0\.5 kg/); assert.equal(seen[0], READER_BASE + 'https://www.alibaba.com/product-detail/x_1601427042464.html');
-    assert.equal(await fetchListingViaReader('https://evil.example.com/x'), null); assert.equal(seen.length, 1, 'not called for other hosts');
+    assert.equal(await fetchListingViaReader('https://foo.internal/x'), null); assert.equal(seen.length, 1, 'not called for private hosts');
+    assert.match(await fetchListingViaReader('https://www.amazon.com/dp/B0ABC'), /Single gross/, 'other shops are read through the page reader'); assert.equal(seen[1], READER_BASE + 'https://www.amazon.com/dp/B0ABC');
     hooks.fetch = async () => new Response('Page under maintenance. We are working hard to fix this problem.');
     assert.equal(await fetchListingViaReader('https://www.aliexpress.com/item/1.html'), null, 'a block page is not read');
   } finally { hooks.fetch = old; }
@@ -122,4 +127,15 @@ test('1688 share links lead to the real product page', async () => {
   assert.equal(shareLinkTarget(app), 'https://detail.1688.com/offer/762160719699.html');
   assert.equal(shareLinkTarget('<html>a normal page offerId=123456789</html>'), null, 'only app share pages');
   assert.equal(shareLinkTarget(null), null);
+});
+
+test('variants: every named option with its own price, in dollars', () => {
+  assert.deepEqual(cleanVariants([{ name: ' 30 min ', price: 58 }, { name: '60 min', price: '81', weightKg: 0.9, sizeCm: [14, 14, 30] }, { name: '30 MIN', price: 1 }, { name: '', price: 3 }, { name: 'Bad', price: -2, weightKg: 500 }]),
+    [{ name: '30 min', price: 58, sizeCm: null, weightKg: null }, { name: '60 min', price: 81, sizeCm: [14, 14, 30], weightKg: 0.9 }, { name: 'Bad', price: null, sizeCm: null, weightKg: null }]);
+  assert.deepEqual(cleanVariants([{ name: 'Only one', price: 5 }]), [], 'one option is not a choice');
+  assert.equal(cleanVariants(Array.from({ length: 50 }, (_, i) => ({ name: 'v' + i, price: i + 1 }))).length, 30, 'at most 30');
+  const l = cleanListing({ title: 'Hourglass', price: 58, currency: 'CNY', variants: [{ name: '30 min', price: 58 }, { name: '60 min', price: 81, weightKg: 0.9 }] });
+  const f = listingToFields(l, { ...FX_DEFAULTS, CNY: 0.14 });
+  assert.deepEqual(f.variants, [{ name: '30 min', original: 58, usd: 8.12, sizeCm: null, weightKg: null }, { name: '60 min', original: 81, usd: 11.34, sizeCm: null, weightKg: 0.9 }]);
+  assert.deepEqual(listingToFields(cleanListing({ title: 'x', price: 1, currency: 'USD' }), FX_DEFAULTS).variants, []);
 });

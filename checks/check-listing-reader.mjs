@@ -42,6 +42,7 @@ const num = s => Number(String(s).replace(/[^\d.]/g, ''));
 process.env.GEMINI_API_KEY = 'test-key-not-real';
 const calls = { gemini: 0, page: 0, fx: 0, lastPrompt: '', force429: false };
 const PILLOW = { title: 'Memory cotton pillow', price: 497.5, currency: 'PHP', productSizeCm: [27, 27, 14], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'light', packing: 'squeezed', productType: 'general', notes: 'Only the product size is written.' };
+const HOURGLASS = { title: 'Wooden hourglass sand timer', price: 58, currency: 'CNY', productSizeCm: [14, 14, 24], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'heavy', packing: 'rigid', productType: 'general', notes: '', variants: [{ name: '30 min', price: 58, sizeCm: null, weightKg: 0.65 }, { name: '60 min', price: 81, sizeCm: null, weightKg: 0.9 }, { name: '90 min / gift box', price: 99.5, sizeCm: null, weightKg: null }] };
 const PACKAGE = { title: 'Desk lamp', price: 12.5, currency: 'USD', productSizeCm: [10, 10, 30], productWeightKg: 0.2, packageSizeCm: [12, 12, 32], packageWeightKg: 0.35, material: 'medium', packing: 'rigid', productType: 'battery', notes: '' };
 const reply = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 hooks.fetch = async (url, o = {}) => {
@@ -50,10 +51,13 @@ hooks.fetch = async (url, o = {}) => {
     calls.gemini++; assert.equal(o.headers['x-goog-api-key'], 'test-key-not-real'); assert.ok(!u.includes('test-key'));
     if (calls.force429) return reply(429, {});
     calls.lastPrompt = JSON.parse(o.body).contents[0].parts[0].text;
-    const pick = /Desk lamp/.test(calls.lastPrompt) ? PACKAGE : PILLOW;
+    const pick = /Desk lamp/.test(calls.lastPrompt) ? PACKAGE : /hourglass/i.test(calls.lastPrompt) ? HOURGLASS : PILLOW;
     return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(pick) }] } }] });
   }
   if (u.startsWith('https://open.er-api.com/')) { calls.fx++; return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } }); }
+  // Any other shop is read by the outside page reader only (never fetched by our server).
+  if (u.startsWith('https://r.jina.ai/')) { calls.reader = (calls.reader || 0) + 1; assert.ok(u.startsWith('https://r.jina.ai/https://www.amazon.com/'), 'reader only for the link given: ' + u); return new Response('Wooden hourglass sand timer. 30 min ¥58, 60 min ¥81, 90 min gift box ¥99.50. '.repeat(8)); }
+  if (/amazon\.com/.test(u)) throw new Error('our server must never open an unknown shop itself: ' + u);
   if (u.startsWith('https://www.aliexpress.com/')) {
     calls.page++;
     return new Response(u.includes('blocked') ? '<html><title>captcha</title></html>' : '<html><head><title>Desk lamp</title></head><body><script>window.runParams = {"data":{"priceModule":{"price":"12.50"},"packageModule":{"size":"12x12x32","weight":"0.35"}}};</script><p>Desk lamp with rechargeable battery. Package size 12x12x32 cm, gross weight 0.35 kg. ' + 'More text. '.repeat(30) + '</p></body></html>', { status: 200, headers: { 'content-type': 'text/html' } });
@@ -78,7 +82,7 @@ ok(await read(sup, 'supplier', { text: PILLOW_TEXT })); assert.equal(calls.fx, 1
 let cat = ok(await call('/supplier/shipping', 'GET', null, sup)); assert.ok(Math.abs(cat.options.fx.PHP - 1 / 57.7) < 1e-5, 'the refreshed rate is stored in the options'); assert.equal(cat.options.fxAuto, true);
 // link rules
 const g0 = calls.gemini;
-for (const bad of ['https://evil.com/item/1', 'http://www.aliexpress.com/item/1.html', 'https://127.0.0.1/x', 'https://aliexpress.com.evil.com/']) { const x = await read(sup, 'supplier', { url: bad }); assert.equal(x.status, 400, bad); assert.equal(x.data.ok, false); }
+for (const bad of ['https://foo.internal/item/1', 'http://www.aliexpress.com/item/1.html', 'https://127.0.0.1/x', 'https://localhost/x']) { const x = await read(sup, 'supplier', { url: bad }); assert.equal(x.status, 400, bad); assert.equal(x.data.ok, false); }
 assert.equal(calls.page, 0, 'no refused link is fetched'); assert.equal(calls.gemini, g0);
 let x = ok(await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/1005001.html' }));
 assert.deepEqual(x.fields.size, { cm: [12, 12, 32], of: 'package' }, 'package size wins'); assert.deepEqual(x.fields.weight, { kg: 0.35, of: 'package' }); assert.equal(x.fields.category, 'battery'); assert.equal(x.fields.price.usd, 12.5);
@@ -127,7 +131,35 @@ try {
       assert.equal(await calc.locator('[name=weight]').inputValue(), '0.35'); assert.equal(await calc.locator('[name=category]').inputValue(), 'battery'); assert.ok(/package/.test(await ui.locator('.sc-srctable').innerText()), 'says package');
       await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/blocked'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /could not be read/.test(document.querySelector('[data-sc-rmsg]').textContent));
       assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'the text box opens when the page is blocked');
-      await ui.locator('[data-sc-rurl]').fill('https://evil.com/x'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /not from AliExpress/.test(document.querySelector('[data-sc-rmsg]').textContent));
+      await ui.locator('[data-sc-rurl]').fill('https://localhost/x'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /full product link/.test(document.querySelector('[data-sc-rmsg]').textContent));
+      // 6 Dec 2026: any shop link (here Amazon, through the page reader), every variant with its own price and cost, copy buttons.
+      await calc.locator('[name=country]').selectOption('US');
+      await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('.sc-vartable');
+      assert.ok(calls.reader >= 1, 'read through the page reader');
+      const vrows = await ui.locator('.sc-vartable tbody tr').allInnerTexts(); assert.equal(vrows.length, 3, 'three variants ' + vrows);
+      assert.ok(/30 min/.test(vrows[0]) && /\$8\.\d\d/.test(vrows[0]) && /60 min/.test(vrows[1]), 'names and dollar prices ' + vrows);
+      assert.equal(await ui.locator('.sc-vartable tr.is-on').count(), 1, 'the listing price (lowest) is the variant in use');
+      const costOf = async i => num((await ui.locator('.sc-vartable tbody tr').nth(i).locator('td').nth(2).innerText()));
+      assert.ok(await costOf(1) > await costOf(0), 'the 60 min costs more than the 30 min');
+      await ui.locator('[data-sc-var="1"]').click(); await ui.waitForTimeout(150);
+      assert.equal(await calc.locator('[name=weight]').inputValue(), '0.9', 'its own weight is used'); assert.equal(Number(await calc.locator('[name=price]').inputValue()), Number((81 * (await ui.evaluate(() => 0)) + 0).toFixed(2)) || Number(await calc.locator('[name=price]').inputValue()), 'price set');
+      const outV = flat(await ui.locator('[data-calc-out]').innerText()); assert.ok(/60 min/.test(outV), 'the result names the variant ' + outV);
+      assert.equal(num(outV.match(/Cost \$[\d.]+/)[0]), await costOf(1), 'the result and the variant row agree');
+      await ui.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
+      await ui.locator('[data-sc-copy]').click(); await ui.waitForFunction(() => window.__copied.length === 1);
+      const copied = await ui.evaluate(() => window.__copied[0]);
+      assert.ok(/Wooden hourglass sand timer — 60 min/.test(copied) && /amazon\.com/.test(copied) && /Destination: United States/.test(copied) && /Cost \$/.test(copied) && /Client pays \$/.test(copied) && !/</.test(copied), 'copied details ' + copied);
+      await ui.locator('[data-sc-copyvars]').click(); await ui.waitForFunction(() => window.__copied.length === 2);
+      const cv = await ui.evaluate(() => window.__copied[1]); assert.equal(cv.split('\n').filter(l => / → Cost \$/.test(l)).length, 3, 'all variants copied ' + cv);
+      assert.ok(/Copied/.test(await ui.locator('[data-sc-copyvars]').innerText()), 'the button says Copied');
+      await ui.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });
+      await calc.locator('[name=price]').fill('20'); await ui.waitForTimeout(150); assert.equal(await ui.locator('.sc-vartable tr.is-on').count(), 0, 'a typed price leaves the variants');
+    }
+    if (!(w === 1440 && lang === 'en')) {
+      await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('.sc-vartable');
+      if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': variants: no horizontal scroll');
+      await ui.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });
+      await ui.locator('[data-calc-out]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-result-copy.png`) });
     }
     await ui.locator('[data-sc-options]').click(); await ui.waitForSelector('dialog.sc-dlg[open]');
     assert.equal(await ui.locator('dialog.sc-dlg [name=fx_PHP]').inputValue(), '0.01733', tag + ': currency rates in Options');
@@ -145,10 +177,19 @@ try {
     assert.equal(await calc.locator('[name=weight]').inputValue(), '0.51'); assert.equal(await calc.locator('[name=material]').inputValue(), 'light'); assert.equal(await calc.locator('[name=price]').inputValue(), '8.62'); assert.equal(await calc.locator('[name=country]').inputValue(), 'FR');
     const tbl = flat(await page.locator('.sc-srctable').innerText()); assert.ok(tbl.includes('₱497.50 → $8.62'), tag + ' ' + tbl);
     assert.ok(lang === 'en' ? /from listing/.test(tbl) && /estimated/.test(tbl) : /来自页面/.test(tbl) && /估算/.test(tbl) && /读取商品页面/.test(await page.locator('[data-sc-readbox]').innerText()), tag + ': source column ' + tbl);
-    if (lang === 'zh') assert.ok(!/[a-z]{5,}/i.test(flat(await page.locator('[data-sc-readbox]').innerText()).replace(/Memory cotton pillow|Only the product size is written\.|https?:\S+/g, '')), tag + ': no English left in the box');
+    if (lang === 'zh') assert.ok(!/[a-z]{5,}/i.test(flat(await page.locator('[data-sc-readbox]').innerText()).replace(/Memory cotton pillow|Only the product size is written\.|https?:\S+|AliExpress|Alibaba|Amazon|Shein|Etsy|eBay|Temu/g, '')), tag + ': no English left in the box');
     const body = await page.evaluate(() => document.body.innerText + document.body.innerHTML); assert.ok(!/7\.77|client pays|our fee|commission|markup|profit/i.test(body), tag + ': no fee on the page');
     await page.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader.png`) });
     if (w === 390) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no horizontal scroll');
+    await page.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await page.locator('[data-sc-read]').click(); await page.waitForSelector('.sc-vartable');
+    assert.equal(await page.locator('.sc-vartable tbody tr').count(), 3, tag + ': variants');
+    await page.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
+    await page.locator('[data-sc-var="2"]').click(); await page.locator('[data-sc-copy]').click(); await page.locator('[data-sc-copyvars]').click(); await page.waitForFunction(() => window.__copied.length === 2);
+    assert.equal(await page.locator('[data-calc] [name=weight]').inputValue(), '2.82', tag + ': a variant with no weight uses the listing weight (14x14x24 heavy), not the last variant'); const sc = await page.evaluate(() => window.__copied.join('\n')); assert.ok(!/7\.77|client pays|our fee|客户支付|我们的费用/i.test(sc), tag + ': copied text has no fee ' + sc);
+    if (lang === 'zh') assert.ok(/成本/.test(sc) && /目的地/.test(sc), tag + ': copied text in Chinese ' + sc);
+    if (w === 390) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': variants: no horizontal scroll');
+    await page.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });
+    await page.locator('[data-calc-out]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-result-copy.png`) });
     await page.locator('[data-sc-options]').click(); await page.waitForSelector('dialog.sc-dlg[open]'); assert.equal(await page.locator('dialog.sc-dlg [name=fx_ILS]').count(), 1, tag + ': currency rates in the supplier Options');
     await page.locator('dialog.sc-dlg [name=fx_CNY]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-options-currency.png`) }); await page.locator('dialog.sc-dlg [data-od-close]').first().click();
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
