@@ -71,7 +71,11 @@ try {
     const chip = linked.locator('[data-open-order]').nth(3), chipId = Number(await chip.getAttribute('data-open-order'));
     await chip.click(); await ui.waitForSelector('[data-d-back]');
     assert.match(await ui.locator('[data-d-back]').innerText(), lang === 'en' ? /Back:\s*/ : /חזרה/, tag);
-    assert.ok((await ui.locator('.drawer-head').innerText()).includes('SHOP-' + (500 + ids.indexOf(chipId))), tag + ': the order opened');
+    assert.ok((await ui.locator('.drawer.floating .drawer-head').innerText()).includes('SHOP-' + (500 + ids.indexOf(chipId))), tag + ': the order opened');
+    // Floating window (6 Dec 2026): the order opens as a window over the client's panel, which stays behind it.
+    assert.equal(await ui.locator('.drawer-ghost').count(), 1, tag + ': the client panel stays behind');
+    const box = await ui.locator('.drawer.floating').boundingBox(), vw = width;
+    if (width >= 700) assert.ok(box.x > 40 && box.x + box.width < vw - 40, tag + ': window in the middle'); else assert.ok(box.y > 40, tag + ': sheet from the bottom');
     await shot(page, tag + '-2-order');
     // Close (X) goes back to the client, same tab, list open, same place.
     await ui.locator('[data-d-close]').click(); await page.waitForTimeout(800); await ui.waitForSelector('.pay-cards .po-linked'); await page.waitForTimeout(1200);
@@ -80,6 +84,7 @@ try {
     const y1 = await body.evaluate(b => b.scrollTop);
     assert.ok(Math.abs(y1 - y0) < 40, `${tag}: same place (${y0} → ${y1})`);
     assert.equal(await ui.locator('[data-d-back]').count(), 0, tag + ': nothing more to go back to');
+    assert.equal(await ui.locator('.drawer-ghost, .drawer.floating').count(), 0, tag + ': back to the plain side panel');
     await shot(page, tag + '-3-back');
     // The Back button does the same; Esc too. Then a plain close closes.
     await ui.locator('.pay-cards .po-linked [data-open-order]').nth(1).click(); await ui.waitForSelector('[data-d-back]');

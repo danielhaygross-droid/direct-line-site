@@ -208,6 +208,11 @@ select.sp-suggest{color:var(--dim);font-style:italic}
 /* drawer */
 .sp-noscroll{overflow:hidden}
 .sp-scrim{position:fixed;inset:0;z-index:20;background:rgba(10,16,24,.45)}
+/* Floating window: an order opened from another page (07-drawer.js openDrawer float) */
+.sp-drawer.sp-floating{inset-inline-end:auto;left:50%;right:auto;top:max(24px,5vh);bottom:auto;height:min(880px,calc(100vh - 2 * max(24px,5vh)));width:min(820px,calc(100vw - 48px));transform:translateX(-50%);border-radius:18px;overflow:hidden;box-shadow:0 30px 90px rgba(10,16,14,.38);animation:sp-float-in .24s ease}
+@keyframes sp-float-in{from{opacity:0;transform:translateX(-50%) translateY(16px) scale(.98)}to{opacity:1;transform:translateX(-50%)}}
+@media(max-width:699px){.sp-drawer.sp-floating{left:0;width:100vw;top:auto;bottom:0;height:92vh;height:92dvh;transform:none;border-radius:18px 18px 0 0;animation:sp-sheet-in .26s ease}}
+@keyframes sp-sheet-in{from{transform:translateY(100%)}to{transform:none}}
 .sp-drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;z-index:21;width:min(720px,100vw);display:grid;grid-template-rows:auto 1fr auto;background:var(--bg);box-shadow:var(--shadow)}
 .sp-dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line);background:var(--surface)}
 .sp-dhead h2{font-size:22px}.sp-dhead p{margin:4px 0 0;font-size:13.5px}

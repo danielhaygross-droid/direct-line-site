@@ -117,6 +117,11 @@
     const fit = () => {
       const area = window.DL.visibleArea?.();
       if (!area) return;
+      if (el.classList.contains('floating')) {
+        const phone = innerWidth < 700, pad = phone ? 0 : Math.max(24, area.height * 0.05), h = Math.round(phone ? area.height * 0.92 : Math.min(880, area.height - 2 * pad));
+        el.style.top = (phone ? area.top + area.height - h : area.top + pad) + 'px'; el.style.bottom = 'auto'; el.style.height = h + 'px';
+        return;
+      }
       el.style.top = area.top + 'px'; el.style.bottom = 'auto'; el.style.height = area.height + 'px';
     };
     try { if (window.frameElement) { window.parent.addEventListener('scroll', () => d.isOpen && fit(), { passive: true }); window.parent.addEventListener('resize', () => d.isOpen && fit()); } } catch (e) { /* not same-origin */ }
@@ -126,6 +131,25 @@
     // and the Back button then return to it, exactly as it was; with nothing to go back to they close the panel.
     // The app sets d.save after d.open: () => ({ label, restore }) where restore() reopens that panel in that state.
     const stack = [], keepSel = '.po-names, .table-wrap, .po-list, [data-keep-scroll]';
+    // Floating window (Erwin, 6 Dec 2026: "I was hoping that when I open something a floating window appears"): a panel
+    // opened from inside a panel shows as a window in the middle of the screen (a sheet from the bottom on phones) over
+    // the panel it came from, which stays where it was, dimmed. That panel behind is a still copy (ghost); Close, Esc,
+    // Back or a click outside the window bring the real one back exactly as it was.
+    let ghost = null;
+    const fscrim = document.createElement('div'); fscrim.className = 'float-scrim'; el.after(fscrim);
+    const scrolls = root => [...root.querySelectorAll('.drawer-body, ' + keepSel)];
+    const float = on => {
+      if (on && !ghost) {
+        const ys = scrolls(el).map(x => x.scrollTop);
+        ghost = el.cloneNode(true); ghost.className = 'drawer open drawer-ghost'; ghost.inert = true; ghost.setAttribute('aria-hidden', 'true');
+        ['role', 'aria-modal'].forEach(a => ghost.removeAttribute(a));
+        ghost.querySelectorAll('*').forEach(x => { for (const at of [...x.attributes]) if (at.name === 'id' || at.name === 'name' || at.name.startsWith('data-d-')) x.removeAttribute(at.name); });
+        el.after(ghost); scrolls(ghost).forEach((x, i) => { x.scrollTop = ys[i] || 0; });
+        el.classList.add('floating'); fscrim.classList.add('open'); fit();
+      } else if (!on && ghost) {
+        ghost.remove(); ghost = null; el.classList.remove('floating', 'float-out'); fscrim.classList.remove('open'); fit();
+      }
+    };
     const snap = () => {
       const s = d.save && d.save(); if (!s) return null;
       return { ...s, key: d.key, y: d.body.scrollTop, open: [...d.body.querySelectorAll('details')].map(x => x.open), inner: [...d.body.querySelectorAll(keepSel)].map(x => x.scrollTop) };
@@ -144,8 +168,11 @@
     let restoring = false;
     async function back() {
       const e = stack.pop(); if (!e) { d.close(); return; }
+      // Back to the panel behind: the window fades out while the copy behind stays until the real panel is back.
+      const last = !stack.length; if (last && ghost) el.classList.add('float-out');
       restoring = true;
       try { await e.restore(); } finally { restoring = false; }
+      if (last) float(false);
       backbar(); put(e);
       // Lists that load a moment later (payments, receipts): put the place back once more when they are in.
       setTimeout(() => d.isOpen && d.key === e.key && put(e), 350); setTimeout(() => d.isOpen && d.key === e.key && put(e), 1000);
@@ -153,7 +180,7 @@
     const close = () => (stack.length ? back() : d.close());
     // Click outside or Esc: ask first when a form in the panel has typing that isn't saved (dismiss.js, 17 Nov 2026).
     const softClose = () => { if (window.DLDismiss && !window.DLDismiss.ok(el)) return; close(); };
-    scrim.addEventListener('click', softClose);
+    scrim.addEventListener('click', softClose); fscrim.addEventListener('click', softClose);
     el.querySelector('[data-d-close]').addEventListener('click', close);
     el.addEventListener('click', e => { if (e.target.closest('[data-d-back]')) { e.preventDefault(); close(); } });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && d.isOpen && !document.querySelector('.dln-panel.open')) softClose(); });
@@ -165,8 +192,8 @@
       open(key) {
         if (!restoring) {
           const at = stack.findIndex(e => e.key === key);
-          if (at >= 0) stack.length = at;
-          else if (d.isOpen && d.key !== key) { const e = snap(); if (e) stack.push(e); }
+          if (at >= 0) { stack.length = at; if (!at) float(false); }
+          else if (d.isOpen && d.key !== key) { const e = snap(); if (e) { stack.push(e); float(true); } }
         }
         d.save = null;
         d.key = key; d.isOpen = true;setWidth(preferredWidth); scrim.classList.add('open'); el.classList.add('open');notifyParent(true);document.body.classList.add('dl-drawer-open');
@@ -181,7 +208,7 @@
       get depth() { return stack.length; },
       close() {
         if (!d.isOpen) return;
-        stack.length = 0; restoring = false;
+        stack.length = 0; restoring = false; float(false);
         d.isOpen = false; d.key = null; scrim.classList.remove('open'); el.classList.remove('open');notifyParent(false);document.body.classList.remove('dl-drawer-open');
         document.documentElement.style.overflow = '';
         document.body.style.minHeight = '';
