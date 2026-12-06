@@ -88,11 +88,13 @@ try {
     const text = flat(await page.locator('body').innerText());
     for (const n of ['0.37', '61.11', '40.27', '65.27', '26.27']) assert.ok(!text.includes(n), `${tag}: shows ${n}`);
     assert.ok(text.includes('$' + all.totals.paidForYourPart.toLocaleString('en-US', { minimumFractionDigits: 2 })), tag + ': paid for your part');
-    if (lang === 'en') { assert.match(text, /Juniper & Co\./); assert.match(text, /Northwind Home/); assert.match(text, /Your supplier share/); }
+    if (lang === 'en') { assert.match(text, /Juniper & Co\./); assert.match(text, /Northwind Home/); assert.match(text, /What to send Direct Line/); }
     else { assert.match(text, /每个客户的余额/); assert.match(text, /供应商分成/); }
-    // Share per client (17 Nov 2026, live bug): the order count shows once, as a column on desktop, under the name on phones.
-    if (await page.locator('.sp-share-tbl').count()) { const [col, small] = await page.evaluate(() => [getComputedStyle(document.querySelector('.sp-share-tbl td:nth-child(2)')).display, getComputedStyle(document.querySelector('.sp-share-tbl .sp-phone-only')).display]);
-      assert.deepEqual([col === 'none', small === 'none'], page.viewportSize().width <= 560 ? [true, false] : [false, true], tag + ': order count shown once'); }
+    // What to send Direct Line (6 Dec 2026): month totals; on phones the three parts go under the month, once.
+    { const [col, small] = await page.evaluate(() => [getComputedStyle(document.querySelector('.sp-send-tbl td:nth-child(3)')).display, getComputedStyle(document.querySelector('.sp-send-tbl tbody .sp-phone-only')).display]);
+      assert.deepEqual([col === 'none', small === 'none'], page.viewportSize().width < 700 ? [true, false] : [false, true], tag + ': the parts shown once'); }
+    { const st = all.statement, c = n => Math.round(n * 100); assert.equal(c(st.all.ourFees) + c(st.all.supplierPart) + c(st.all.subscriptions), c(st.all.total), 'fees + share + subscriptions = total');
+      assert.equal(c(st.all.total) - c(st.all.paid), c(st.all.toSend), 'total − paid = still to send'); }
     await page.screenshot({ path: path.join(out, `${tag}-billing.png`), fullPage: true });
     // Open a client.
     await page.locator(`${w < 700 ? '.sp-ccard' : 'tr[data-client]'}[data-client="${id2}"]`).click(); await page.waitForSelector('.sp-adds');

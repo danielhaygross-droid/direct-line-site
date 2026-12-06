@@ -139,15 +139,37 @@
   const remAgo = sec => { const d = Math.max(0, Math.floor(Date.now() / 1000) - sec); return d < 60 ? t('just now') : d < 3600 ? Math.floor(d / 60) + ' ' + t('min ago') : d < 86400 ? Math.floor(d / 3600) + ' ' + t('h ago') : fmtDay(sec); };
   const remRecent = c => !!(c.reminder && Date.now() / 1000 - c.reminder.at < 86400);
   const remTag = c => c.reminder ? `<small class="sp-remind-tag" data-remind-tag>${t('Reminder sent')} ${esc(remAgo(c.reminder.at))}${c.reminder.by ? ` · ${esc(c.reminder.by)}` : ''}</small>` : '';
-  Object.assign(ZH, { 'Still to pay': '还需支付', 'Your payments count for the oldest orders first, across all clients.': '您的付款先计入最早的订单（所有客户一起算）。' });
-  const shareIntro = rate => lang === 'zh'
-    ? `每个订单您付给 Direct Line ${money(rate)}，已取消的订单不算。您付的款由 Direct Line 记录。`
-    : `You pay Direct Line ${money(rate)} for every order. Cancelled orders don’t count. Direct Line records what you paid.`;
+  Object.assign(ZH, { 'What to send Direct Line': '需要付给 Direct Line 的款项', 'Still to send': '还需支付', 'Direct Line’s part': 'Direct Line 的部分', 'All months': '所有月份',
+    'Direct Line fees': 'Direct Line 服务费', 'Supplier share': '供应商分成', 'Subscriptions': '订阅费', 'Month': '月份', 'Total': '合计', 'Paid': '已付',
+    'Your payments count for the oldest month first. Direct Line records them.': '您的付款先计入最早的月份。付款由 Direct Line 记录。', 'Counts toward the next months.': '计入之后的月份。', 'Nothing to send yet.': '暂时没有需要支付的款项。' });
+  // What to send Direct Line (Erwin, 6 Dec 2026): clients pay the supplier, so Direct Line's fees, the supplier share and the
+  // subscriptions are all with the supplier. Month totals only (never our fee on one order); the supplier's payments count
+  // for the oldest month first (server/supplier-portal.mjs sendStatement, dist/p/earnings-statement.js).
+  const sendIntro = rate => lang === 'zh'
+    ? `客户把钱付给您，所以 Direct Line 的部分在您那里，直到您付给 Direct Line：Direct Line 服务费、供应商分成（每个订单 ${money(rate)}，已取消的订单不算）和客户账单上的订阅费。`
+    : `Clients pay you, so Direct Line’s part stays with you until you send it: Direct Line’s fees, the supplier share (${money(rate)} for every order, cancelled orders don’t count) and the subscriptions on clients’ bills.`;
+  const monthLabel = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
+  function sendHTML(st, sh) {
+    if (!st) return '';
+    const A = st.all, ahead = st.paidAhead > 0.004, red = v => v > 0.004 ? 'red' : '';
+    const rows = st.months.filter(m => m.total > 0.004).map(m => `<tr><td><b>${esc(monthLabel(m.month))}</b><small class="sp-phone-only">${money(m.ourFees)} ${t('Direct Line fees')} · ${money(m.supplierPart)} ${t('Supplier share')}${m.subscriptions ? ` · ${money(m.subscriptions)} ${t('Subscriptions')}` : ''}</small></td>
+        <td class="num">${m.orders}</td><td class="num">${money(m.ourFees)}</td><td class="num">${money(m.supplierPart)}</td><td class="num">${money(m.subscriptions)}</td><td class="num"><b>${money(m.total)}</b></td><td class="num">${money(m.paid)}</td><td class="num"><b class="${red(m.toSend)}">${money(m.toSend)}</b></td></tr>`).join('');
+    return `<section class="card sp-card sp-send" data-send><div class="sp-card-h"><h2>${t('What to send Direct Line')}</h2><span class="sp-due">${t(ahead && A.toSend < 0.005 ? 'Paid ahead' : 'Still to send')} · <b class="${ahead && A.toSend < 0.005 ? 'mint' : red(A.toSend)}">${money(ahead && A.toSend < 0.005 ? st.paidAhead : A.toSend)}</b></span></div>
+        <p class="sp-sub">${sendIntro(sh.rate)}</p>
+        <div class="sp-mini ${ahead ? '' : 'three'}"><div><small>${t('Direct Line’s part')}</small><b>${money(A.total)}</b><span>${t('All months')}</span></div>
+          <div><small>${t('Paid to Direct Line')}</small><b>${money(st.paidIn)}</b><span>${sh.lastPaidAt ? t('Last payment') + ' ' + esc(fmtDay(sh.lastPaidAt)) : t('No payment yet')}</span></div>
+          <div><small>${t('Still to send')}</small><b class="${red(A.toSend)}">${money(A.toSend)}</b></div>
+          ${ahead ? `<div><small>${t('Paid ahead')}</small><b class="mint">${money(st.paidAhead)}</b><span>${t('Counts toward the next months.')}</span></div>` : ''}</div>
+        ${rows ? `<div class="sp-table-wrap"><table class="sp-table sp-send-tbl"><thead><tr><th>${t('Month')}</th><th class="num">${t('Orders')}</th><th class="num">${t('Direct Line fees')}</th><th class="num">${t('Supplier share')}</th><th class="num">${t('Subscriptions')}</th><th class="num">${t('Total')}</th><th class="num">${t('Paid')}</th><th class="num">${t('Still to send')}</th></tr></thead><tbody>${rows}</tbody>
+          <tfoot><tr><td><b>${t('All months')}</b></td><td class="num">${A.orders}</td><td class="num">${money(A.ourFees)}</td><td class="num">${money(A.supplierPart)}</td><td class="num">${money(A.subscriptions)}</td><td class="num"><b>${money(A.total)}</b></td><td class="num">${money(A.paid)}</td><td class="num"><b class="${red(A.toSend)}">${money(A.toSend)}</b></td></tr></tfoot></table></div>
+          <p class="sp-foot">${t('Your payments count for the oldest month first. Direct Line records them.')}</p>` : `<p class="sp-empty">${t('Nothing to send yet.')}</p>`}
+      </section>`;
+  }
   function tileList(rows, tone) {
     return `<ul class="sp-tile-list ${tone}">${rows.map(c => `<li><span>${esc(c.name)}</span><b>${money(Math.abs(c.balance))}</b></li>`).join('')}</ul>`;
   }
   function billingHTML(d) {
-    const T = d.totals, owe = d.clients.filter(c => c.balance > 0.004), cred = d.clients.filter(c => c.balance < -0.004), sh = d.share, ahead = sh.stillToPay < -0.004; // the supplier paid more share than the orders so far (16 Nov 2026: $80 paid, 70 orders)
+    const T = d.totals, owe = d.clients.filter(c => c.balance > 0.004), cred = d.clients.filter(c => c.balance < -0.004), sh = d.share;
     const bar = owe.length > 1 ? `<div class="sp-split" aria-hidden="true">${owe.map(c => `<span style="flex:${Math.max(1, Math.round(c.balance * 100))}"></span>`).join('')}</div>` : '';
     const net = T.net;
     const rows = d.clients.map(c => `<tr data-client="${c.id}" tabindex="0">
@@ -155,10 +177,6 @@
         <td class="num">${balCell(c.balance)}</td><td class="go">${ICON.next}</td></tr>`).join('');
     const cards = d.clients.map(c => `<button type="button" class="sp-ccard" data-client="${c.id}"><span class="sp-ccard-h"><span><b>${esc(c.name)}</b><small>${countLine(c)}</small>${remTag(c)}</span>${balCell(c.balance)}</span>
         <span class="sp-ccard-n"><span><small>${t('Orders')}</small>${money(c.orders)}</span><span><small>${t('Cancellation fees')}</small>${money(c.cancelFees)}</span><span><small>${t('Paid for your part')}</small>${money(c.paidForYourPart)}</span></span></button>`).join('');
-    // Per client: what was paid (oldest orders first, across clients) and what is still to pay (17 Nov 2026).
-    const leftCell = v => `<td class="num"><b class="${v > 0.004 ? 'red' : ''}">${money(Math.max(0, v))}</b></td>`;
-    const shareRows = d.clients.filter(c => c.share.counted).map(c => `<tr><td><b>${esc(c.name)}</b><small class="sp-phone-only">${c.share.counted} ${t(c.share.counted === 1 ? 'order' : 'orders')}</small></td><td class="num">${c.share.counted}</td><td class="num">${money(c.share.amount)}</td><td class="num">${money(c.share.paid || 0)}</td>${leftCell(c.share.stillToPay ?? c.share.amount)}</tr>`).join('');
-    const shareLeftAll = d.clients.reduce((n, c) => n + Math.max(0, c.share.stillToPay ?? c.share.amount), 0), sharePaidAll = d.clients.reduce((n, c) => n + (c.share.paid || 0), 0);
     return `<div class="sp-head"><div><h1>${t('Billing')}</h1><p class="sp-intro">${t('What each client has paid for your part of their orders, and what is still open. Direct Line records the payments.')}</p>
         <p class="sp-upd">${t('Updated')} ${esc(fmtTime(d.updatedAt))} ${t('(China time)')}</p></div></div>
       <section class="sp-tiles">
@@ -174,16 +192,7 @@
           <div class="sp-cards">${cards}</div>
           <p class="sp-foot">${net >= 0 ? t('Net still owed') : t('Net credit')} ${money(Math.abs(net))} = ${money(T.stillOwed)} ${t('still owed')} − ${money(T.credit)} ${t('credit')}</p>` : `<p class="sp-empty">${t('No clients yet.')}</p>`}
       </section>
-      <section class="card sp-card"><div class="sp-card-h"><h2>${t('Your supplier share')}</h2><span class="sp-due">${t(ahead ? 'Paid ahead' : 'Still to pay Direct Line')} · <b class="${sh.stillToPay > 0.004 ? 'red' : ahead ? 'mint' : ''}">${money(Math.abs(sh.stillToPay))}</b></span></div>
-        <p class="sp-sub">${shareIntro(sh.rate)}</p>
-        <div class="sp-mini"><div><small>${t('Orders counted')}</small><b>${sh.counted}</b><span>${t('Every order counts, except cancelled ones.')}</span></div>
-          <div><small>${money(sh.rate)} × ${t('orders')}</small><b>${money(sh.amount)}</b></div>
-          <div><small>${t('Paid to Direct Line')}</small><b>${money(sh.paid)}</b><span>${sh.lastPaidAt ? t('Last payment') + ' ' + esc(fmtDay(sh.lastPaidAt)) : t('No payment yet')}</span></div>
-          <div><small>${t(ahead ? 'Paid ahead' : 'Still to pay Direct Line')}</small><b class="${sh.stillToPay > 0.004 ? 'red' : ahead ? 'mint' : ''}">${money(Math.abs(sh.stillToPay))}</b>${ahead ? `<span>${t('Counts toward your next orders.')}</span>` : ''}</div></div>
-        ${shareRows ? `<div class="sp-table-wrap"><table class="sp-table sp-share-tbl"><thead><tr><th>${t('Client')}</th><th class="num">${t('Orders counted')}</th><th class="num">${t('Share')}</th><th class="num">${t('Paid')}</th><th class="num">${t('Still to pay')}</th></tr></thead><tbody>${shareRows}</tbody>
-          <tfoot><tr><td><b>${t('All clients')}</b></td><td class="num">${sh.counted}</td><td class="num">${money(sh.amount)}</td><td class="num">${money(sharePaidAll)}</td>${leftCell(shareLeftAll)}</tr></tfoot></table></div>
-          <p class="sp-foot">${t('Your payments count for the oldest orders first, across all clients.')}</p>` : ''}
-      </section>`;
+      ${sendHTML(d.statement, sh)}`;
   }
 
   // ---------- one client: statement, how it adds up, payments, cancelled, not paid, cost changes, share ----------

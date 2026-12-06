@@ -1,7 +1,9 @@
 // Supplier portal, phase 1 (docs/supplier-portal.md): Billing for the supplier (Ada, Ye) and their own password.
 // Erwin, 13-14 Nov 2026: the supplier never sees our fee, any extra commission, client prices, Etsy prices or our profit;
 // they may see their own costs, cancellation fees, refunds, what was paid for their part and the supplier share per
-// order they pay us. So every answer here is built field by field (an allow-list): no order or payment row is ever sent
+// order they pay us. Since 6 Dec 2026 (Erwin: all money, our fees and subscriptions too, lands in Ye's bank) the supplier
+// also sees "What to send Direct Line": month totals only (our fees, supplier share, subscriptions, paid, still to send),
+// never our fee on one order. So every answer here is built field by field (an allow-list): no order or payment row is ever sent
 // as it is, and a payment shows only the supplier's part, never its full amount.
 //   role "supplier-<id>-v<n>"  -> a supplier login from the users table (only admins add or remove them)
 
@@ -13,6 +15,7 @@ import { routeShipping } from './shipping.mjs';
 import { routeRequests, requestCounts } from './supplier-requests.mjs';
 import { routeReceipts, receiptCount } from './supplier-receipts.mjs';
 import { latestReminders, sendReminder } from './pay-reminders.mjs';
+import '../dist/p/earnings-statement.js';
 
 export const SUPPLIER_SCHEMA = [
   // What the supplier paid Direct Line for the supplier share ($1 per order that is not cancelled). Recorded by admins.
@@ -45,6 +48,25 @@ async function shareRate(DB) {
 export async function sharePayments(DB) {
   const rows = (await DB.prepare('SELECT id, amount, paid_at, note FROM supplier_share_payments WHERE NOT archived ORDER BY paid_at DESC, id DESC').all()).results || [];
   return rows.map(r => ({ id: Number(r.id), amount: r2(r.amount), paidAt: Number(r.paid_at), note: r.note || '' }));
+}
+
+// Our earnings with the supplier (6 Dec 2026, dist/p/earnings-statement.js): every live order (fee, kept fee, paid or not)
+// and the subscription charges, for the admin (subs, to work out any period next to its own orders) and the supplier
+// (month totals). Archived orders and archived clients are left out, like the admin's Overview.
+export async function earningsInputs(DB) {
+  const rows = (await DB.prepare('SELECT id, status, commission, keep_fee, order_date, created_at FROM client_orders WHERE NOT archived AND client_id NOT IN (SELECT id FROM users WHERE archived)').all()).results || [];
+  const paid = await paidOrders(DB);
+  const orders = rows.map(r => ({ status: r.status, commission: Number(r.commission || 0), keepFee: r.keep_fee || 'auto', orderDate: r.order_date || '', createdAt: Number(r.created_at), paymentId: paid.get(Number(r.id))?.paymentId ?? null }));
+  const subs = ((await DB.prepare('SELECT c.amount, c.created_at FROM client_charges c JOIN users u ON u.id = c.client_id AND NOT u.archived WHERE NOT c.archived ORDER BY c.created_at, c.id').all()).results || [])
+    .map(r => ({ date: new Date(Number(r.created_at) * 1000).toISOString().slice(0, 10), amount: r2(r.amount) }));
+  return { orders, subs };
+}
+// "What to send Direct Line" for the supplier: month totals, newest first, the supplier's payments on the oldest first.
+export async function sendStatement(DB, paid, rate) {
+  const { orders, subs } = await earningsInputs(DB), E = globalThis.DLEarnings, c = n => n / 100;
+  const st = E.statement({ orders, subs, rateC: Math.round(rate * 100), paidC: Math.round(paid * 100) });
+  const row = s => ({ orders: s.orders, ourFees: c(s.feesC), supplierPart: c(s.shareC), subscriptions: c(s.subsC), total: c(s.totalC), paid: c(s.paidC), toSend: c(s.leftC) });
+  return { months: st.months.map(m => ({ month: m.month, ...row(m) })), all: row(st.all), paidAhead: c(st.aheadC), paidIn: r2(paid) };
 }
 
 // The supplier share per client (17 Nov 2026, Erwin chose): what the supplier paid goes to the oldest orders first, across
@@ -144,6 +166,7 @@ export async function routeSupplier(request, path, ctx, who, deps, viewer = null
     const counted = clients.reduce((n, c) => n + c.share.counted, 0), shareAmount = r2(clients.reduce((n, c) => n + c.share.amount, 0));
     const pays = await sharePayments(DB), sharePaid = r2(pays.reduce((n, p) => n + p.amount, 0));
     await shareByClient(DB, clients, sharePaid, await shareRate(DB));
+    const statement = await sendStatement(DB, sharePaid, await shareRate(DB));
     // Pay reminders (4 Dec 2026): when the last one went out, so the button can say "Sent ... ago".
     const rem = await latestReminders(DB, clients.map(c => c.id));
     for (const c of clients) { const r = rem.get(Number(c.id)); c.reminder = r ? { at: r.at, by: r.by } : null; }
@@ -151,7 +174,7 @@ export async function routeSupplier(request, path, ctx, who, deps, viewer = null
       totals: { orders: sum('orders'), cancelFees: sum('cancelFees'), paidForYourPart: sum('paidForYourPart'), stillOwed: owe, credit, net: r2(owe - credit),
         ordersTotal: clients.reduce((n, c) => n + c.ordersTotal, 0), cancelledCount: clients.reduce((n, c) => n + c.cancelledCount, 0) },
       share: { counted, rate: r2(await shareRate(DB)), amount: shareAmount, paid: sharePaid, stillToPay: r2(shareAmount - sharePaid), lastPaidAt: pays[0]?.paidAt ?? null,
-        payments: pays.map(p => ({ amount: p.amount, paidAt: p.paidAt, note: p.note })) } });
+        payments: pays.map(p => ({ amount: p.amount, paidAt: p.paidAt, note: p.note })) }, statement });
   }
   const one = /^\/supplier\/billing\/(\d+)$/.exec(path);
   if (one && method === 'GET') {
@@ -195,7 +218,8 @@ export async function routeSupplierAdmin(request, path, ctx, deps) {
   const { DB } = ctx, method = request.method;
   if (path === '/admin/supplier-share' && method === 'GET') {
     const pays = await sharePayments(DB);
-    return json({ ok: true, payments: pays, paid: r2(pays.reduce((n, p) => n + p.amount, 0)) });
+    // subs: the subscription charges by day, so the admin cards can put them in any period (6 Dec 2026).
+    return json({ ok: true, payments: pays, paid: r2(pays.reduce((n, p) => n + p.amount, 0)), subs: (await earningsInputs(DB)).subs });
   }
   if (path === '/admin/supplier-share' && method === 'POST') {
     const body = await request.json().catch(() => ({})), amount = Number(body.amount);
