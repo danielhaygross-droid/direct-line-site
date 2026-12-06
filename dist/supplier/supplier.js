@@ -707,7 +707,7 @@
             ${f(t('Cost per product (USD)'), cellBox(o, 'itemCosts'))}${f(t('Tracking number'), cellBox(o, 'tracking') + warnLine(o))}
             ${cx ? '' : f(t('Courier'), cellBox(o, 'courier')) + f(t('Delayed? + reason'), cellBox(o, 'delayed'))}${f(t('Domestic express tracking'), cellBox(o, 'domestic'))}</div></section>
       </div>
-      <div class="sp-dfoot">${savedLine(o)}<span class="sp-dbtns"><button type="button" class="btn" data-close>${t('Close')}</button><button type="button" class="btn btn-dark" data-next>${t('Next order')} ${ICON.next}</button></span></div>`;
+      <div class="sp-dfoot">${savedLine(o)}<span class="sp-dbtns"><button type="button" class="btn" data-close>${S.returnTo ? '← ' + t('Back') : t('Close')}</button><button type="button" class="btn btn-dark" data-next>${t('Next order')} ${ICON.next}</button></span></div>`;
   }
   function drawerFill() {
     const d = $('#sp-drawer'), o = S.queue?.orders.find(x => x.id === S.drawer); if (!d || !o) return;
@@ -721,7 +721,14 @@
     if (!d) { document.body.insertAdjacentHTML('beforeend', '<div class="sp-scrim" data-close></div><aside id="sp-drawer" class="sp-drawer" role="dialog" aria-modal="true"></aside>'); d = $('#sp-drawer'); }
     drawerFill(); document.body.classList.add('sp-noscroll'); $('[data-close]', d)?.focus();
   }
-  function closeDrawer() { S.drawer = null; S.cxlNo = null; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll'); }
+  // Back to where you were (Erwin, 6 Dec 2026): an order opened from another page (an alert, a reminder) closes back to
+  // that page at the same place, not to the Orders list.
+  function backHere() { if (S.page !== 'orders') S.returnTo = { hash: location.hash || '#' + S.page, y: window.scrollY }; }
+  function closeDrawer() {
+    S.drawer = null; S.cxlNo = null; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll');
+    const r = S.returnTo; S.returnTo = null;
+    if (r && r.hash !== location.hash) { S.restoreY = r.y; location.hash = r.hash; }
+  }
   function nextOrder() { const list = visibleOrders(), i = list.findIndex(o => o.id === S.drawer); if (list[i + 1]) { S.drawer = list[i + 1].id; S.photo = 0; drawerFill(); } else closeDrawer(); }
   // ---------- alerts: badge on the bell, a short message, an optional sound, and a notification on this computer / phone ----------
   // Device notifications (16 Nov 2026, Erwin: no email, "just send a notification on their pc or phone when they use the
@@ -832,7 +839,7 @@
     $('.sp-bell')?.removeAttribute('open');
     if (kind === 'reminder') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('.sp-rems')?.classList.add('flash'); setTimeout(() => $('.sp-rems')?.classList.remove('flash'), 1200); return; }
     const isOrder = kind === 'order' || kind === 'cancel';
-    if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
+    if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { backHere(); location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
     if (location.hash !== '#' + page) location.hash = page;
   }
   async function seeNew() {
@@ -938,7 +945,7 @@
     const d = e.target.closest?.('[data-rem-done]');
     if (d) { d.disabled = true; api('/supplier/reminders/' + d.dataset.remDone + '/done', { method: 'POST', body: {} }).then(() => { S.reminders.open = S.reminders.open.filter(r => r.id !== Number(d.dataset.remDone)); if (S.alerts) S.alerts.reminders = S.reminders.open.length; const w = $('.sp-rems-wrap'); if (w) w.outerHTML = remindersHTML(); const b = $('.sp-bell'); if (b && !b.open) b.outerHTML = bellHTML(); }).catch(x => { d.disabled = false; toast(x.message); }); return; }
     const ro = e.target.closest?.('[data-rem-order]');
-    if (ro) { const ref = ro.dataset.remOrder.toLowerCase(), o = S.queue?.orders.find(x => x.ref.replace(/^#/, '').toLowerCase() === ref); if (o) { if (S.page !== 'orders') { S.openAfter = o.id; location.hash = 'orders'; } else openDrawer(o.id); } else { S.page = 'orders'; S.q = ro.dataset.remOrder; S.tab = 'all'; if (location.hash !== '#orders') location.hash = 'orders'; else render(); } return; }
+    if (ro) { const ref = ro.dataset.remOrder.toLowerCase(), o = S.queue?.orders.find(x => x.ref.replace(/^#/, '').toLowerCase() === ref); if (o) { if (S.page !== 'orders') { S.openAfter = o.id; backHere(); location.hash = 'orders'; } else openDrawer(o.id); } else { S.page = 'orders'; S.q = ro.dataset.remOrder; S.tab = 'all'; if (location.hash !== '#orders') location.hash = 'orders'; else render(); } return; }
     const ok = e.target.closest?.('[data-cxl-ok]');
     if (ok) { if (!confirm(t('Cancel this order? The client is told right away.'))) return; cancelAnswer(Number(ok.dataset.cxlOk), { accept: true, fee: ($('[data-cxl-fee]')?.value || '').trim() }, ok); return; }
     const on = e.target.closest?.('[data-cxl-open-no]'); if (on) { S.cxlNo = Number(on.dataset.cxlOpenNo); drawerFill(); $('[data-cxl-why]')?.focus(); return; }
@@ -949,7 +956,7 @@
   // ---------- phase 3: product quotes and price requests ----------
   Object.assign(ZH, {
     // Wait for the item to measure (6 Dec 2026).
-    'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '需要商品先到仓库测量和称重。在您给出最终成本之前，不会向客户收取此订单的费用。',
+    'Back': '返回', 'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '需要商品先到仓库测量和称重。在您给出最终成本之前，不会向客户收取此订单的费用。',
     'Expected date (optional)': '预计日期（可选）', 'Waiting for the item': '等待商品到货', 'Expected': '预计', 'Saved. The order waits for the item.': '已保存。订单等待商品到货。',
     'Give the final cost once the item is measured and weighed.': '商品测量和称重后，请填写最终成本。',
     'Quotes': '询价', 'Price requests': '降价请求', 'Product quotes': '商品询价',
@@ -1075,6 +1082,8 @@
     document.title = (S.page === 'client' && S.client ? S.client.name + ' · ' : '') + 'Direct Line · ' + t({ orders: 'Orders', quotes: 'Quotes', requests: 'Price requests', receipts: 'Receipts', calculator: 'Calculator' }[S.page] || 'Billing');
     if (S.keepScroll) { window.scrollTo(0, y); const q = document.querySelector('.sp-qwrap'); if (q) { q.scrollTop = qy; q.scrollLeft = qx; } }
     S.keepScroll = false;
+    // Back from an order opened on another page (closeDrawer): the same place, also after the page's data comes in.
+    if (S.restoreY != null) { window.scrollTo(0, S.restoreY); if (!S.restoreT) S.restoreT = setTimeout(() => { S.restoreY = null; S.restoreT = null; }, 1500); }
     bindPassword();
     if (S.page === 'calculator') mountCalculator();
     if (drawer && S.page === 'orders') openDrawer(drawer);

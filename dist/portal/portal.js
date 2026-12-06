@@ -621,6 +621,7 @@
     d.foot.dataset.confirm = '';
     d.onClose = () => { chatCtl?.destroy(); chatCtl = null; };
     d.open(o.id);
+    d.save = () => ({ label: orderName(o), restore: () => openOrder(o.id) });
     d.body.innerHTML = '<div data-d-info style="display:grid;gap:16px"></div><section><h3 class="sec-title">Messages with Direct Line</h3><div data-d-chat></div></section>';
     fillDrawer(o);
     chatCtl = UI.chat($('[data-d-chat]', d.body), { orderId: o.id, role: 'client', readOnly:!!(S.me.preview || S.me.acting), onLoad: data => {
@@ -1259,7 +1260,7 @@
   function showProduct(id){ if (S.route === 'products' && id) { openProduct(id); return; } S.openProductId = id || null; go('products'); }
   function openProduct(id){
     const p=S.products.find(x=>x.id===Number(id));if(!p)return;
-    const d=UI.getDrawer();chatCtl?.destroy();chatCtl=null;d.foot.dataset.confirm='';d.onClose=null;d.open('p'+p.id);
+    const d=UI.getDrawer();chatCtl?.destroy();chatCtl=null;d.foot.dataset.confirm='';d.onClose=null;d.open('p'+p.id);d.save=()=>({label:p.name,restore:()=>openProduct(p.id)});
     d.head.innerHTML=`<h2 data-no-i18n>${esc(p.name)}</h2><p><span class="chip mp-status ${P_TONE[p.status]||''}"><i class="dot"></i>${productStatus(p.status)}</span></p>`;
     const row=(label,value)=>value?`<div><dt>${label}</dt><dd>${value}</dd></div>`:'';
     const price=p.status==='not_available'?'<span class="dim">—</span>':p.priceOptions?`<ul class="price-options">${p.priceOptions.map(o=>`<li><span data-no-i18n>${esc(o.label)}</span> <b>${money(o.unitPrice)}</b></li>`).join('')}</ul>`:p.unitPrice!=null?`<b>${money(p.unitPrice)}</b>`:'<span class="dim">Our supplier is checking the price.</span>';
@@ -1411,7 +1412,10 @@
     const goNote=t.closest('[data-go-note]');if(goNote){const note=noteItems().find(x=>x.id===goNote.dataset.note);if(note)markRead(note);go(goNote.dataset.goNote);return;}
     const invoiceNote=t.closest('[data-invoice-note]');if(invoiceNote){const note=noteItems().find(x=>x.id===invoiceNote.dataset.note);if(note)markRead(note);go('payments');return;}
     const oo = t.closest('[data-open-order]');
-    if (oo && !t.closest('a')) {
+    // A row that is itself a link (Payments lists, 6 Dec 2026): open the order here, over the page, instead of jumping to
+    // Orders, so closing it leaves the client where they were. A real link inside a row still works as a link.
+    if (oo && (!t.closest('a') || t.closest('a') === oo)) {
+      if (oo.matches('a')) e.preventDefault();
       const note = oo.dataset.note && noteItems().find(x => x.id === oo.dataset.note);
       if (note) markRead(note);
       openOrder(oo.dataset.openOrder, oo.dataset.focus);

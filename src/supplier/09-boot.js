@@ -18,6 +18,8 @@
     document.title = (S.page === 'client' && S.client ? S.client.name + ' · ' : '') + 'Direct Line · ' + t({ orders: 'Orders', quotes: 'Quotes', requests: 'Price requests', receipts: 'Receipts', calculator: 'Calculator' }[S.page] || 'Billing');
     if (S.keepScroll) { window.scrollTo(0, y); const q = document.querySelector('.sp-qwrap'); if (q) { q.scrollTop = qy; q.scrollLeft = qx; } }
     S.keepScroll = false;
+    // Back from an order opened on another page (closeDrawer): the same place, also after the page's data comes in.
+    if (S.restoreY != null) { window.scrollTo(0, S.restoreY); if (!S.restoreT) S.restoreT = setTimeout(() => { S.restoreY = null; S.restoreT = null; }, 1500); }
     bindPassword();
     if (S.page === 'calculator') mountCalculator();
     if (drawer && S.page === 'orders') openDrawer(drawer);

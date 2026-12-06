@@ -97,7 +97,7 @@ try {
     assert.equal(await ui.locator('.drawer .ord-row').count(), 6, 'one store');
     await page.screenshot({ path: path.join(out, `${tag}-orders-one-store.png`) });
     await ui.locator('[data-client-store]').selectOption('0'); await page.waitForTimeout(200);
-    await ui.locator('.ord-row').first().click(); await ui.waitForSelector('.drawer [data-back]'); await ui.locator('.drawer [data-back]').first().click(); await ui.waitForSelector('.gtabs');
+    await ui.locator('.ord-row').first().click(); await ui.waitForSelector('.drawer [data-d-back]'); await ui.locator('.drawer [data-d-back]').first().click(); await ui.waitForSelector('.gtabs');
     console.log('PASS', tag, JSON.stringify(heights));
     assert.deepEqual(errors, [], tag); await ctx.close();
   }

@@ -51,6 +51,7 @@
  "check-pay-credit.mjs": 16,
  "check-pay-for-orders.mjs": 17,
  "check-order-hold.mjs": 30,
+ "check-drawer-back.mjs": 25,
  "check-payment-orders-ui.mjs": 41,
  "check-payment-orders.mjs": 4,
  "check-payments-sections.mjs": 10,

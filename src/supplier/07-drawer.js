@@ -29,7 +29,7 @@
             ${f(t('Cost per product (USD)'), cellBox(o, 'itemCosts'))}${f(t('Tracking number'), cellBox(o, 'tracking') + warnLine(o))}
             ${cx ? '' : f(t('Courier'), cellBox(o, 'courier')) + f(t('Delayed? + reason'), cellBox(o, 'delayed'))}${f(t('Domestic express tracking'), cellBox(o, 'domestic'))}</div></section>
       </div>
-      <div class="sp-dfoot">${savedLine(o)}<span class="sp-dbtns"><button type="button" class="btn" data-close>${t('Close')}</button><button type="button" class="btn btn-dark" data-next>${t('Next order')} ${ICON.next}</button></span></div>`;
+      <div class="sp-dfoot">${savedLine(o)}<span class="sp-dbtns"><button type="button" class="btn" data-close>${S.returnTo ? '← ' + t('Back') : t('Close')}</button><button type="button" class="btn btn-dark" data-next>${t('Next order')} ${ICON.next}</button></span></div>`;
   }
   function drawerFill() {
     const d = $('#sp-drawer'), o = S.queue?.orders.find(x => x.id === S.drawer); if (!d || !o) return;
@@ -43,5 +43,12 @@
     if (!d) { document.body.insertAdjacentHTML('beforeend', '<div class="sp-scrim" data-close></div><aside id="sp-drawer" class="sp-drawer" role="dialog" aria-modal="true"></aside>'); d = $('#sp-drawer'); }
     drawerFill(); document.body.classList.add('sp-noscroll'); $('[data-close]', d)?.focus();
   }
-  function closeDrawer() { S.drawer = null; S.cxlNo = null; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll'); }
+  // Back to where you were (Erwin, 6 Dec 2026): an order opened from another page (an alert, a reminder) closes back to
+  // that page at the same place, not to the Orders list.
+  function backHere() { if (S.page !== 'orders') S.returnTo = { hash: location.hash || '#' + S.page, y: window.scrollY }; }
+  function closeDrawer() {
+    S.drawer = null; S.cxlNo = null; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll');
+    const r = S.returnTo; S.returnTo = null;
+    if (r && r.hash !== location.hash) { S.restoreY = r.y; location.hash = r.hash; }
+  }
   function nextOrder() { const list = visibleOrders(), i = list.findIndex(o => o.id === S.drawer); if (list[i + 1]) { S.drawer = list[i + 1].id; S.photo = 0; drawerFill(); } else closeDrawer(); }

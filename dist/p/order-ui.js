@@ -84,7 +84,7 @@
     if (drawer) return drawer;
     const scrim = document.createElement('div'); scrim.className = 'drawer-scrim';
     const el = document.createElement('aside'); el.className = 'drawer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-    el.innerHTML = '<div class="drawer-resizer" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize panel" title="Drag to resize. Double-click to reset."></div><div class="drawer-head"><div><div data-d-title></div></div><button type="button" class="icon-btn" data-d-close aria-label="Close">' + svg(ICON.x) + '</button></div><div class="drawer-body" data-d-body></div><div class="drawer-foot" data-d-foot></div>';
+    el.innerHTML = '<div class="drawer-resizer" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize panel" title="Drag to resize. Double-click to reset."></div><div class="drawer-head"><div><div data-d-backbar></div><div data-d-title></div></div><button type="button" class="icon-btn" data-d-close aria-label="Close">' + svg(ICON.x) + '</button></div><div class="drawer-body" data-d-body></div><div class="drawer-foot" data-d-foot></div>';
     document.body.append(scrim, el);
     const resizer=el.querySelector('.drawer-resizer'),widthKey='dl_drawer_width';
     let preferredWidth=760;
@@ -120,26 +120,68 @@
       el.style.top = area.top + 'px'; el.style.bottom = 'auto'; el.style.height = area.height + 'px';
     };
     try { if (window.frameElement) { window.parent.addEventListener('scroll', () => d.isOpen && fit(), { passive: true }); window.parent.addEventListener('resize', () => d.isOpen && fit()); } } catch (e) { /* not same-origin */ }
-    const close = () => d.close();
+    // Back to where you were (Erwin, 6 Dec 2026: "when I open one of the orders and exit I'm back at the start and need to
+    // open Yehuda's profile again, go to Money and find the receipts again"). Opening another panel from inside a panel
+    // keeps the one you were on: its tab (the app's d.save), which lists were open and how far it was scrolled. Close, Esc
+    // and the Back button then return to it, exactly as it was; with nothing to go back to they close the panel.
+    // The app sets d.save after d.open: () => ({ label, restore }) where restore() reopens that panel in that state.
+    const stack = [], keepSel = '.po-names, .table-wrap, .po-list, [data-keep-scroll]';
+    const snap = () => {
+      const s = d.save && d.save(); if (!s) return null;
+      return { ...s, key: d.key, y: d.body.scrollTop, open: [...d.body.querySelectorAll('details')].map(x => x.open), inner: [...d.body.querySelectorAll(keepSel)].map(x => x.scrollTop) };
+    };
+    const put = e => {
+      const details = [...d.body.querySelectorAll('details')];
+      if (details.length === e.open.length) details.forEach((x, i) => { x.open = e.open[i]; });
+      const inner = [...d.body.querySelectorAll(keepSel)]; if (inner.length === e.inner.length) inner.forEach((x, i) => { if (e.inner[i]) x.scrollTop = e.inner[i]; });
+      d.body.scrollTop = e.y;
+    };
+    const backbar = () => {
+      const bar = el.querySelector('[data-d-backbar]'), top = stack[stack.length - 1], label = top && (window.DLi18n?.lang === 'he' ? 'חזרה' : 'Back') + (top.label ? ': ' : '');
+      bar.innerHTML = top ? `<button type="button" class="back drawer-back" data-d-back><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg><span data-no-i18n>${esc(label)}</span><bdi data-no-i18n>${esc(top.label || '')}</bdi></button>` : '';
+      el.querySelector('[data-d-close]').setAttribute('aria-label', top ? (window.DLi18n?.lang === 'he' ? 'חזרה' : 'Back') + (top.label ? ': ' + top.label : '') : (window.DLi18n?.lang === 'he' ? 'סגירה' : 'Close'));
+    };
+    let restoring = false;
+    async function back() {
+      const e = stack.pop(); if (!e) { d.close(); return; }
+      restoring = true;
+      try { await e.restore(); } finally { restoring = false; }
+      backbar(); put(e);
+      // Lists that load a moment later (payments, receipts): put the place back once more when they are in.
+      setTimeout(() => d.isOpen && d.key === e.key && put(e), 350); setTimeout(() => d.isOpen && d.key === e.key && put(e), 1000);
+    }
+    const close = () => (stack.length ? back() : d.close());
     // Click outside or Esc: ask first when a form in the panel has typing that isn't saved (dismiss.js, 17 Nov 2026).
     const softClose = () => { if (window.DLDismiss && !window.DLDismiss.ok(el)) return; close(); };
     scrim.addEventListener('click', softClose);
     el.querySelector('[data-d-close]').addEventListener('click', close);
+    el.addEventListener('click', e => { if (e.target.closest('[data-d-back]')) { e.preventDefault(); close(); } });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && d.isOpen && !document.querySelector('.dln-panel.open')) softClose(); });
     const d = drawer = {
       el, isOpen: false, onClose: null, key: null,
       head: el.querySelector('[data-d-title]'), body: el.querySelector('[data-d-body]'), foot: el.querySelector('[data-d-foot]'),
+      // Every panel opened goes on top of the one it was opened from (not when it is the same one, refreshed).
+      // Opening one that is already lower down goes back to it instead of piling up.
       open(key) {
+        if (!restoring) {
+          const at = stack.findIndex(e => e.key === key);
+          if (at >= 0) stack.length = at;
+          else if (d.isOpen && d.key !== key) { const e = snap(); if (e) stack.push(e); }
+        }
+        d.save = null;
         d.key = key; d.isOpen = true;setWidth(preferredWidth); scrim.classList.add('open'); el.classList.add('open');notifyParent(true);document.body.classList.add('dl-drawer-open');
         document.documentElement.style.overflow = 'hidden';
-        d.body.scrollTop = 0;
+        d.body.scrollTop = 0; backbar();
         // Inside the dashboard, make the frame at least a screen tall so the panel has room.
         try { if (window.frameElement) document.body.style.minHeight = (window.parent.innerHeight + 20) + 'px'; } catch (e) { /* ignore */ }
         fit(); setTimeout(fit, 120);
         setTimeout(() => el.querySelector('[data-d-close]').focus({ preventScroll: true }), 50);
       },
+      back,
+      get depth() { return stack.length; },
       close() {
         if (!d.isOpen) return;
+        stack.length = 0; restoring = false;
         d.isOpen = false; d.key = null; scrim.classList.remove('open'); el.classList.remove('open');notifyParent(false);document.body.classList.remove('dl-drawer-open');
         document.documentElement.style.overflow = '';
         document.body.style.minHeight = '';
