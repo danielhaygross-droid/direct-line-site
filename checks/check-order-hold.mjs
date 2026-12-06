@@ -65,7 +65,7 @@ try {
   assert.equal(ok(await answer({ action: 'wait', until })).wait, true);
   let r = ok(await call('/supplier/price-requests', 'GET', null, sup));
   assert.deepEqual([r.toAnswer.length, r.waitItem.map(x => [x.id, x.wait.until])], [0, [[B, until]]], 'shown apart as Waiting for the item');
-  assert.equal(ok(await call('/supplier/alerts', 'GET', null, sup)).requests, 0, 'not counted as still to answer');
+  assert.equal(ok(await call('/supplier/alerts', 'GET', null, sup)).requests, 1, 'still in the red badge until the final cost is given (Erwin, 6 Dec 2026)');
   let ob = await order(B);
   assert.deepEqual([ob.hold.kind, ob.hold.until, ob.hold.by], ['measure', until, undefined], 'the client sees the hold, not who set it');
   assert.match(ob.hold.reason, /measured and weighed/);
