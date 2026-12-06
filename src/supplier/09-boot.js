@@ -116,6 +116,7 @@
     const rc = e.target.closest('form[data-receipt]'); if (rc) { e.preventDefault(); sendReceipt(rc); return; }
   });
   window.addEventListener('hashchange', () => { readHash(); closeDrawer(); window.scrollTo(0, 0); load(); });
+  window.addEventListener('popstate', () => { if (S.hist && S.drawer) { S.hist = false; closeDrawer(); } });
   async function boot() {
     readHash();
     try { S.me = await api('/me'); }

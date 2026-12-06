@@ -109,6 +109,10 @@ try {
     await shot(page, tag + '-order-over-payments');
     await page.locator('[data-d-close]').click(); await page.waitForTimeout(300);
     assert.equal(await page.locator('.drawer.floating, .drawer.open').count(), 0, tag + ': the window is gone');
+    // The phone's Back button closes the window and stays on the page; after X, Back is not used up by the window.
+    await page.locator('[data-held-card] [data-open-order]').first().click(); await page.waitForSelector('.drawer.open.floating');
+    await page.goBack(); await page.waitForTimeout(300);
+    assert.equal(await page.locator('.drawer.open').count(), 0, tag + ': Back closes the window'); assert.match(page.url(), /#\/payments/, tag + ': Back stays on Payments');
     assert.match(page.url(), /#\/payments/, tag); assert.equal(await page.locator('[data-held-card]').count(), 1, tag);
     ok(await call('/admin/orders/' + ids[12] + '/hold', 'POST', { release: true }, admin));
     assert.deepEqual(errors, [], tag); await ctx.close(); console.log('PASS', tag);

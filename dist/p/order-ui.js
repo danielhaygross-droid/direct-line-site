@@ -139,6 +139,13 @@
     // Client portal (Erwin, 6 Dec 2026: "I can't see the new floating window in the client portal"): every panel there
     // opens as the window, not only one opened from inside a panel. dist/portal/index.html sets <html data-panels="float">.
     const always = document.documentElement.dataset.panels === 'float';
+    // The phone's Back button closes the window instead of leaving the page (update-tester, 6 Dec 2026): opening adds one
+    // history step (same address); Back takes it away and closes; closing with X / Esc / outside takes it away too, unless
+    // the page has moved on (a link in the panel), so it never undoes a navigation.
+    let hist = false;
+    const histOpen = () => { if (always && !hist) { history.pushState({ dlPanel: 1 }, ''); hist = true; } };
+    const histClose = () => { if (!hist) return; hist = false; if (history.state && history.state.dlPanel) history.back(); };
+    addEventListener('popstate', () => { if (hist && d.isOpen) { hist = false; d.close(); } });
     const fscrim = document.createElement('div'); fscrim.className = 'float-scrim'; el.after(fscrim);
     const scrolls = root => [...root.querySelectorAll('.drawer-body, ' + keepSel)];
     const float = on => {
@@ -199,7 +206,7 @@
           else if (d.isOpen && d.key !== key) { const e = snap(); if (e) { stack.push(e); float(true); } }
         }
         d.save = null;
-        d.key = key; d.isOpen = true;setWidth(preferredWidth); scrim.classList.add('open'); el.classList.add('open'); if (always) el.classList.add('floating');notifyParent(true);document.body.classList.add('dl-drawer-open');
+        d.key = key; d.isOpen = true; histOpen();setWidth(preferredWidth); scrim.classList.add('open'); el.classList.add('open'); if (always) el.classList.add('floating');notifyParent(true);document.body.classList.add('dl-drawer-open');
         document.documentElement.style.overflow = 'hidden';
         d.body.scrollTop = 0; backbar();
         // Inside the dashboard, make the frame at least a screen tall so the panel has room.
@@ -211,7 +218,7 @@
       get depth() { return stack.length; },
       close() {
         if (!d.isOpen) return;
-        stack.length = 0; restoring = false; float(false);
+        stack.length = 0; restoring = false; float(false); histClose();
         d.isOpen = false; d.key = null; scrim.classList.remove('open'); el.classList.remove('open', 'floating');notifyParent(false);document.body.classList.remove('dl-drawer-open');
         document.documentElement.style.overflow = '';
         document.body.style.minHeight = '';

@@ -127,6 +127,10 @@ try {
     assert.match(dt, lang === 'en' ? /Download all photos \(zip\)/ : /下载全部图片/); assert.match(dt, /Sam Buyer/);
     await page.screenshot({ path: path.join(out, `${tag}-drawer.png`) });
     await page.click('#sp-drawer [data-close]'); await page.waitForFunction(() => !document.querySelector('#sp-drawer'));
+    // The phone's Back button closes the window and stays on Orders.
+    await page.locator(`${scope}[data-row="${multi}"] [data-open]`).first().click(); await page.waitForSelector('#sp-drawer.sp-floating');
+    await page.goBack(); await page.waitForFunction(() => !document.querySelector('#sp-drawer'));
+    assert.match(page.url(), /\/supplier\//, tag + ': Back stays in the portal'); assert.ok(await page.locator('.sp-chips').isVisible(), tag + ': Back stays on Orders');
     // Cancelled tab.
     await page.click('[data-tab=cancelled]'); await page.waitForSelector(`${scope}[data-row="${cx}"]`);
     await page.screenshot({ path: path.join(out, `${tag}-cancelled.png`), fullPage: w > 700 });

@@ -42,6 +42,8 @@
   // the page as it was.
   function openDrawer(id, float = false) {
     S.drawer = id; S.photo = 0; S.float = float;
+    // The phone's Back button closes the window instead of leaving the page (update-tester, 6 Dec 2026).
+    if (!S.hist) { history.pushState({ spPanel: 1 }, ''); S.hist = true; }
     let d = $('#sp-drawer');
     if (!d) { document.body.insertAdjacentHTML('beforeend', '<div class="sp-scrim" data-close></div><aside id="sp-drawer" class="sp-drawer" role="dialog" aria-modal="true"></aside>'); d = $('#sp-drawer'); }
     d.classList.add('sp-floating'); $('.sp-scrim')?.classList.add('sp-float');
@@ -53,6 +55,8 @@
   function closeDrawer() {
     S.drawer = null; S.cxlNo = null; S.float = false; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll');
     const r = S.returnTo; S.returnTo = null;
+    // Take away the history step the window added (not when the page has moved on, or is about to: never undo a navigation).
+    if (S.hist) { S.hist = false; if (history.state?.spPanel) { if (r && r.hash !== location.hash) history.replaceState(null, ''); else history.back(); } }
     if (r && r.hash !== location.hash) { S.restoreY = r.y; location.hash = r.hash; }
   }
   function nextOrder() { const list = visibleOrders(), i = list.findIndex(o => o.id === S.drawer); if (list[i + 1]) { S.drawer = list[i + 1].id; S.photo = 0; drawerFill(); } else closeDrawer(); }
