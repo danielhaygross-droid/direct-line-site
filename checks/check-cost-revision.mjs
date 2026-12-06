@@ -115,7 +115,16 @@ try {
   ok(await call('/admin/products/' + pr.id, 'POST', { status: 'approved', unitPrice: 15, shipping: '', note: '' }, admin));
   ok(await ask('products', pr.id, { competitorPrice: 12 }));
   let p = ok(await call('/products', 'GET', null, client)).products.find(x => x.id === pr.id); assert.equal(p.revision.status, 'open');
-  const pc = await session(client, 1440), pp = await pc.newPage(); await pp.goto(`${base}/portal/?lang=en#/products`); await pp.reload(); await pp.locator(`[data-open-product="${pr.id}"]`).first().click(); await pp.waitForSelector('[data-rev-box]'); await pp.screenshot({ path: path.join(out, 'en-1440-client-product.png') }); await pc.close();
+  // My Products: the product opens as the floating window (6 Dec 2026), a sheet on phones; Back closes it.
+  for (const [lang, width] of [['en', 1440], ['he', 390]]) {
+    const pc = await session(client, width), pp = await pc.newPage(); await pp.goto(`${base}/portal/?lang=${lang}#/products`); await pp.reload();
+    await pp.locator(`[data-open-product="${pr.id}"]:visible`).first().click(); await pp.waitForSelector('[data-rev-box]'); await pp.waitForSelector('.drawer.open.floating'); await pp.waitForTimeout(350);
+    const fb = await pp.locator('.drawer.open.floating').boundingBox();
+    if (width > 700) assert.ok(Math.abs(fb.x + fb.width / 2 - width / 2) < 4, lang + ' product window centred'); else assert.ok(fb.width >= width - 2 && fb.y > 40, lang + ' product sheet from the bottom');
+    await pp.screenshot({ path: path.join(out, `${lang}-${width}-client-product.png`) });
+    await pp.goBack(); await pp.waitForTimeout(300); assert.equal(await pp.locator('.drawer.open').count(), 0, lang + ' Back closes the product'); assert.match(pp.url(), /#\/products/);
+    await pc.close();
+  }
   ok(await call('/admin/products/' + pr.id, 'POST', { status: 'approved', unitPrice: 12.5, shipping: '', note: '' }, admin));
   p = ok(await call('/products', 'GET', null, client)).products.find(x => x.id === pr.id); assert.equal(p.revision.status, 'done'); assert.equal(p.revision.result, 'lowered'); assert.equal(p.unitPrice, 12.5);
   ok(await ask('products', pr.id, { competitorPrice: 11 }));

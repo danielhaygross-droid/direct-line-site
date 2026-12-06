@@ -101,8 +101,23 @@ try {
     await page.goto(`${base}/portal/?lang=${lang}#/payments?tab=pay`); await page.reload(); await page.waitForSelector('[data-held-card] [data-open-order]');
     await page.locator('[data-held-card] [data-open-order]').first().click(); await page.waitForSelector('.drawer.open');
     assert.match(page.url(), /#\/payments/, tag + ': still on Payments');
+    // Every panel in the client portal is the floating window (6 Dec 2026): centred on desktop, a sheet from the bottom on phones.
+    await page.waitForTimeout(350); const fb = await page.locator('.drawer.open.floating').boundingBox();
+    assert.ok(fb, tag + ': the order opens as a floating window');
+    if (width > 700) assert.ok(Math.abs(fb.x + fb.width / 2 - width / 2) < 4 && fb.y > 10, tag + ': centred');
+    else assert.ok(fb.width >= width - 2 && fb.y > 40, tag + ': a sheet from the bottom');
     await shot(page, tag + '-order-over-payments');
     await page.locator('[data-d-close]').click(); await page.waitForTimeout(300);
+    assert.equal(await page.locator('.drawer.floating, .drawer.open').count(), 0, tag + ': the window is gone');
+    // The phone's Back button closes the window and stays on the page; after X, Back is not used up by the window.
+    await page.locator('[data-held-card] [data-open-order]').first().click(); await page.waitForSelector('.drawer.open.floating');
+    await page.goBack(); await page.waitForTimeout(300);
+    assert.equal(await page.locator('.drawer.open').count(), 0, tag + ': Back closes the window'); assert.match(page.url(), /#\/payments/, tag + ': Back stays on Payments');
+    // A link in the window that moves the page on (Edit order) is not undone when the window closes.
+    await page.locator('[data-held-card] [data-open-order]').first().click(); await page.waitForSelector('.drawer.open.floating');
+    await page.locator('.drawer.open a[href^="#/edit/"]').first().click(); await page.waitForTimeout(800);
+    assert.match(page.url(), /#\/edit\/\d+/, tag + ': Edit order opens the edit page'); assert.equal(await page.locator('.drawer.open').count(), 0, tag + ': window closed');
+    await page.goto(`${base}/portal/?lang=${lang}#/payments?tab=pay`); await page.waitForSelector('[data-held-card]');
     assert.match(page.url(), /#\/payments/, tag); assert.equal(await page.locator('[data-held-card]').count(), 1, tag);
     ok(await call('/admin/orders/' + ids[12] + '/hold', 'POST', { release: true }, admin));
     assert.deepEqual(errors, [], tag); await ctx.close(); console.log('PASS', tag);

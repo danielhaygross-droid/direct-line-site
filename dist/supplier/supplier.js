@@ -724,13 +724,16 @@
     d.innerHTML = drawerHTML(o); $('.sp-dbody', d).scrollTop = y;
     if (keep) { const el = d.querySelector(`[data-f="${keep}"]`); if (el) { if (el.value !== val) el.value = val; el.focus(); } }
   }
-  // Floating window (Erwin, 6 Dec 2026): an order opened from another page (an alert, a reminder) opens as a window over
-  // that page (a sheet from the bottom on phones) instead of jumping to Orders; closing it leaves the page as it was.
+  // Floating window (Erwin, 6 Dec 2026): every order opens as a window over the page (a sheet from the bottom on phones).
+  // One opened from another page (an alert, a reminder) stays on that page (float = true: no Next order); closing it leaves
+  // the page as it was.
   function openDrawer(id, float = false) {
     S.drawer = id; S.photo = 0; S.float = float;
+    // The phone's Back button closes the window instead of leaving the page (update-tester, 6 Dec 2026).
+    if (!S.hist) { history.pushState({ spPanel: 1 }, ''); S.hist = true; }
     let d = $('#sp-drawer');
     if (!d) { document.body.insertAdjacentHTML('beforeend', '<div class="sp-scrim" data-close></div><aside id="sp-drawer" class="sp-drawer" role="dialog" aria-modal="true"></aside>'); d = $('#sp-drawer'); }
-    d.classList.toggle('sp-floating', float); $('.sp-scrim')?.classList.toggle('sp-float', float);
+    d.classList.add('sp-floating'); $('.sp-scrim')?.classList.add('sp-float');
     drawerFill(); document.body.classList.add('sp-noscroll'); $('[data-close]', d)?.focus();
   }
   // Back to where you were (Erwin, 6 Dec 2026): an order opened from another page (an alert, a reminder) closes back to
@@ -739,6 +742,8 @@
   function closeDrawer() {
     S.drawer = null; S.cxlNo = null; S.float = false; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll');
     const r = S.returnTo; S.returnTo = null;
+    // Take away the history step the window added (not when the page has moved on, or is about to: never undo a navigation).
+    if (S.hist) { S.hist = false; if (r && r.hash !== location.hash) history.replaceState(null, ''); else setTimeout(() => { if (!S.hist && history.state?.spPanel) history.back(); }, 0); }
     if (r && r.hash !== location.hash) { S.restoreY = r.y; location.hash = r.hash; }
   }
   function nextOrder() { const list = visibleOrders(), i = list.findIndex(o => o.id === S.drawer); if (list[i + 1]) { S.drawer = list[i + 1].id; S.photo = 0; drawerFill(); } else closeDrawer(); }
@@ -1197,6 +1202,7 @@
     const rc = e.target.closest('form[data-receipt]'); if (rc) { e.preventDefault(); sendReceipt(rc); return; }
   });
   window.addEventListener('hashchange', () => { readHash(); closeDrawer(); window.scrollTo(0, 0); load(); });
+  window.addEventListener('popstate', () => { if (S.hist && S.drawer) { S.hist = false; closeDrawer(); } });
   async function boot() {
     readHash();
     try { S.me = await api('/me'); }
