@@ -274,7 +274,7 @@ async function alertItems(DB, seen) {
   const order = kind => r => ({ kind, id: Number(r.id), ref: r.order_ref || '', title: productOf(r), at: Number(r.at || 0) });
   const fresh = await rows(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.created_at AS at FROM client_orders o ${live} AND o.created_at > ? AND o.status IN ('pending','processing','cancellation_requested') AND o.bought_at IS NULL AND COALESCE(o.tracking_number, '') = '' ORDER BY o.created_at DESC LIMIT 8`, [seen]);
   const cancel = await rows(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.updated_at AS at FROM client_orders o ${live} AND o.status = 'cancellation_requested' ORDER BY o.updated_at DESC LIMIT 8`);
-  const reqOrders = await rows(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.updated_at AS at FROM client_orders o ${live} AND o.revision_status = 'open' AND o.hold_kind <> 'measure' ORDER BY o.updated_at DESC LIMIT 8`);
+  const reqOrders = await rows(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.updated_at AS at FROM client_orders o ${live} AND o.revision_status = 'open' ORDER BY o.updated_at DESC LIMIT 8`);
   const prod = "FROM portal_products p JOIN users u ON u.id = p.client_id AND u.role = 'client' AND NOT u.archived";
   const quotes = await rows(`SELECT p.id, p.name, p.variant FROM portal_products p JOIN users u ON u.id = p.client_id AND u.role = 'client' AND NOT u.archived WHERE p.status = 'awaiting_quote' AND p.revision_status = '' ORDER BY p.id DESC LIMIT 8`);
   const reqProducts = await rows(`SELECT p.id, p.name, p.variant ${prod} WHERE p.revision_status = 'open' ORDER BY p.id DESC LIMIT 8`);

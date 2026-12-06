@@ -144,7 +144,7 @@ export async function requestCounts(DB) {
   const n = async sql => Number((await DB.prepare(sql).first())?.n || 0);
   return {
     quotes: await n("SELECT COUNT(*) AS n FROM portal_products p JOIN users u ON u.id = p.client_id AND u.role = 'client' AND NOT u.archived WHERE p.status = 'awaiting_quote' AND p.revision_status = ''"),
-    requests: await n("SELECT COUNT(*) AS n FROM client_orders o JOIN users u ON u.id = o.client_id AND u.role = 'client' AND NOT u.archived WHERE NOT o.archived AND o.revision_status = 'open' AND o.hold_kind <> 'measure'")
+    requests: await n("SELECT COUNT(*) AS n FROM client_orders o JOIN users u ON u.id = o.client_id AND u.role = 'client' AND NOT u.archived WHERE NOT o.archived AND o.revision_status = 'open'")
       + await n("SELECT COUNT(*) AS n FROM portal_products p JOIN users u ON u.id = p.client_id AND u.role = 'client' AND NOT u.archived WHERE p.revision_status = 'open'"),
   };
 }

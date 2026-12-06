@@ -1041,7 +1041,7 @@
       : S.rtab === 'waititem' ? (R.waitItem || []).map(reqCard) : R.toAnswer.map(reqCard);
     const empty = S.rtab === 'answered' ? !R.answered.length : !body.length;
     return `<div class="sp-head"><div><h1>${t('Price requests')}</h1><p class="sp-intro">${t('A client asks for a lower cost. Accept with a new cost, or keep the price and say why.')}</p></div></div>
-      ${subTabs('rtab', [['answer', 'To answer', R.toAnswer.length, true], ...((R.waitItem || []).length || S.rtab === 'waititem' ? [['waititem', 'Waiting for the item', (R.waitItem || []).length]] : []), ['waiting', 'Waiting for Direct Line', R.waiting.length], ['answered', 'Answered', R.answered.length]])}
+      ${subTabs('rtab', [['answer', 'To answer', R.toAnswer.length, true], ...((R.waitItem || []).length || S.rtab === 'waititem' ? [['waititem', 'Waiting for the item', (R.waitItem || []).length, true]] : []), ['waiting', 'Waiting for Direct Line', R.waiting.length], ['answered', 'Answered', R.answered.length]])}
       <div class="sp-rlist">${empty ? `<p class="sp-empty">${t(S.rtab === 'answer' ? 'Nothing to answer.' : 'Nothing here yet.')}</p>` : body.join('')}</div>`;
   }
   async function sendQuote(form) {
