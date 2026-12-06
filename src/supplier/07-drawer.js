@@ -56,7 +56,7 @@
     S.drawer = null; S.cxlNo = null; S.float = false; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll');
     const r = S.returnTo; S.returnTo = null;
     // Take away the history step the window added (not when the page has moved on, or is about to: never undo a navigation).
-    if (S.hist) { S.hist = false; if (history.state?.spPanel) { if (r && r.hash !== location.hash) history.replaceState(null, ''); else history.back(); } }
+    if (S.hist) { S.hist = false; if (r && r.hash !== location.hash) history.replaceState(null, ''); else setTimeout(() => { if (!S.hist && history.state?.spPanel) history.back(); }, 0); }
     if (r && r.hash !== location.hash) { S.restoreY = r.y; location.hash = r.hash; }
   }
   function nextOrder() { const list = visibleOrders(), i = list.findIndex(o => o.id === S.drawer); if (list[i + 1]) { S.drawer = list[i + 1].id; S.photo = 0; drawerFill(); } else closeDrawer(); }

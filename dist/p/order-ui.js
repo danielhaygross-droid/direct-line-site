@@ -144,7 +144,9 @@
     // the page has moved on (a link in the panel), so it never undoes a navigation.
     let hist = false;
     const histOpen = () => { if (always && !hist) { history.pushState({ dlPanel: 1 }, ''); hist = true; } };
-    const histClose = () => { if (!hist) return; hist = false; if (history.state && history.state.dlPanel) history.back(); };
+    // A moment later, so a link that closed the panel (Edit order, Order this product) has already moved the page on: then
+    // the step is left alone (update-tester, 6 Dec 2026: Back undid Edit order). Not when the panel was opened again.
+    const histClose = () => { if (!hist) return; hist = false; setTimeout(() => { if (!hist && history.state && history.state.dlPanel) history.back(); }, 0); };
     addEventListener('popstate', () => { if (hist && d.isOpen) { hist = false; d.close(); } });
     const fscrim = document.createElement('div'); fscrim.className = 'float-scrim'; el.after(fscrim);
     const scrolls = root => [...root.querySelectorAll('.drawer-body, ' + keepSel)];

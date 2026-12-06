@@ -113,6 +113,11 @@ try {
     await page.locator('[data-held-card] [data-open-order]').first().click(); await page.waitForSelector('.drawer.open.floating');
     await page.goBack(); await page.waitForTimeout(300);
     assert.equal(await page.locator('.drawer.open').count(), 0, tag + ': Back closes the window'); assert.match(page.url(), /#\/payments/, tag + ': Back stays on Payments');
+    // A link in the window that moves the page on (Edit order) is not undone when the window closes.
+    await page.locator('[data-held-card] [data-open-order]').first().click(); await page.waitForSelector('.drawer.open.floating');
+    await page.locator('.drawer.open a[href^="#/edit/"]').first().click(); await page.waitForTimeout(800);
+    assert.match(page.url(), /#\/edit\/\d+/, tag + ': Edit order opens the edit page'); assert.equal(await page.locator('.drawer.open').count(), 0, tag + ': window closed');
+    await page.goto(`${base}/portal/?lang=${lang}#/payments?tab=pay`); await page.waitForSelector('[data-held-card]');
     assert.match(page.url(), /#\/payments/, tag); assert.equal(await page.locator('[data-held-card]').count(), 1, tag);
     ok(await call('/admin/orders/' + ids[12] + '/hold', 'POST', { release: true }, admin));
     assert.deepEqual(errors, [], tag); await ctx.close(); console.log('PASS', tag);
