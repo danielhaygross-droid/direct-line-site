@@ -67,7 +67,9 @@ test('calculator: weight from size + material, packing for soft items (AliExpres
   const rigid = quote(cfg, { ...pillow, packing: 'rigid' }); assert.equal(rigid.total, 36.32, 'rigid box = the old maximum');
   const none = quote(cfg, { ...pillow, material: '' }); assert.equal(none.basis, 'size'); assert.equal(none.packing, 'rigid'); assert.equal(none.total, 36.32);
   // a real weight beats the estimate; heavy material estimates more
-  assert.equal(quote(cfg, { ...pillow, weightKg: 0.3, packing: 'vacuum' }).chargeable, 0.425);
+  // a real weight on a parcel with every side under 40 cm: weight only (Ye, 6 Dec 2026)
+  const sm = quote(cfg, { ...pillow, weightKg: 0.3, packing: 'rigid' }); assert.equal(sm.small, true); assert.equal(sm.volumetric, 1.701); assert.equal(sm.usedVolumetric, false); assert.equal(sm.chargeable, 0.3); assert.equal(sm.basis, 'both'); assert.equal(sm.total, 19 * 0.3 + 4);
+  assert.equal(quote(cfg, { ...pillow, weightKg: 0.3, lengthCm: 40, packing: 'rigid' }).usedVolumetric, true, 'a side of 40 cm or more counts the size');
   assert.equal(quote(cfg, { ...pillow, material: 'heavy', packing: 'rigid' }).weight, 6.12);
   // size-based off: only the real or estimated weight is charged
   const off = { ...cfg, options: { ...cfg.options, sizeBased: false } };

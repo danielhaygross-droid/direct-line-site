@@ -199,8 +199,12 @@ try {
     const cost = flat(await out.innerText());
     assert.match(cost, /\$21\.60/, tag + ': product $10 + shipping $11.60 = cost $21.60'); assert.ok(!/client pays|our fee|支付|佣金/i.test(cost), tag + ': cost only, no client price ' + cost);
     assert.equal(await page.locator('[data-sc-order]').count(), 0, tag + ': no order check');
-    await calc.locator('[name=l]').fill('30'); await calc.locator('[name=w]').fill('30'); await calc.locator('[name=h]').fill('30'); await page.waitForTimeout(150);
+    await calc.locator('[name=l]').fill('45'); await calc.locator('[name=w]').fill('30'); await calc.locator('[name=h]').fill('20'); await page.waitForTimeout(150);
     assert.ok(/4\.5/.test(flat(await page.locator('[data-sc-size]').innerText())), tag + ': size helper (27000 / 6000 = 4.5 kg)');
+    // every side under 40 cm with a real weight: weight only (Ye, 6 Dec 2026)
+    await calc.locator('[name=l]').fill('30'); await calc.locator('[name=w]').fill('30'); await calc.locator('[name=h]').fill('30'); await page.waitForTimeout(150);
+    const small = flat(await out.innerText()); assert.ok(small.includes('$21.60') && (lang === 'en' ? /under 40 cm: charged by weight only/ : /小于 40 厘米/).test(small), tag + ': under 40 cm, weight only ' + small);
+    await out.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-small-parcel.png`) });
     // the neck pillow: size only, light / soft, vacuum-packed -> $13.69
     await calc.locator('[name=weight]').fill(''); await calc.locator('[name=l]').fill('27'); await calc.locator('[name=w]').fill('27'); await calc.locator('[name=h]').fill('14');
     await calc.locator('[name=country]').selectOption('US'); await calc.locator('[name=category]').selectOption('general'); await calc.locator('[name=price]').fill('');

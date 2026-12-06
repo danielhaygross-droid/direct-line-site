@@ -14,6 +14,7 @@
   const defaultPacking = m => (m === 'light' ? 'soft' : 'rigid');
   const fraction = f => (f === 0.5 ? '½' : f === 0.25 ? '¼' : f === 0.75 ? '¾' : Math.round(f * 100) + '%');
   const FX_NAMES = [['CNY', 'Chinese yuan (CNY)'], ['PHP', 'Philippine peso (PHP)'], ['ILS', 'Israeli shekel (ILS)'], ['EUR', 'Euro (EUR)'], ['GBP', 'British pound (GBP)'], ['CAD', 'Canadian dollar (CAD)'], ['AUD', 'Australian dollar (AUD)'], ['JPY', 'Japanese yen (JPY)'], ['HKD', 'Hong Kong dollar (HKD)'], ['SGD', 'Singapore dollar (SGD)']];
+  const SMALL_CM = 40; // every side under this: charged by weight only (Ye, 6 Dec 2026)
   const KIND_LABEL = { general: 'General goods', battery: 'Battery / sensitive', cosmetic: 'Cosmetics / liquids / food' };
 
   // ---------- math ----------
@@ -30,15 +31,18 @@
     const factor = packing === 'soft' ? (o.packSoft ?? 0.5) : packing === 'vacuum' ? (o.packVacuum ?? 0.25) : 1, sizeOn = o.sizeBased !== false;
     const density = { light: o.densityLight ?? 0.05, medium: o.densityMedium ?? 0.2, heavy: o.densityHeavy ?? 0.6 }[material];
     const estWeight = !(actual > 0) && vol > 0 && density ? Math.max(0.01, round2(vol * density / 1000)) : 0;
-    const volumetric = vol > 0 && sizeOn ? vol * factor / divisor : 0, weight = actual > 0 ? actual : estWeight;
+    // Small parcel (Ye, 6 Dec 2026: "For products with the longest side measuring less than 40 cm, you usually only need to
+    // enter the weight"): when every side is under 40 cm and the real weight is typed in, the size is not charged.
+    const weight = actual > 0 ? actual : estWeight, small = vol > 0 && Math.max(...dims) < SMALL_CM && actual > 0;
+    const volumetric = vol > 0 && sizeOn ? vol * factor / divisor : 0, charged = small ? 0 : volumetric;
     if (!(weight > 0) && !(volumetric > 0)) return null;
-    const basis = actual > 0 ? (volumetric > 0 ? 'both' : 'weight') : estWeight > 0 ? 'estimate' : 'size';
-    const chargeable = Math.max(weight, volumetric), freight = round2(perKg * chargeable);
+    const basis = actual > 0 ? (vol > 0 ? 'both' : 'weight') : estWeight > 0 ? 'estimate' : 'size';
+    const chargeable = Math.max(weight, charged), freight = round2(perKg * chargeable);
     const registration = o.registration ?? 4, euTax = rate.eu ? (o.euTax ?? 4) : 0, raw = round2(freight + registration + euTax);
     const total = o.rounding === 'up1' ? Math.ceil(raw - 1e-9) : o.rounding === 'up50' ? Math.ceil(raw * 2 - 1e-9) / 2 : raw;
     return { total: round2(total), rounded: round2(total - raw), estimated: !!rate.est, peak: rate.peak || 0, perKg, actual, volumetric: round3(volumetric), chargeable: round3(chargeable),
-      usedVolumetric: volumetric > weight, freight, registration, euTax, divisor, dims, basis,
-      weight: round3(weight), estLow: round2(estWeight * 0.75), estHigh: round2(estWeight * 1.25), material, packing, factor, sizeOn,
+      usedVolumetric: charged > weight, freight, registration, euTax, divisor, dims, basis,
+      weight: round3(weight), estLow: round2(estWeight * 0.75), estHigh: round2(estWeight * 1.25), material, packing, factor, sizeOn, small,
       maxCm3: basis === 'weight' && !(vol > 0) ? Math.floor(actual * divisor) : 0, cube: basis === 'weight' && !(vol > 0) ? Math.floor(Math.cbrt(actual * divisor)) : 0 };
   }
   // How much smaller the box must be to be charged the real weight (L x W x H <= weight x divisor). Null when the real weight is already charged.
@@ -140,10 +144,11 @@
       st.last = q;
       variants();
       if (!q) { out.innerHTML = `<small>${T('Shipping fee')}</small><strong>—</strong><div class="bd">${T('Enter the weight or the size (or both).')}</div>`; check(null); size(null); return; }
-      const packNote = q.packing !== 'rigid' && q.volumetric > 0 ? `<br><span>${T('Size-based weight uses the packed size')}</span> (<span>${T(q.packing === 'soft' ? 'squeezed into a bag' : 'vacuum-packed')}</span>, <span dir="ltr">${fraction(q.factor)}</span> <span>${T('of the product size')}</span>).` : '';
+      const packNote = q.packing !== 'rigid' && q.volumetric > 0 && !q.small ? `<br><span>${T('Size-based weight uses the packed size')}</span> (<span>${T(q.packing === 'soft' ? 'squeezed into a bag' : 'vacuum-packed')}</span>, <span dir="ltr">${fraction(q.factor)}</span> <span>${T('of the product size')}</span>).` : '';
+      const smallNote = q.small ? `<br><span>${T('Every side is under 40 cm: charged by weight only.')}</span>` : '';
       const est = (q.basis === 'size' ? `<br><b>${T('Estimate from the size only (weight unknown).')}</b>${q.packing === 'rigid' ? ' ' + T('This is the maximum if shipped as a rigid box.') : ''}`
         : q.basis === 'estimate' ? `<br><b>${T('Weight estimated from the size and material:')}</b> ${T('about')} <span dir="ltr">${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh} ${T('kg')})</span>.`
-        : q.basis === 'weight' ? `<br><b>${T('Estimate from the weight only (size unknown).')}</b> ${T('Same price if the box is at most')} <span dir="ltr">${q.cube} × ${q.cube} × ${q.cube} ${T('cm')} (${q.maxCm3} cm³)</span>.` : '') + packNote;
+        : q.basis === 'weight' ? `<br><b>${T('Estimate from the weight only (size unknown).')}</b> ${T('Same price if the box is at most')} <span dir="ltr">${q.cube} × ${q.cube} × ${q.cube} ${T('cm')} (${q.maxCm3} cm³)</span>.` : '') + packNote + smallNote;
       const name = nameOf(rates(), f.country.value), notes = `${est}${peakNote(q)}${q.estimated ? `<br>${T('Estimated rate (not confirmed by the supplier yet).')}` : ''}${q.rounded ? `<br>${T('Rounded up')}: +${M(q.rounded)}` : ''}`;
       const bd = breakdown(q), price = f.price && f.price.value.trim() !== '' ? Number(f.price.value) : NaN;
       // Copy the result as plain text (Erwin, 6 Dec 2026: "the details should be easily copied").
