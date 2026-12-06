@@ -6,6 +6,8 @@
   function noteTag(e) {
     if (e.kind === 'status') return [{ pending: 'Now Pending', processing: 'Now In Progress', shipped: 'Now Shipped', delivered: 'Now Delivered', cancelled: 'Now Cancelled' }[e.detail] || 'Status changed', { processing: 'blue', shipped: 'gold', delivered: 'mint', cancelled: 'red' }[e.detail] || 'orange'];
     if (e.kind === 'revision_answered') { const r = String(e.detail || '').split('|')[0]; return [r === 'lowered' ? 'Cost lowered' : r === 'raised' ? 'Cost changed' : 'Cost kept', r === 'lowered' ? 'mint' : 'gold']; }
+    if (e.kind === 'hold_set') return ['Waiting for final price', 'gold'];
+    if (e.kind === 'hold_released') return ['Final price ready', 'mint'];
     if (e.kind === 'cancel_fee') return [Number(e.detail) > 0 ? 'Cancellation fee added' : 'Cancellation fee removed', 'red'];
     return ({ price_changed: ['Cost updated', 'gold'], billed: [e.prevBill ? 'Cost updated' : 'Billed', 'gold'], item_prices: ['Price per product added', 'gold'], delayed: ['Possibly delayed', 'orange'],
       delay_cleared: ['No longer delayed', 'mint'], tracking: ['Tracking added', 'mint'], message: ['New reply', 'blue'], created: ['Added by Direct Line', 'gold'], photo: [e.detail === 'removed' ? 'Photo removed' : 'Photo added', 'orange'], claim: ['Claim updated', 'gold'] })[e.kind] || ['Order updated', 'orange'];
@@ -28,6 +30,8 @@
     // Older cost changes were saved as a second "billed": the server sends the bill before it (prevBill).
     else if (e.kind === 'billed') it = { ...base, icon: 'wallet', tone: 'gold', title: e.prevBill ? 'Product cost updated' : 'Order billed', text: e.prevBill ? `${ref} · ⁦${money(e.prevBill)} → ${money(e.detail)}⁩` : `${ref} · ${money(e.detail)}` };
     else if (e.kind === 'revision_answered') { const [res, reply] = String(e.detail || '').split('|'); it = { ...base, icon: 'wallet', tone: res === 'lowered' ? 'mint' : 'gold', title: 'Cost revision answered', text: `${ref} · ${res === 'lowered' ? 'Cost lowered' : res === 'raised' ? 'Cost changed' : 'Cost kept'}${reply ? ' · ' + reply : ''}` }; }
+    else if (e.kind === 'hold_set') it = { ...base, icon: 'wallet', tone: 'gold', title: 'Waiting for final price', text: `${ref} · Not due yet. We’ll tell you when the final price is ready.` };
+    else if (e.kind === 'hold_released') it = { ...base, icon: 'wallet', tone: 'mint', title: 'Final price ready', text: `${ref} · Now part of your balance.` };
     else if (e.kind === 'item_prices') it = { ...base, icon: 'wallet', tone: 'gold', title: 'Price per product added', text: `${ref} · ⁦${e.detail}⁩` };
     else if (e.kind === 'cancel_fee') it = { ...base, icon: 'wallet', tone: 'red', title: Number(e.detail) > 0 ? 'Cancellation fee added' : 'Cancellation fee removed', text: Number(e.detail) > 0 ? `${ref} · ${money(e.detail)}` : ref };
     else if (e.kind === 'delayed') it = { ...base, icon: 'alert', tone: 'orange', title: 'Order possibly delayed', text: e.detail ? `${ref} · ${e.detail}` : ref };

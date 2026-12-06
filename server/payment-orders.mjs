@@ -52,7 +52,7 @@ export const dueCents = r => (r.status === 'cancelled' ? 0 : Math.round(Number(r
 
 async function orderRows(DB, clientId, ids) {
   if (!ids.length) return [];
-  return (await DB.prepare(`SELECT o.id, o.order_ref, o.status, o.price, o.archived,
+  return (await DB.prepare(`SELECT o.id, o.order_ref, o.status, o.price, o.archived, o.hold_kind,
       COALESCE((SELECT SUM(a.amount) FROM client_balance_adjustments a WHERE a.order_id = o.id), 0) AS adj
     FROM client_orders o WHERE o.client_id = ? AND o.id IN (${marks(ids.length)})`).bind(clientId, ...ids).all()).results || [];
 }
@@ -103,6 +103,8 @@ export async function checkOrders(DB, clientId, ids, { paymentId = null, keep = 
     if (by && by.paymentId !== paymentId) throw new Error(`Order ${nameOf(r)} is already paid by another payment.`);
     if (kept.has(id)) continue;
     if (r.archived) throw new Error(`Order ${nameOf(r)} is archived.`);
+    // On hold (order-holds.mjs): its price is still being checked, so it can't be paid yet.
+    if (r.hold_kind && !by) throw new Error(`Order ${nameOf(r)} is on hold: its price is still being checked.`);
     if (dueCents(r) <= 0) throw new Error(`Order ${nameOf(r)} has nothing billed yet.`);
   }
 }
@@ -132,7 +134,7 @@ export async function setTransferOrders(DB, fileId, clientId, ids) {
 export async function stillOpen(DB, clientId, ids) {
   if (!ids.length) return [];
   const paid = await paidOrders(DB, clientId);
-  return (await orderRows(DB, clientId, ids)).filter(r => !r.archived && dueCents(r) > 0 && !paid.has(Number(r.id))).map(r => Number(r.id)).sort((a, b) => a - b);
+  return (await orderRows(DB, clientId, ids)).filter(r => !r.archived && !r.hold_kind && dueCents(r) > 0 && !paid.has(Number(r.id))).map(r => Number(r.id)).sort((a, b) => a - b);
 }
 
 // The supplier sheet's "Client paid" column (Erwin, 22 Oct 2026): 'Paid' (on a payment that is not archived),

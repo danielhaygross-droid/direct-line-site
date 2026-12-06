@@ -1,3 +1,17 @@
+  // Order on hold (Erwin, 6 Dec 2026; server/order-holds.mjs): the price is still being checked, so the order is not on
+  // the client's bill while it is not paid. The supplier's "wait for the item to measure" ends by itself with the final cost.
+  function holdCard(o) {
+    if (o.status === 'cancelled' || o.archived) return '';
+    const h = o.hold;
+    if (h) return `<section class="card card-pad hold-card" data-hold-card><h3 class="sec-title">On hold <span class="pay-tag held">${h.kind === 'measure' ? 'Waiting for the item' : 'Price being checked'}</span></h3>
+      <p class="hold-why" dir="auto">${esc(h.reason)}</p>${h.until ? `<p class="dim hold-until"><span>Expected:</span> <span data-no-i18n>${esc(window.DLPayOrders.day(h.until))}</span></p>` : ''}
+      <p class="note"><span>${o.paymentId ? 'This order is already paid: the hold is only a note.' : 'Not on the client’s bill until the hold ends. The client sees “Waiting for final price” and the reason.'}</span>${h.kind === 'measure' ? ' <span>It ends by itself when the supplier gives the final cost.</span>' : ''}</p>
+      <button type="button" class="btn btn-sm" data-hold-release="${o.id}">Release hold</button></section>`;
+    return `<details class="hold-add"><summary class="btn btn-sm btn-ghost">Put on hold</summary><form class="form-grid" data-hold-form="${o.id}" novalidate>
+      <label class="field full"><span>Reason <small>the client sees it</small></span><input name="reason" maxlength="300" placeholder="e.g. The final price is still being checked."></label>
+      <label class="field"><span>Expected date <small>optional</small></span><input name="until" type="date"></label>
+      <div class="full form-actions"><button class="btn btn-primary" type="submit">Put on hold</button><p class="form-msg" data-hold-msg></p></div></form></details>`;
+  }
   // "Tell the supplier on WhatsApp" (Erwin, 28 Oct 2026): opens the admin's own WhatsApp with the message written;
   // they choose Ye's chat and press Send (automatic sending needs a WhatsApp Business account).
   const usd2 = n => (Number(n || 0) < 0 ? '-$' : '$') + Math.abs(Number(n || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -75,11 +89,11 @@
         <label class="field"><span>Fee <small>kept in the client’s price</small></span><span class="money"><input name="commission" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(o.commission||0).toFixed(2)}"></span></label>
         <p class="note full" style="margin:0">Changes only this order. The default fee in Fees &amp; settings and each client’s own fee apply to new orders.</p>
         <div class="full" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn btn-primary" type="submit">Save fee</button><p class="form-msg" data-fees-msg style="margin:0"></p></div></form>`)}
-      <section class="card card-pad"><h3 class="sec-title">Money</h3><div class="money-rows">
+      ${holdCard(o)}<section class="card card-pad"><h3 class="sec-title">Money</h3><div class="money-rows">
         ${o.supplierCost != null ? `<div><span>Supplier total <span class="dim">(from supplier sheet)</span></span><span>${money(o.supplierCost)}</span></div>` : ''}
         <div><span>Product cost <span class="dim">(fee included)</span></span><span>${money(o.productCost)}</span></div><div><span>Shipping fee</span><span>${money(o.shippingFee)}</span></div>
         <div class="total"><span>Client pays</span><span>${money(o.price)}</span></div>
-        <div><span>Payment</span><span>${o.paymentId ? `<span class="pay-tag paid">Paid</span> <small class="dim" data-no-i18n>${esc(window.DLPayOrders.day(o.paidAt))}</small>` : window.DLPayOrders.state(o) === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span>' : '<span class="pay-tag unpaid">Not paid</span>') : '<span class="dim">No bill yet</span>'}</span></div>${o.priceSource === 'saved' ? '<p class="note" style="margin:6px 0 0">Priced automatically from an earlier order of this client (same store, product, variation, country and quantity). The supplier can change the total cost in the sheet.</p>' : ''}
+        <div><span>Payment</span><span>${o.paymentId ? `<span class="pay-tag paid">Paid</span> <small class="dim" data-no-i18n>${esc(window.DLPayOrders.day(o.paidAt))}</small>` : window.DLPayOrders.state(o) === 'held' ? '<span class="pay-tag held">On hold</span> <small class="dim">not on the bill yet</small>' : window.DLPayOrders.state(o) === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span>' : '<span class="pay-tag unpaid">Not paid</span>') : '<span class="dim">No bill yet</span>'}</span></div>${o.priceSource === 'saved' ? '<p class="note" style="margin:6px 0 0">Priced automatically from an earlier order of this client (same store, product, variation, country and quantity). The supplier can change the total cost in the sheet.</p>' : ''}
         <div><span>Customer paid client</span><span>${customerPaid(o)}</span></div><div><span>Client’s profit</span><span class="${o.profit != null && o.profit > 0 ? 'pos' : o.profit != null && o.profit < 0 ? 'neg' : ''}">${needsCost(o) ? 'Pending costs' : o.profit == null ? ((o.currency || 'USD') !== 'USD' && o.earned != null ? '<span class="dim">Not in USD</span>' : '<span class="dim">Needs the Etsy earnings</span>') : money(o.profit)}</span></div></div>
         <div class="split"><div><small>Fee on this order</small><b>${money(o.commission)}</b></div><div><small>We earn</small><b class="pos">${money(o.ourShare)}</b></div></div></section>
       ${UI.activity(events)}`; // history last: what needs doing comes first (Erwin, 7 Nov 2026)

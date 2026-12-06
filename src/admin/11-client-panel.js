@@ -119,7 +119,10 @@
   const dayOf = o => PO.day(window.DLClientStoreMath.dateKey(o));
   // Orders a payment can be for: billed and not paid yet (plus the ones already on this payment), oldest first.
   // A cancellation fee the credit already paid (paidFromCredit) is paid: not in the list and not owed (7 Nov 2026).
-  const payableOrders = (clientId, paymentId = null) => S.orders.filter(o => o.clientId === clientId && !o.archived && (paymentId && o.paymentId === paymentId || !o.paymentId && !o.paidFromCredit && PO.dueCents(o, balanceAdjustments) > 0)).sort(oldestFirst);
+  const payableOrders = (clientId, paymentId = null) => S.orders.filter(o => o.clientId === clientId && !o.archived && (paymentId && o.paymentId === paymentId || !o.paymentId && !o.paidFromCredit && !PO.held(o) && PO.dueCents(o, balanceAdjustments) > 0)).sort(oldestFirst);
+  // Orders on hold (6 Dec 2026): price still being checked, not due yet. Shown under the checklist, greyed, can't be ticked.
+  const heldOrders = clientId => S.orders.filter(o => o.clientId === clientId && !o.archived && PO.held(o)).sort(oldestFirst);
+  const heldList = clientId => { const l = heldOrders(clientId); return l.length ? `<div class="po-held" data-po-held><p class="po-held-h"><b>On hold, not due yet</b> <small>price still being checked: leave these out of the payment</small></p>${l.map(o => `<div class="po-row po-row-held" aria-disabled="true"><input type="checkbox" disabled aria-label="On hold"><span class="po-main"><b data-no-i18n dir="auto">${esc(orderName(o))}</b><small><span data-no-i18n>${esc(dayOf(o))}</span> · <span data-no-i18n dir="auto">${esc(o.hold.reason)}</span>${o.hold.until ? ` · <span>expected</span> <span data-no-i18n>${esc(PO.day(o.hold.until))}</span>` : ''}</small></span><span class="pay-tag held">On hold</span><b class="po-amt" data-no-i18n>${money(o.price)}</b></div>`).join('')}</div>` : ''; };
   // A new payment: the client's credit (balance lower than their unpaid orders) is taken off, as in the client's pay box.
   // Credit still on the account for the Cancelled orders box, worked out like the client's pay box: unpaid orders plus the
   // cancellation fees nobody paid yet (fees the credit already took are paid), minus the balance (6 Nov 2026).
@@ -127,7 +130,7 @@
   const clientCredit = c => PO.creditCents(payableOrders(c.id).reduce((n, o) => n + PO.dueCents(o, balanceAdjustments), 0), c.outstanding || 0);
   function poList(clientId, { paymentId = null, checked = [], amount = 0, compare = true, all = false, credit = 0 } = {}) {
     const orders = all ? S.orders.filter(o => o.clientId === clientId && !o.archived && o.status !== 'cancelled').sort(oldestFirst) : payableOrders(clientId, paymentId);
-    return PO.checklist({ orders, checked: new Set(checked), adjustments: balanceAdjustments, orderName, dateOf: dayOf, esc, amount, compare, credit, empty: all ? 'No orders yet.' : 'No billed orders are waiting for payment.' });
+    return PO.checklist({ orders, checked: new Set(checked), adjustments: balanceAdjustments, orderName, dateOf: dayOf, esc, amount, compare, credit, empty: all ? 'No orders yet.' : 'No billed orders are waiting for payment.' }) + (all ? '' : heldList(clientId));
   }
   const pendingTransfer = () => transferProofs.find(t => t.id === S.drawer?.transferId && t.status === 'pending');
   // Paid / not paid at a glance, and payments that still need their orders ticked.

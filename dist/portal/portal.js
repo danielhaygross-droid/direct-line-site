@@ -254,6 +254,8 @@
   function noteTag(e) {
     if (e.kind === 'status') return [{ pending: 'Now Pending', processing: 'Now In Progress', shipped: 'Now Shipped', delivered: 'Now Delivered', cancelled: 'Now Cancelled' }[e.detail] || 'Status changed', { processing: 'blue', shipped: 'gold', delivered: 'mint', cancelled: 'red' }[e.detail] || 'orange'];
     if (e.kind === 'revision_answered') { const r = String(e.detail || '').split('|')[0]; return [r === 'lowered' ? 'Cost lowered' : r === 'raised' ? 'Cost changed' : 'Cost kept', r === 'lowered' ? 'mint' : 'gold']; }
+    if (e.kind === 'hold_set') return ['Waiting for final price', 'gold'];
+    if (e.kind === 'hold_released') return ['Final price ready', 'mint'];
     if (e.kind === 'cancel_fee') return [Number(e.detail) > 0 ? 'Cancellation fee added' : 'Cancellation fee removed', 'red'];
     return ({ price_changed: ['Cost updated', 'gold'], billed: [e.prevBill ? 'Cost updated' : 'Billed', 'gold'], item_prices: ['Price per product added', 'gold'], delayed: ['Possibly delayed', 'orange'],
       delay_cleared: ['No longer delayed', 'mint'], tracking: ['Tracking added', 'mint'], message: ['New reply', 'blue'], created: ['Added by Direct Line', 'gold'], photo: [e.detail === 'removed' ? 'Photo removed' : 'Photo added', 'orange'], claim: ['Claim updated', 'gold'] })[e.kind] || ['Order updated', 'orange'];
@@ -276,6 +278,8 @@
     // Older cost changes were saved as a second "billed": the server sends the bill before it (prevBill).
     else if (e.kind === 'billed') it = { ...base, icon: 'wallet', tone: 'gold', title: e.prevBill ? 'Product cost updated' : 'Order billed', text: e.prevBill ? `${ref} · ⁦${money(e.prevBill)} → ${money(e.detail)}⁩` : `${ref} · ${money(e.detail)}` };
     else if (e.kind === 'revision_answered') { const [res, reply] = String(e.detail || '').split('|'); it = { ...base, icon: 'wallet', tone: res === 'lowered' ? 'mint' : 'gold', title: 'Cost revision answered', text: `${ref} · ${res === 'lowered' ? 'Cost lowered' : res === 'raised' ? 'Cost changed' : 'Cost kept'}${reply ? ' · ' + reply : ''}` }; }
+    else if (e.kind === 'hold_set') it = { ...base, icon: 'wallet', tone: 'gold', title: 'Waiting for final price', text: `${ref} · Not due yet. We’ll tell you when the final price is ready.` };
+    else if (e.kind === 'hold_released') it = { ...base, icon: 'wallet', tone: 'mint', title: 'Final price ready', text: `${ref} · Now part of your balance.` };
     else if (e.kind === 'item_prices') it = { ...base, icon: 'wallet', tone: 'gold', title: 'Price per product added', text: `${ref} · ⁦${e.detail}⁩` };
     else if (e.kind === 'cancel_fee') it = { ...base, icon: 'wallet', tone: 'red', title: Number(e.detail) > 0 ? 'Cancellation fee added' : 'Cancellation fee removed', text: Number(e.detail) > 0 ? `${ref} · ${money(e.detail)}` : ref };
     else if (e.kind === 'delayed') it = { ...base, icon: 'alert', tone: 'orange', title: 'Order possibly delayed', text: e.detail ? `${ref} · ${e.detail}` : ref };
@@ -647,7 +651,7 @@
         <div><span>Etsy fee</span><span>${o.etsyFee == null ? '<span class="dim">Not entered</span>' : `-${esc(o.currency || 'USD')} ${Number(o.etsyFee).toFixed(2)}`}</span></div>
         <div class="total"><span>You earned <small class="dim">after Etsy fees</small></span><span>${earnedOf(o) == null ? '<span class="dim">Not entered</span>' : esc(money2(earnedOf(o), o))}</span></div>
         <div><span>Total you pay</span><span>${!o.priced ? 'Pending Direct Line' : money(o.price)}</span></div>
-        ${(st => st ? `<div><span>Payment</span><span>${o.status === 'cancelled' && o.paymentId ? '<span class="pay-tag refunded">Refunded</span>' : st === 'paid' ? `<span class="pay-tag paid">Paid</span> ${o.paidFromCredit && !o.paymentId ? '<small class="dim">from your cancellation credit</small>' : `<small class="dim" data-no-i18n>${esc(window.DLPayOrders.day(o.paidAt))}</small>`}` : st === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span> <small class="dim">nothing to send for this order</small>' : '<span class="pay-tag unpaid">Not paid yet</span>') : '<span class="dim">No bill yet</span>'}</span></div>` : '')(window.DLPayOrders.state(o, S.adjustments))}
+        ${(st => st ? `<div><span>Payment</span><span>${o.status === 'cancelled' && o.paymentId ? '<span class="pay-tag refunded">Refunded</span>' : st === 'paid' ? `<span class="pay-tag paid">Paid</span> ${o.paidFromCredit && !o.paymentId ? '<small class="dim">from your cancellation credit</small>' : `<small class="dim" data-no-i18n>${esc(window.DLPayOrders.day(o.paidAt))}</small>`}` : st === 'held' ? `<span class="pay-tag held">Waiting for final price</span> <small class="dim">not due yet</small>` : st === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span> <small class="dim">nothing to send for this order</small>' : '<span class="pay-tag unpaid">Not paid yet</span>') : '<span class="dim">No bill yet</span>'}</span></div>` : '')(window.DLPayOrders.state(o, S.adjustments))}${o.hold && o.status !== 'cancelled' && !o.paymentId ? `<div class="full hold-note"><span>Why</span><span><bdi dir="auto">${esc(o.hold.reason)}</bdi>${o.hold.until ? ` <small class="dim"><span>expected</span> <span data-no-i18n>${esc(window.DLPayOrders.day(o.hold.until))}</span></small>` : ''}</span></div>` : ''}
         ${o.priced && o.quotedUnitPrice != null ? `<div><span><span>Per item</span> <small class="dim" data-no-i18n>× ${esc(o.quantity || 1)}</small></span><span>${money(o.quotedUnitPrice)}</span></div>${o.quotedShipping != null ? `<div><span>Shipping per order</span><span>${money(o.quotedShipping)}</span></div>` : ''}` : o.priced ? `<div><span><span>Per item</span> <small class="dim" data-no-i18n>× ${esc(o.quantity || 1)}</small></span><span>${money(Math.round(o.price / (o.quantity || 1) * 100) / 100)}</span></div>` : ''}
         ${profitOf(o) == null ? '' : `<div><span>Your profit</span><span class="${profitOf(o) > 0 ? 'pos' : profitOf(o) < 0 ? 'neg' : ''}"><b>${money(profitOf(o))}</b></span></div>`}</div>
         ${o.priced && earnedOf(o) == null && o.status !== 'cancelled' ? '<p class="note" style="margin:10px 0 0">Add the Etsy fee, or what Etsy says you earned, to see your profit.</p><button type="button" class="btn btn-sm" data-open-numbers style="margin-top:8px">Add your numbers</button>' : o.priced && notUsd(o) && o.status !== 'cancelled' ? '<p class="note" style="margin:10px 0 0">Profit is only worked out for orders in USD, so this order is not in your profit totals.</p>' : ''}${o.priced || o.revision ? revisionBlock('order', o, o.priced && !['cancelled', 'cancellation_requested', 'delivered'].includes(o.status)) : ''}</section>
@@ -1074,6 +1078,14 @@
       ${list.length > 1 ? `<div class="list-sort">${sortPick('portal-unpaid', UNPAID_SORTS)}</div>` : ''}<div class="po-list read">${list.map(o => `<a class="po-row" href="#/orders" data-open-order="${o.id}"><span class="po-main"><b data-no-i18n>${esc(orderName(o))}</b><small><span data-no-i18n>${esc(window.DLPayOrders.day(window.DLClientStoreMath.dateKey(o)))}</span>${o.buyerName ? ` · <span data-no-i18n>${esc(o.buyerName)}</span>` : ''}</small></span><b class="po-amt">${money(window.DLPayOrders.dueCents(o, S.adjustments) / 100)}</b></a>`).join('')}</div>
       <p class="note" style="margin:10px 0 0">An order shows as paid once Direct Line records your payment for it.</p></details>`;
   }
+  // "Not due yet" (Erwin, 6 Dec 2026): orders on hold while their final price is checked. They are not in Balance due,
+  // Send the total or the checklist; the client gets a notice when the price is final.
+  function heldCard() {
+    const PO = window.DLPayOrders, list = S.orders.filter(o => !o.archived && PO.state(o, S.adjustments) === 'held').sort((a, b) => window.DLClientStoreMath.dateKey(a).localeCompare(window.DLClientStoreMath.dateKey(b)) || a.id - b.id); if (!list.length) return '';
+    return `<section class="card card-pad held-card" data-held-card><h3 class="sec-title">Not due yet: price being checked</h3>
+      <p class="muted">${list.length === 1 ? 'This order is' : 'These orders are'} not part of your balance. Don’t pay for ${list.length === 1 ? 'it' : 'them'} yet: we’ll let you know when the final price is ready.</p>
+      <div class="po-list read">${list.map(o => `<a class="po-row" href="#/orders" data-open-order="${o.id}"><span class="po-main"><b data-no-i18n>${esc(orderName(o))}</b><small><span dir="auto">${esc(o.hold.reason)}</span>${o.hold.until ? ` · <span>expected</span> <span data-no-i18n>${esc(PO.day(o.hold.until))}</span>` : ''}</small></span><span class="pay-tag held">Waiting for final price</span></a>`).join('')}</div></section>`;
+  }
   // Billing details for the receipts of paid bills (Ada needs them for the invoice header).
   function billingCard() {
     const b = S.billing, edit = !S.me.preview && (!b || S.billingEdit), v = k => esc(b?.[k] || '');
@@ -1092,7 +1104,7 @@
      bank transfer, 3 upload the confirmation with the amount filled in from the ticks and the orders attached.
      Typing another amount stops the automatic fill; a note says how it differs from the ticked orders. */
   function payFlow() {
-    if (S.me.preview) return `${unpaidCard()}${S.transfers.length ? `<section class="card card-pad"><h3 class="sec-title">Your transfer confirmations</h3>${confirmationCards()}</section>` : ''}`;
+    if (S.me.preview) return `${unpaidCard()}${heldCard()}${S.transfers.length ? `<section class="card card-pad"><h3 class="sec-title">Your transfer confirmations</h3>${confirmationCards()}</section>` : ''}`;
     const list = unpaidOrders(), PO = window.DLPayOrders, credit = creditCents(), total = toSendCents(), today = localDay(), bank = bankRows();
     const amt = c => (c / 100).toFixed(2);
     const step = (n, title, body) => `<li class="pf-step"><span class="pf-n">${n}</span><div class="pf-body"><h4>${title}</h4>${body}</div></li>`;
@@ -1109,6 +1121,7 @@
         <p class="note full" style="margin:0">Your orders show as paid once Direct Line records your payment.</p></div>`);
     return `<section class="card card-pad pay-flow" id="pay-flow"><h3 class="sec-title">${list.length ? 'Pay for your orders' : 'Pay Direct Line'}</h3>${list.length ? '' : '<p class="muted">You have no unpaid orders. You can still send a payment, for example in advance.</p>'}
       <form id="transfer-form" novalidate><ol class="pf-steps">${ticks}${send}${upload}</ol></form></section>
+      ${heldCard()}
       ${S.transfers.length ? `<section class="card card-pad"><h3 class="sec-title">Your transfer confirmations</h3>${confirmationCards()}</section>` : ''}`;
   }
   // Keeps the total, the Copy button and (until the client types their own) the amount in step with the ticks.

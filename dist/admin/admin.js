@@ -1177,6 +1177,20 @@
     bindCalc();
   }
 
+  // Order on hold (Erwin, 6 Dec 2026; server/order-holds.mjs): the price is still being checked, so the order is not on
+  // the client's bill while it is not paid. The supplier's "wait for the item to measure" ends by itself with the final cost.
+  function holdCard(o) {
+    if (o.status === 'cancelled' || o.archived) return '';
+    const h = o.hold;
+    if (h) return `<section class="card card-pad hold-card" data-hold-card><h3 class="sec-title">On hold <span class="pay-tag held">${h.kind === 'measure' ? 'Waiting for the item' : 'Price being checked'}</span></h3>
+      <p class="hold-why" dir="auto">${esc(h.reason)}</p>${h.until ? `<p class="dim hold-until"><span>Expected:</span> <span data-no-i18n>${esc(window.DLPayOrders.day(h.until))}</span></p>` : ''}
+      <p class="note"><span>${o.paymentId ? 'This order is already paid: the hold is only a note.' : 'Not on the client’s bill until the hold ends. The client sees “Waiting for final price” and the reason.'}</span>${h.kind === 'measure' ? ' <span>It ends by itself when the supplier gives the final cost.</span>' : ''}</p>
+      <button type="button" class="btn btn-sm" data-hold-release="${o.id}">Release hold</button></section>`;
+    return `<details class="hold-add"><summary class="btn btn-sm btn-ghost">Put on hold</summary><form class="form-grid" data-hold-form="${o.id}" novalidate>
+      <label class="field full"><span>Reason <small>the client sees it</small></span><input name="reason" maxlength="300" placeholder="e.g. The final price is still being checked."></label>
+      <label class="field"><span>Expected date <small>optional</small></span><input name="until" type="date"></label>
+      <div class="full form-actions"><button class="btn btn-primary" type="submit">Put on hold</button><p class="form-msg" data-hold-msg></p></div></form></details>`;
+  }
   // "Tell the supplier on WhatsApp" (Erwin, 28 Oct 2026): opens the admin's own WhatsApp with the message written;
   // they choose Ye's chat and press Send (automatic sending needs a WhatsApp Business account).
   const usd2 = n => (Number(n || 0) < 0 ? '-$' : '$') + Math.abs(Number(n || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1254,11 +1268,11 @@
         <label class="field"><span>Fee <small>kept in the client’s price</small></span><span class="money"><input name="commission" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(o.commission||0).toFixed(2)}"></span></label>
         <p class="note full" style="margin:0">Changes only this order. The default fee in Fees &amp; settings and each client’s own fee apply to new orders.</p>
         <div class="full" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn btn-primary" type="submit">Save fee</button><p class="form-msg" data-fees-msg style="margin:0"></p></div></form>`)}
-      <section class="card card-pad"><h3 class="sec-title">Money</h3><div class="money-rows">
+      ${holdCard(o)}<section class="card card-pad"><h3 class="sec-title">Money</h3><div class="money-rows">
         ${o.supplierCost != null ? `<div><span>Supplier total <span class="dim">(from supplier sheet)</span></span><span>${money(o.supplierCost)}</span></div>` : ''}
         <div><span>Product cost <span class="dim">(fee included)</span></span><span>${money(o.productCost)}</span></div><div><span>Shipping fee</span><span>${money(o.shippingFee)}</span></div>
         <div class="total"><span>Client pays</span><span>${money(o.price)}</span></div>
-        <div><span>Payment</span><span>${o.paymentId ? `<span class="pay-tag paid">Paid</span> <small class="dim" data-no-i18n>${esc(window.DLPayOrders.day(o.paidAt))}</small>` : window.DLPayOrders.state(o) === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span>' : '<span class="pay-tag unpaid">Not paid</span>') : '<span class="dim">No bill yet</span>'}</span></div>${o.priceSource === 'saved' ? '<p class="note" style="margin:6px 0 0">Priced automatically from an earlier order of this client (same store, product, variation, country and quantity). The supplier can change the total cost in the sheet.</p>' : ''}
+        <div><span>Payment</span><span>${o.paymentId ? `<span class="pay-tag paid">Paid</span> <small class="dim" data-no-i18n>${esc(window.DLPayOrders.day(o.paidAt))}</small>` : window.DLPayOrders.state(o) === 'held' ? '<span class="pay-tag held">On hold</span> <small class="dim">not on the bill yet</small>' : window.DLPayOrders.state(o) === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span>' : '<span class="pay-tag unpaid">Not paid</span>') : '<span class="dim">No bill yet</span>'}</span></div>${o.priceSource === 'saved' ? '<p class="note" style="margin:6px 0 0">Priced automatically from an earlier order of this client (same store, product, variation, country and quantity). The supplier can change the total cost in the sheet.</p>' : ''}
         <div><span>Customer paid client</span><span>${customerPaid(o)}</span></div><div><span>Client’s profit</span><span class="${o.profit != null && o.profit > 0 ? 'pos' : o.profit != null && o.profit < 0 ? 'neg' : ''}">${needsCost(o) ? 'Pending costs' : o.profit == null ? ((o.currency || 'USD') !== 'USD' && o.earned != null ? '<span class="dim">Not in USD</span>' : '<span class="dim">Needs the Etsy earnings</span>') : money(o.profit)}</span></div></div>
         <div class="split"><div><small>Fee on this order</small><b>${money(o.commission)}</b></div><div><small>We earn</small><b class="pos">${money(o.ourShare)}</b></div></div></section>
       ${UI.activity(events)}`; // history last: what needs doing comes first (Erwin, 7 Nov 2026)
@@ -1455,7 +1469,10 @@
   const dayOf = o => PO.day(window.DLClientStoreMath.dateKey(o));
   // Orders a payment can be for: billed and not paid yet (plus the ones already on this payment), oldest first.
   // A cancellation fee the credit already paid (paidFromCredit) is paid: not in the list and not owed (7 Nov 2026).
-  const payableOrders = (clientId, paymentId = null) => S.orders.filter(o => o.clientId === clientId && !o.archived && (paymentId && o.paymentId === paymentId || !o.paymentId && !o.paidFromCredit && PO.dueCents(o, balanceAdjustments) > 0)).sort(oldestFirst);
+  const payableOrders = (clientId, paymentId = null) => S.orders.filter(o => o.clientId === clientId && !o.archived && (paymentId && o.paymentId === paymentId || !o.paymentId && !o.paidFromCredit && !PO.held(o) && PO.dueCents(o, balanceAdjustments) > 0)).sort(oldestFirst);
+  // Orders on hold (6 Dec 2026): price still being checked, not due yet. Shown under the checklist, greyed, can't be ticked.
+  const heldOrders = clientId => S.orders.filter(o => o.clientId === clientId && !o.archived && PO.held(o)).sort(oldestFirst);
+  const heldList = clientId => { const l = heldOrders(clientId); return l.length ? `<div class="po-held" data-po-held><p class="po-held-h"><b>On hold, not due yet</b> <small>price still being checked: leave these out of the payment</small></p>${l.map(o => `<div class="po-row po-row-held" aria-disabled="true"><input type="checkbox" disabled aria-label="On hold"><span class="po-main"><b data-no-i18n dir="auto">${esc(orderName(o))}</b><small><span data-no-i18n>${esc(dayOf(o))}</span> · <span data-no-i18n dir="auto">${esc(o.hold.reason)}</span>${o.hold.until ? ` · <span>expected</span> <span data-no-i18n>${esc(PO.day(o.hold.until))}</span>` : ''}</small></span><span class="pay-tag held">On hold</span><b class="po-amt" data-no-i18n>${money(o.price)}</b></div>`).join('')}</div>` : ''; };
   // A new payment: the client's credit (balance lower than their unpaid orders) is taken off, as in the client's pay box.
   // Credit still on the account for the Cancelled orders box, worked out like the client's pay box: unpaid orders plus the
   // cancellation fees nobody paid yet (fees the credit already took are paid), minus the balance (6 Nov 2026).
@@ -1463,7 +1480,7 @@
   const clientCredit = c => PO.creditCents(payableOrders(c.id).reduce((n, o) => n + PO.dueCents(o, balanceAdjustments), 0), c.outstanding || 0);
   function poList(clientId, { paymentId = null, checked = [], amount = 0, compare = true, all = false, credit = 0 } = {}) {
     const orders = all ? S.orders.filter(o => o.clientId === clientId && !o.archived && o.status !== 'cancelled').sort(oldestFirst) : payableOrders(clientId, paymentId);
-    return PO.checklist({ orders, checked: new Set(checked), adjustments: balanceAdjustments, orderName, dateOf: dayOf, esc, amount, compare, credit, empty: all ? 'No orders yet.' : 'No billed orders are waiting for payment.' });
+    return PO.checklist({ orders, checked: new Set(checked), adjustments: balanceAdjustments, orderName, dateOf: dayOf, esc, amount, compare, credit, empty: all ? 'No orders yet.' : 'No billed orders are waiting for payment.' }) + (all ? '' : heldList(clientId));
   }
   const pendingTransfer = () => transferProofs.find(t => t.id === S.drawer?.transferId && t.status === 'pending');
   // Paid / not paid at a glance, and payments that still need their orders ticked.
@@ -2103,6 +2120,7 @@
       return;
     }
     // "Cancelled" in the status row and "Approve cancellation…" open the cancel window (fees per order, 8 Nov 2026).
+    const hr=t.closest('[data-hold-release]');if(hr){hr.disabled=true;try{await api('/admin/orders/'+hr.dataset.holdRelease+'/hold',{method:'POST',body:{release:true}});await loadAll();renderKpis();renderList();refreshDrawer();toast('Hold released. The order is on the client’s bill again.');}catch(ex){toast(ex.message);hr.disabled=false;}return;}
     const cw=t.closest('[data-cancel-window]');if(cw){openCancelWindow([Number(cw.dataset.cancelWindow)]);return;}
     // Cost revision: keep the price (with the optional reply).
     const rkp=t.closest('[data-rev-keep-product]');if(rkp){const f=rkp.closest('form');rkp.disabled=true;try{await api('/admin/products/'+rkp.dataset.revKeepProduct+'/cost-revision',{method:'POST',body:{action:'keep',reply:f.revReply.value}});await loadAll();renderTab();toast('Price kept. The client was told.');}catch(ex){rkp.disabled=false;toast(ex.message);}return;}
@@ -2194,6 +2212,14 @@
       if (adf.role.value !== adf.dataset.was && !confirm(adf.role.value === 'supplier' ? 'Make this login a supplier login? It is signed out at once and from then on only sees the supplier portal.' : 'Make this login an ADMIN? It gets full access, including our fees and client prices.')) return;
       b.disabled = true;
       try { await api('/admin/users/' + adf.dataset.adminForm, { method: 'POST', body: { name: adf.name.value, username: adf.username.value.trim(), position: adf.position.value, role: adf.role.value, ...(adf.owner && !adf.owner.disabled ? { owner: adf.owner.checked } : {}), active: adf.active.value === 'true', ...(adf.password.value ? { password: adf.password.value } : {}) } }); adf.remove(); document.activeElement?.blur(); await loadAll(); renderList(); toast('Saved.'); }
+      catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; b.disabled = false; }
+      return;
+    }
+    const hf = e.target.closest('[data-hold-form]');
+    if (hf) {
+      e.preventDefault();
+      const b = $('[type=submit]', hf), m = $('[data-hold-msg]', hf); if (b.disabled) return; b.disabled = true; m.textContent = ''; m.className = 'form-msg';
+      try { await api('/admin/orders/' + hf.dataset.holdForm + '/hold', { method: 'POST', body: { reason: hf.reason.value, until: hf.until.value } }); await loadAll(); renderKpis(); renderList(); refreshDrawer(); toast('Order on hold. It is not on the client’s bill until you release it.'); }
       catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; b.disabled = false; }
       return;
     }

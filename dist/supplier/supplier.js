@@ -948,6 +948,10 @@
 
   // ---------- phase 3: product quotes and price requests ----------
   Object.assign(ZH, {
+    // Wait for the item to measure (6 Dec 2026).
+    'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '需要商品先到仓库测量和称重。在您给出最终成本之前，不会向客户收取此订单的费用。',
+    'Expected date (optional)': '预计日期（可选）', 'Waiting for the item': '等待商品到货', 'Expected': '预计', 'Saved. The order waits for the item.': '已保存。订单等待商品到货。',
+    'Give the final cost once the item is measured and weighed.': '商品测量和称重后，请填写最终成本。',
     'Quotes': '询价', 'Price requests': '降价请求', 'Product quotes': '商品询价',
     'Clients ask Direct Line what a new product would cost. Answer with your price; Direct Line passes it on.': '客户向 Direct Line 询问新商品的价格。请填写您的价格，Direct Line 会转告客户。',
     'A client asks for a lower cost. Accept with a new cost, or keep the price and say why.': '客户请求降低成本。可以接受并填写新成本，或保持价格并说明原因。',
@@ -1004,17 +1008,20 @@
 
   // Price requests
   function reqCard(r) {
-    const key = r.kind + r.id, choice = S.rChoice[key] || 'accept', isOrder = r.kind === 'order';
+    const key = r.kind + r.id, choice = S.rChoice[key] || 'accept', isOrder = r.kind === 'order', canWait = isOrder && !r.wait;
     const now = isOrder ? (r.costNow == null ? '—' : money(r.costNow)) : (r.answer?.price ? (r.answer.price.includes('\n') ? r.answer.price : '$' + r.answer.price) : '—');
     return `<article class="card sp-rcard"><div class="sp-rtop">${pic(isOrder ? r.photo : r.photos?.[0])}<div class="sp-rinfo">
         <small class="muted">${t(isOrder ? 'Order' : 'Product')} <b>${esc(r.ref)}</b> · ${esc(r.client)}${isOrder && r.askedAt ? ' · ' + t('Asked') + ' ' + esc(fmtDay(r.askedAt)) : ''}</small>
         <h3 class="pre">${esc(isOrder ? r.product : r.name)}</h3>${!isOrder && r.variant ? `<p class="muted">${esc(r.variant)}</p>` : ''}
-        <dl class="sp-rkv"><div><dt>${t(isOrder ? 'Cost now' : 'Price now')}</dt><dd class="pre"><b>${esc(now)}</b></dd></div><div><dt>${t('Competitor price')}</dt><dd><b>${esc(r.competitor || '—')}</b></dd></div></dl></div></div>
+        <dl class="sp-rkv"><div><dt>${t(isOrder ? 'Cost now' : 'Price now')}</dt><dd class="pre"><b>${esc(now)}</b></dd></div><div><dt>${t('Competitor price')}</dt><dd><b>${esc(r.competitor || '—')}</b></dd></div></dl>
+        ${r.wait ? `<p class="sp-wait sp-waititem"><b>${t('Waiting for the item')}</b>${r.wait.until ? ` · ${t('Expected')} <b>${esc(fmtDay(Date.parse(r.wait.until + 'T12:00:00Z') / 1000))}</b>` : ''}. ${t('Give the final cost once the item is measured and weighed.')}</p>` : ''}</div></div>
       <form class="sp-reqform" data-req="${r.kind}:${r.id}" novalidate>
         <div class="sp-choices"><label class="sp-choice${choice === 'accept' ? ' on' : ''}"><input type="radio" name="action" value="accept" data-rchoice="${key}"${choice === 'accept' ? ' checked' : ''}><span><b>${t('Accept with a new cost')}</b><small>${t('The new cost is billed to the client right away (a higher cost waits for Direct Line).')}</small></span></label>
-          <label class="sp-choice${choice === 'keep' ? ' on' : ''}"><input type="radio" name="action" value="keep" data-rchoice="${key}"${choice === 'keep' ? ' checked' : ''}><span><b>${t('Keep the price')}</b><small>${t('Say why. Direct Line sends your reason to the client.')}</small></span></label></div>
+          <label class="sp-choice${choice === 'keep' ? ' on' : ''}"><input type="radio" name="action" value="keep" data-rchoice="${key}"${choice === 'keep' ? ' checked' : ''}><span><b>${t('Keep the price')}</b><small>${t('Say why. Direct Line sends your reason to the client.')}</small></span></label>
+          ${canWait ? `<label class="sp-choice${choice === 'wait' ? ' on' : ''}"><input type="radio" name="action" value="wait" data-rchoice="${key}"${choice === 'wait' ? ' checked' : ''}><span><b>${t('Wait for the item')}</b><small>${t('Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.')}</small></span></label>` : ''}</div>
         ${choice === 'accept' ? (isOrder ? `<label class="sp-f sp-narrowf"><span>${t('New total cost (USD)')}</span><span class="sp-money"><span>$</span><input name="cost" inputmode="decimal" placeholder="0.00"></span></label>`
           : `<label class="sp-f sp-narrowf"><span>${t('New price per item (USD)')}</span><textarea name="price" rows="1" placeholder="0.00"></textarea><small class="muted">${t('Several prices? One per line, e.g. Small: 3.20')}</small></label>`)
+          : choice === 'wait' && canWait ? `<label class="sp-f sp-narrowf"><span>${t('Expected date (optional)')}</span><input name="until" type="date"></label>`
           : `<label class="sp-f"><span>${t('Reason')}</span><input name="reason" maxlength="300" placeholder="${esc(t('e.g. the factory price went up'))}"></label>`}
         ${formErr('r' + key)}<div><button type="submit" class="btn btn-primary">✓ ${t('Send answer')}</button></div></form></article>`;
   }
@@ -1024,10 +1031,10 @@
     const body = S.rtab === 'waiting' ? R.waiting.map(r => `<article class="card sp-rcard"><div class="sp-rtop">${pic(r.photo)}<div class="sp-rinfo"><small class="muted">${t('Order')} <b>${esc(r.ref)}</b> · ${esc(r.client)}</small><h3 class="pre">${esc(r.product)}</h3>
           <p class="sp-wait">${t('You offered')} <b>${money(r.offered)}</b>. ${t('Direct Line is checking it.')}</p></div></div></article>`)
       : S.rtab === 'answered' ? [`<section class="card sp-card"><div class="sp-table-wrap"><table class="sp-table"><tbody>${R.answered.map(a => `<tr><td><b>${esc(a.ref)}</b><small>${esc(a.name)}</small></td><td>${esc(resultText(a))}${a.reply ? `<small>${esc(a.reply)}</small>` : ''}</td><td class="num">${esc(fmtDay(a.answeredAt))}</td></tr>`).join('')}</tbody></table></div></section>`]
-      : R.toAnswer.map(reqCard);
+      : S.rtab === 'waititem' ? (R.waitItem || []).map(reqCard) : R.toAnswer.map(reqCard);
     const empty = S.rtab === 'answered' ? !R.answered.length : !body.length;
     return `<div class="sp-head"><div><h1>${t('Price requests')}</h1><p class="sp-intro">${t('A client asks for a lower cost. Accept with a new cost, or keep the price and say why.')}</p></div></div>
-      ${subTabs('rtab', [['answer', 'To answer', R.toAnswer.length, true], ['waiting', 'Waiting for Direct Line', R.waiting.length], ['answered', 'Answered', R.answered.length]])}
+      ${subTabs('rtab', [['answer', 'To answer', R.toAnswer.length, true], ...((R.waitItem || []).length || S.rtab === 'waititem' ? [['waititem', 'Waiting for the item', (R.waitItem || []).length]] : []), ['waiting', 'Waiting for Direct Line', R.waiting.length], ['answered', 'Answered', R.answered.length]])}
       <div class="sp-rlist">${empty ? `<p class="sp-empty">${t(S.rtab === 'answer' ? 'Nothing to answer.' : 'Nothing here yet.')}</p>` : body.join('')}</div>`;
   }
   async function sendQuote(form) {
@@ -1043,8 +1050,8 @@
     const [kind, id] = form.dataset.req.split(':'), key = kind + id, b = $('[type=submit]', form), action = S.rChoice[key] || 'accept';
     if (b.disabled) return; b.disabled = true; delete S.formErr['r' + key];
     try {
-      const r = await api(`/supplier/price-requests/${kind}/${id}`, { method: 'POST', body: { action, cost: form.cost?.value || '', price: form.price?.value || '', reason: form.reason?.value || '' } });
-      delete S.rChoice[key]; S.requests = await api('/supplier/price-requests'); toast(r.waiting ? t('Waiting for Direct Line') : t('Sent')); pollAlerts();
+      const r = await api(`/supplier/price-requests/${kind}/${id}`, { method: 'POST', body: { action, cost: form.cost?.value || '', price: form.price?.value || '', reason: form.reason?.value || '', until: form.until?.value || '' } });
+      delete S.rChoice[key]; S.requests = await api('/supplier/price-requests'); toast(r.wait ? t('Saved. The order waits for the item.') : r.waiting ? t('Waiting for Direct Line') : t('Sent')); pollAlerts();
     } catch (e) { S.formErr['r' + key] = e.message; }
     rerenderOrders();
   }

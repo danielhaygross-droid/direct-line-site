@@ -21,6 +21,7 @@ import { REFUND_SCHEMA, refundedTotal, cancelledSummary, addRefund, withCreditPa
 import { cancelledTotals, moneyMonths } from './money-overview.mjs';
 import { itemCostList, itemPrices } from './item-costs.mjs';
 import { REVISION_SCHEMA, withRevisions, requestRevision, answerOrder, productRequoted, keepProduct } from './cost-revisions.mjs';
+import { HOLD_SCHEMA, holdOut, setHold, releaseHold } from './order-holds.mjs';
 import { PAYMENT_ORDER_SCHEMA, orderIdList, checkOrders, setPaymentOrders, paymentOrderIds, withPaid, paidOrders, dropTakenOrders } from './payment-orders.mjs';
 
 import { STATUS_SCHEMA, changeStatus, balanceAdjustments, statusAt } from './order-status.mjs';
@@ -240,7 +241,7 @@ SCHEMA.push(`CREATE TABLE IF NOT EXISTS payment_edits (
   id SERIAL PRIMARY KEY, payment_id INTEGER NOT NULL REFERENCES client_payments(id), field TEXT NOT NULL,
   old_value TEXT NOT NULL DEFAULT '', new_value TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
 // Which orders each payment is for (payment-orders.mjs).
-SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REVISION_SCHEMA, ...PAY_REMINDER_SCHEMA, ...SUPPLIER_REMINDER_SCHEMA);
+SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REVISION_SCHEMA, ...HOLD_SCHEMA, ...PAY_REMINDER_SCHEMA, ...SUPPLIER_REMINDER_SCHEMA);
 // Supplier logins (supplier portal phase 1, 14 Nov 2026): the role list gets 'supplier'.
 SCHEMA.push('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check',
   "ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','client','supplier'))", ...SUPPLIER_SCHEMA);
@@ -495,6 +496,8 @@ function orderOut(r) {
     ourShare: round2(Number(r.commission || 0)),
     reshipmentOf:r.reshipment_of==null?null:Number(r.reshipment_of),lastTrackingUpdateAt:r.last_tracking_update_at==null?null:Number(r.last_tracking_update_at),claimEligibility:claimEligibility(r),notes: r.notes, status: r.status, deliveredAt: r.delivered_at == null ? null : Number(r.delivered_at), cancellationReason: r.cancellation_reason || '', cancellationPreviousStatus: r.cancellation_previous_status || '', editLocked: !!r.edit_locked, source: r.source || '',
     sheetSyncStatus: r.sheet_sync_status || 'waiting',
+    // On hold (6 Dec 2026, order-holds.mjs): the price is still being checked; not part of the bill while not paid.
+    hold: holdOut(r),
     sheetSyncedAt: r.sheet_synced_at == null ? null : Number(r.sheet_synced_at),
     sheetSyncError: r.sheet_sync_error || '',
     // Supplier's total for the whole order (product + shipping), from the supplier Work Queue. Admin only.
@@ -512,6 +515,7 @@ const CLIENT_HIDDEN = ['addressChangedAt', 'itemCosts', 'commission', 'supplierS
 function clientOrder(o) {
   const out = { ...o, priced: o.productCost != null || o.shippingFee != null || o.quotedUnitPrice != null };
   for (const k of CLIENT_HIDDEN) delete out[k];
+  if (out.hold) out.hold = { kind: out.hold.kind, reason: out.hold.reason, until: out.hold.until, at: out.hold.at }; // never who set it
   return out;
 }
 // Adds message counts to orders: messages, unread (for the viewer's side).
@@ -741,17 +745,20 @@ async function clientSummary(DB, clientId, settings) {
   const o = await DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(price),0) AS billed, COALESCE(SUM(commission),0) AS commission, COALESCE(SUM(LEAST(supplier_share, commission)),0) AS supplier, COALESCE(SUM(selling_price - price) FILTER (WHERE selling_price IS NOT NULL),0) AS profit FROM client_orders WHERE client_id = ? AND status <> 'cancelled'").bind(clientId).first();
   const p = await DB.prepare('SELECT COALESCE(SUM(amount),0) AS paid FROM client_payments WHERE client_id = ? AND NOT archived').bind(clientId).first();
   const performance=await clientPerformance(DB,clientId);
-  const billed = performance.totals.billed, paid = round2(p.paid), refunded = await refundedTotal(DB, clientId);
+  const paid = round2(p.paid), refunded = await refundedTotal(DB, clientId);
   const commission = round2(o.commission), supplierShare = 0;
   // Our fee kept on paid cancelled orders is ours too (Erwin, 4 Nov 2026: "accurate countings on our profit").
   const kept = round2((await DB.prepare(`SELECT COALESCE(SUM(amount),0) AS n FROM client_balance_adjustments WHERE client_id = ? AND kind = '${KEPT_FEE}'`).bind(clientId).first())?.n);
   // Account statement (Erwin, 12 Nov 2026: "the money flows are all over the place"; Ada's sums did not match the admin).
   // parts: what the bill is made of (orders + cancellation fees + other changes = billed, so the lines always add up).
   // supplier (admin only): the same statement without our fee, which is how the supplier sheet counts.
-  const rows = (await DB.prepare("SELECT id, price, commission, supplier_cost FROM client_orders WHERE client_id = ? AND status <> 'cancelled' AND price > 0").bind(clientId).all()).results || [];
+  const allRows = (await DB.prepare("SELECT id, price, commission, supplier_cost, hold_kind FROM client_orders WHERE client_id = ? AND status <> 'cancelled' AND price > 0").bind(clientId).all()).results || [];
   const kinds = new Map(((await DB.prepare('SELECT kind, COALESCE(SUM(amount),0) AS n FROM client_balance_adjustments WHERE client_id = ? GROUP BY kind').bind(clientId).all()).results || []).map(r => [r.kind, Number(r.n)]));
   const supOf = r => Math.max(0, r.supplier_cost == null ? Number(r.price) - Number(r.commission || 0) : Number(r.supplier_cost));
-  const paidIds = await paidOrders(DB, clientId), supFees = round2(kinds.get('cancellation_fee') || 0), fees = round2(supFees + kept);
+  // Orders on hold and not paid (order-holds.mjs, 6 Dec 2026) are not billed yet: their price is still being checked.
+  const paidIds = await paidOrders(DB, clientId), heldRows = allRows.filter(r => r.hold_kind && !paidIds.has(Number(r.id))), rows = allRows.filter(r => !heldRows.includes(r));
+  const held = { count: heldRows.length, amount: round2(heldRows.reduce((n, r) => n + Number(r.price), 0)) }, billed = round2(performance.totals.billed - held.amount);
+  const supFees = round2(kinds.get('cancellation_fee') || 0), fees = round2(supFees + kept);
   const ordersBilled = round2(rows.reduce((n, r) => n + Number(r.price), 0)), other = round2(billed - ordersBilled - fees);
   const supOrders = round2(rows.reduce((n, r) => n + supOf(r), 0)), ourPaid = round2(rows.reduce((n, r) => n + (paidIds.has(Number(r.id)) ? Number(r.price) - supOf(r) : 0), 0) + kept);
   const supBilled = round2(supOrders + supFees + other), supReceived = round2(paid - refunded - ourPaid);
@@ -762,7 +769,7 @@ async function clientSummary(DB, clientId, settings) {
   const subPaid = round2(Math.max(0, sub.total - Math.max(0, outstanding))), supRecv = round2(supReceived - subPaid);
   const parts = { orders: ordersBilled, fees, other, subscription: sub.total, subscriptionMonths: sub.months, subscriptionIls: sub.ils };
   const supplier = { orders: supOrders, fees: supFees, other, billed: supBilled, received: supRecv, ourFee: round2(ourPaid + subPaid), subscriptionPaid: subPaid, balance: round2(supBilled - supRecv) };
-  return { orders: Number(o.n), billed: billedAll, paid, refunded, outstanding, parts, supplier, commission, supplierShare, keptFees: kept, ourShare: round2(commission - supplierShare + kept), clientProfit: performance.totals.profit };
+  return { orders: Number(o.n), billed: billedAll, paid, refunded, outstanding, parts, held, supplier, commission, supplierShare, keptFees: kept, ourShare: round2(commission - supplierShare + kept), clientProfit: performance.totals.profit };
 }
 
 // One line per client for the supplier sheet's Billing tab (Ada, 13 Nov 2026: "why do I get the feeling that things are
@@ -1044,6 +1051,13 @@ async function routePortal(request, url, ctx, meta) {
     const kind = askRevision[1] === 'orders' ? 'order' : 'product', id = Number(askRevision[2]);
     try { await requestRevision(DB, kind, id, who.clientId, await readBody(request)); } catch (e) { return json({ ok: false, error: e.message }, e.status || 400); }
     const sync = (kind === 'order' ? syncPortalOrderToGoogleSheet(DB, env, id) : syncQuoteRow(DB, env, id)).catch(e => console.error('Cost revision sheet sync failed', e)); if (waitUntil) waitUntil(sync); else await sync;
+    return json({ ok: true });
+  }
+  // Order on hold (6 Dec 2026): the admin holds an order with a reason the client sees, or releases it.
+  const holdRoute = /^\/admin\/orders\/(\d+)\/hold$/.exec(path);
+  if (holdRoute && method === 'POST' && who.admin) {
+    const id = Number(holdRoute[1]), body = await readBody(request);
+    try { if (body.release) await releaseHold(DB, id); else await setHold(DB, id, { kind: body.kind === 'measure' ? 'measure' : 'admin', reason: body.reason, until: body.until, by: 'admin' }); } catch (e) { return json({ ok: false, error: e.message }, e.status || 400); }
     return json({ ok: true });
   }
   const answerRevision = /^\/admin\/(orders|products)\/(\d+)\/cost-revision$/.exec(path);
