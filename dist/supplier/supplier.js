@@ -707,7 +707,7 @@
             ${f(t('Cost per product (USD)'), cellBox(o, 'itemCosts'))}${f(t('Tracking number'), cellBox(o, 'tracking') + warnLine(o))}
             ${cx ? '' : f(t('Courier'), cellBox(o, 'courier')) + f(t('Delayed? + reason'), cellBox(o, 'delayed'))}${f(t('Domestic express tracking'), cellBox(o, 'domestic'))}</div></section>
       </div>
-      <div class="sp-dfoot">${savedLine(o)}<span class="sp-dbtns"><button type="button" class="btn" data-close>${S.returnTo ? '← ' + t('Back') : t('Close')}</button><button type="button" class="btn btn-dark" data-next>${t('Next order')} ${ICON.next}</button></span></div>`;
+      <div class="sp-dfoot">${savedLine(o)}<span class="sp-dbtns"><button type="button" class="btn" data-close>${S.returnTo ? '← ' + t('Back') : t('Close')}</button>${S.float ? '' : `<button type="button" class="btn btn-dark" data-next>${t('Next order')} ${ICON.next}</button>`}</span></div>`;
   }
   function drawerFill() {
     const d = $('#sp-drawer'), o = S.queue?.orders.find(x => x.id === S.drawer); if (!d || !o) return;
@@ -715,17 +715,20 @@
     d.innerHTML = drawerHTML(o); $('.sp-dbody', d).scrollTop = y;
     if (keep) { const el = d.querySelector(`[data-f="${keep}"]`); if (el) { if (el.value !== val) el.value = val; el.focus(); } }
   }
-  function openDrawer(id) {
-    S.drawer = id; S.photo = 0;
+  // Floating window (Erwin, 6 Dec 2026): an order opened from another page (an alert, a reminder) opens as a window over
+  // that page (a sheet from the bottom on phones) instead of jumping to Orders; closing it leaves the page as it was.
+  function openDrawer(id, float = false) {
+    S.drawer = id; S.photo = 0; S.float = float;
     let d = $('#sp-drawer');
     if (!d) { document.body.insertAdjacentHTML('beforeend', '<div class="sp-scrim" data-close></div><aside id="sp-drawer" class="sp-drawer" role="dialog" aria-modal="true"></aside>'); d = $('#sp-drawer'); }
+    d.classList.toggle('sp-floating', float); $('.sp-scrim')?.classList.toggle('sp-float', float);
     drawerFill(); document.body.classList.add('sp-noscroll'); $('[data-close]', d)?.focus();
   }
   // Back to where you were (Erwin, 6 Dec 2026): an order opened from another page (an alert, a reminder) closes back to
   // that page at the same place, not to the Orders list.
   function backHere() { if (S.page !== 'orders') S.returnTo = { hash: location.hash || '#' + S.page, y: window.scrollY }; }
   function closeDrawer() {
-    S.drawer = null; S.cxlNo = null; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll');
+    S.drawer = null; S.cxlNo = null; S.float = false; $('#sp-drawer')?.remove(); $('.sp-scrim')?.remove(); document.body.classList.remove('sp-noscroll');
     const r = S.returnTo; S.returnTo = null;
     if (r && r.hash !== location.hash) { S.restoreY = r.y; location.hash = r.hash; }
   }
@@ -839,6 +842,11 @@
     $('.sp-bell')?.removeAttribute('open');
     if (kind === 'reminder') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('.sp-rems')?.classList.add('flash'); setTimeout(() => $('.sp-rems')?.classList.remove('flash'), 1200); return; }
     const isOrder = kind === 'order' || kind === 'cancel';
+    if (isOrder && location.hash !== '#orders') {
+      (async () => { try { if (!S.queue) S.queue = await api('/supplier/orders'); } catch (e) { /* open it on Orders instead */ }
+        if (S.queue?.orders.some(o => o.id === id)) openDrawer(id, true); else { S.openAfter = id; backHere(); location.hash = 'orders'; } })();
+      return;
+    }
     if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { backHere(); location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
     if (location.hash !== '#' + page) location.hash = page;
   }
@@ -945,7 +953,7 @@
     const d = e.target.closest?.('[data-rem-done]');
     if (d) { d.disabled = true; api('/supplier/reminders/' + d.dataset.remDone + '/done', { method: 'POST', body: {} }).then(() => { S.reminders.open = S.reminders.open.filter(r => r.id !== Number(d.dataset.remDone)); if (S.alerts) S.alerts.reminders = S.reminders.open.length; const w = $('.sp-rems-wrap'); if (w) w.outerHTML = remindersHTML(); const b = $('.sp-bell'); if (b && !b.open) b.outerHTML = bellHTML(); }).catch(x => { d.disabled = false; toast(x.message); }); return; }
     const ro = e.target.closest?.('[data-rem-order]');
-    if (ro) { const ref = ro.dataset.remOrder.toLowerCase(), o = S.queue?.orders.find(x => x.ref.replace(/^#/, '').toLowerCase() === ref); if (o) { if (S.page !== 'orders') { S.openAfter = o.id; backHere(); location.hash = 'orders'; } else openDrawer(o.id); } else { S.page = 'orders'; S.q = ro.dataset.remOrder; S.tab = 'all'; if (location.hash !== '#orders') location.hash = 'orders'; else render(); } return; }
+    if (ro) { const ref = ro.dataset.remOrder.toLowerCase(), o = S.queue?.orders.find(x => x.ref.replace(/^#/, '').toLowerCase() === ref); if (o) openDrawer(o.id, S.page !== 'orders'); else { S.page = 'orders'; S.q = ro.dataset.remOrder; S.tab = 'all'; if (location.hash !== '#orders') location.hash = 'orders'; else render(); } return; }
     const ok = e.target.closest?.('[data-cxl-ok]');
     if (ok) { if (!confirm(t('Cancel this order? The client is told right away.'))) return; cancelAnswer(Number(ok.dataset.cxlOk), { accept: true, fee: ($('[data-cxl-fee]')?.value || '').trim() }, ok); return; }
     const on = e.target.closest?.('[data-cxl-open-no]'); if (on) { S.cxlNo = Number(on.dataset.cxlOpenNo); drawerFill(); $('[data-cxl-why]')?.focus(); return; }
@@ -1086,7 +1094,7 @@
     if (S.restoreY != null) { window.scrollTo(0, S.restoreY); if (!S.restoreT) S.restoreT = setTimeout(() => { S.restoreY = null; S.restoreT = null; }, 1500); }
     bindPassword();
     if (S.page === 'calculator') mountCalculator();
-    if (drawer && S.page === 'orders') openDrawer(drawer);
+    if (drawer && (S.page === 'orders' || S.float)) openDrawer(drawer, S.float && S.page !== 'orders');
     else if (S.openAfter && S.page === 'orders' && S.queue?.orders.some(o => o.id === S.openAfter)) { const id = S.openAfter; S.openAfter = null; openDrawer(id); }
   }
   async function load() {

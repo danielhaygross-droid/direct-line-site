@@ -107,6 +107,11 @@
     $('.sp-bell')?.removeAttribute('open');
     if (kind === 'reminder') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('.sp-rems')?.classList.add('flash'); setTimeout(() => $('.sp-rems')?.classList.remove('flash'), 1200); return; }
     const isOrder = kind === 'order' || kind === 'cancel';
+    if (isOrder && location.hash !== '#orders') {
+      (async () => { try { if (!S.queue) S.queue = await api('/supplier/orders'); } catch (e) { /* open it on Orders instead */ }
+        if (S.queue?.orders.some(o => o.id === id)) openDrawer(id, true); else { S.openAfter = id; backHere(); location.hash = 'orders'; } })();
+      return;
+    }
     if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { backHere(); location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
     if (location.hash !== '#' + page) location.hash = page;
   }

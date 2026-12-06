@@ -72,6 +72,22 @@ try {
   assert.ok(!('cancelReply' in cl), 'client never gets the supplier answer');
   assert.ok(!JSON.stringify(ok(await call('/notifications', 'GET', null, client))).includes('Ada'), 'client bell has no supplier');
 
+  // ---- 1b. Floating window (6 Dec 2026): an order opened from the bell on another page opens over that page ----
+  for (const [lang, w] of [['en', 1440], ['zh', 390]]) {
+    const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('float-' + lang + w + ': ' + e.message));
+    await page.goto(`${base}/supplier/?lang=${lang}#quotes`); await page.waitForSelector('.sp-bell summary'); await page.waitForTimeout(400);
+    await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${A.id}"]`).click();
+    await page.waitForSelector('#sp-drawer.sp-floating');
+    assert.match(await page.evaluate(() => location.hash), /quotes/, 'stays on the page under the window');
+    const box = await page.locator('#sp-drawer').boundingBox();
+    if (w >= 700) assert.ok(box.x > 40 && box.x + box.width < w - 40, 'window in the middle'); else assert.ok(box.y > 40, 'sheet from the bottom');
+    assert.equal(await page.locator('#sp-drawer [data-next]').count(), 0, 'no Next order in the window');
+    await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-floating.png`) });
+    await page.locator('#sp-drawer .sp-dfoot [data-close]').click(); await page.waitForTimeout(300);
+    assert.equal(await page.locator('#sp-drawer').count(), 0, 'closed'); assert.match(await page.evaluate(() => location.hash), /quotes/, 'still on the page');
+    await ctx.close(); console.log('PASS floating window', lang, w);
+  }
+
   // ---- 2. Supplier UI: accept A with a fee from the order panel ----
   for (const [lang, w, act] of [['en', 1440, true], ['zh', 390, false], ['en', 390, false], ['zh', 1440, false]]) {
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('sup-' + lang + w + ': ' + e.message));
