@@ -119,6 +119,10 @@ try {
     // Drawer.
     await page.click('[data-tab=new]').catch(() => {});
     await page.locator(`${scope}[data-row="${multi}"] [data-open]`).first().click(); await page.waitForSelector('#sp-drawer .sp-dbody');
+    // Every order opens as the floating window (6 Dec 2026), with Next order kept on the Orders page.
+    assert.equal(await page.locator('#sp-drawer.sp-floating').count(), 1, tag + ': floating window'); assert.equal(await page.locator('#sp-drawer [data-next]').count(), 1, tag + ': Next order');
+    await page.waitForTimeout(300); const fb = await page.locator('#sp-drawer').boundingBox();
+    if (w > 700) assert.ok(Math.abs(fb.x + fb.width / 2 - w / 2) < 4, tag + ': centred'); else assert.ok(fb.width >= w - 2 && fb.y > 40, tag + ': a sheet from the bottom');
     const dt = flat(await page.locator('#sp-drawer').innerText());
     assert.match(dt, lang === 'en' ? /Download all photos \(zip\)/ : /下载全部图片/); assert.match(dt, /Sam Buyer/);
     await page.screenshot({ path: path.join(out, `${tag}-drawer.png`) });

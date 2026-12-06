@@ -535,3 +535,5 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .po-row-held .po-main small,.held-card .po-main small{white-space:normal;overflow:visible;text-overflow:clip;display:block}
 /* Back to where you were in a side panel (order-ui.js, 6 Dec 2026) */
 .drawer-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 6px;border:0;background:none;color:var(--gold-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0;max-width:100%}.drawer-back bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}[data-theme=dark] .drawer-back{color:var(--gold)}[dir=rtl] .drawer-back svg{transform:scaleX(-1)}.drawer-back:hover{text-decoration:underline}
+/* Client portal: every panel is the floating window (6 Dec 2026); it closes at once instead of sliding off to the side. */
+html[data-panels=float] .drawer:not(.open){transition:none}
