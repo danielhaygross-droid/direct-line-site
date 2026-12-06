@@ -151,7 +151,6 @@
     if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast('Copied.'); } catch (ex) { /* no clipboard */ } return; }
     if (!d.el.contains(t)) return;
     if (t.closest('[data-close-drawer]')) { d.close(); return; }
-    if (t.closest('[data-back]') && S.drawer?.back) { openClient(S.drawer.back); return; }
     const pr = t.closest('[data-photo-remove]');
     if (pr) {
       if (!pr.dataset.armed) { pr.dataset.armed = '1'; pr.classList.add('confirm'); pr.textContent = 'Remove?'; setTimeout(() => { if (pr.isConnected) { delete pr.dataset.armed; pr.classList.remove('confirm'); pr.textContent = '×'; } }, 4000); return; }

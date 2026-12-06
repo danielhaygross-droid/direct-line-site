@@ -107,7 +107,7 @@
     $('.sp-bell')?.removeAttribute('open');
     if (kind === 'reminder') { window.scrollTo({ top: 0, behavior: 'smooth' }); $('.sp-rems')?.classList.add('flash'); setTimeout(() => $('.sp-rems')?.classList.remove('flash'), 1200); return; }
     const isOrder = kind === 'order' || kind === 'cancel';
-    if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
+    if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { backHere(); location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
     if (location.hash !== '#' + page) location.hash = page;
   }
   async function seeNew() {

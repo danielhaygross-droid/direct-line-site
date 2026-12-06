@@ -8,6 +8,7 @@
     d.foot.dataset.confirm = '';
     d.onClose = () => { chatCtl?.destroy(); chatCtl = null; };
     d.open(o.id);
+    d.save = () => ({ label: orderName(o), restore: () => openOrder(o.id) });
     d.body.innerHTML = '<div data-d-info style="display:grid;gap:16px"></div><section><h3 class="sec-title">Messages with Direct Line</h3><div data-d-chat></div></section>';
     fillDrawer(o);
     chatCtl = UI.chat($('[data-d-chat]', d.body), { orderId: o.id, role: 'client', readOnly:!!(S.me.preview || S.me.acting), onLoad: data => {

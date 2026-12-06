@@ -23,7 +23,10 @@
     const goNote=t.closest('[data-go-note]');if(goNote){const note=noteItems().find(x=>x.id===goNote.dataset.note);if(note)markRead(note);go(goNote.dataset.goNote);return;}
     const invoiceNote=t.closest('[data-invoice-note]');if(invoiceNote){const note=noteItems().find(x=>x.id===invoiceNote.dataset.note);if(note)markRead(note);go('payments');return;}
     const oo = t.closest('[data-open-order]');
-    if (oo && !t.closest('a')) {
+    // A row that is itself a link (Payments lists, 6 Dec 2026): open the order here, over the page, instead of jumping to
+    // Orders, so closing it leaves the client where they were. A real link inside a row still works as a link.
+    if (oo && (!t.closest('a') || t.closest('a') === oo)) {
+      if (oo.matches('a')) e.preventDefault();
       const note = oo.dataset.note && noteItems().find(x => x.id === oo.dataset.note);
       if (note) markRead(note);
       openOrder(oo.dataset.openOrder, oo.dataset.focus);

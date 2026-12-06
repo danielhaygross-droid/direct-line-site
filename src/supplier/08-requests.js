@@ -2,7 +2,7 @@
   // ---------- phase 3: product quotes and price requests ----------
   Object.assign(ZH, {
     // Wait for the item to measure (6 Dec 2026).
-    'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '需要商品先到仓库测量和称重。在您给出最终成本之前，不会向客户收取此订单的费用。',
+    'Back': '返回', 'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '需要商品先到仓库测量和称重。在您给出最终成本之前，不会向客户收取此订单的费用。',
     'Expected date (optional)': '预计日期（可选）', 'Waiting for the item': '等待商品到货', 'Expected': '预计', 'Saved. The order waits for the item.': '已保存。订单等待商品到货。',
     'Give the final cost once the item is measured and weighed.': '商品测量和称重后，请填写最终成本。',
     'Quotes': '询价', 'Price requests': '降价请求', 'Product quotes': '商品询价',

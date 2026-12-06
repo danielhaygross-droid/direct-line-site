@@ -1212,6 +1212,8 @@
     S.drawer = { kind: 'order', id: o.id, back };
     d.onClose = () => { closeChat(); S.drawer = null; };
     d.open('o' + o.id);
+    // Back from a panel opened from this order returns here (order-ui.js getDrawer, 6 Dec 2026).
+    d.save = () => ({ label: orderName(o), restore: () => openOrder(o.id) });
     d.body.innerHTML = '<div data-d-info style="display:grid;gap:16px"></div><section><h3 class="sec-title">Messages with the client</h3><div data-d-chat></div></section>';
     markSeen(o); invoiceFiles=[];fillOrder(o);
     api('/admin/invoices?clientId='+o.clientId).then(r=>{if(S.drawer?.kind==='order'&&S.drawer.id===o.id){invoiceFiles=r.invoices;fillOrder(o,true);}}).catch(ex=>toast(ex.message));
@@ -1225,8 +1227,8 @@
     if (focus === 'chat') setTimeout(() => { $('[data-d-chat]', d.body)?.scrollIntoView({ block: 'start' }); chatCtl?.focus(); }, 320);
   }
   function fillOrder(o, soft) {
-    const d = UI.getDrawer(), back = S.drawer?.back;
-    d.head.innerHTML = `${back ? `<button type="button" class="back" data-back>${ic('back')}${esc(clientName(back))}</button>` : ''}<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2>${esc(orderName(o))}</h2>${UI.pill(o.status)}${UI.delayTag(o)}</div><p>${esc(clientName(o.clientId))} · ordered ${esc(o.orderDate || fullDate(o.createdAt))} · to ${esc(place(o.destination))}</p><p><span>Added</span> ${esc(fullDate(o.createdAt))}</p>`;
+    const d = UI.getDrawer();
+    d.head.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2>${esc(orderName(o))}</h2>${UI.pill(o.status)}${UI.delayTag(o)}</div><p>${esc(clientName(o.clientId))} · ordered ${esc(o.orderDate || fullDate(o.createdAt))} · to ${esc(place(o.destination))}</p><p><span>Added</span> ${esc(fullDate(o.createdAt))}</p>`;
     const info = $('[data-d-info]', d.body); if (!info) return;
     if (soft && $('[name=invoiceFile]',info)?.files.length) return;
     if (soft && info.contains(document.activeElement) && document.activeElement.matches('input')) return;
@@ -1351,13 +1353,15 @@
   // ---------- side panel: one client ----------
   let payReminders = [];
   let cancelledMoney = null, payments = [], transferProofs = [], invoiceFiles=[], balanceAdjustments=[], billing = null, savedPrices = null, clientActivity = null;
-  async function openClient(id, tab = 'orders') {
+  async function openClient(id, tab = 'orders', state = null) {
     const c = clientOf(id); if (!c) return;
     const d = UI.getDrawer();
     closeChat(); payReminders = []; payments = []; transferProofs = []; invoiceFiles=[];balanceAdjustments=[]; billing = null; savedPrices = null; clientActivity = null;
-    S.drawer = { kind: 'client', id: c.id, tab };
+    const cur = S.drawer = state ? { ...state } : { kind: 'client', id: c.id, tab };
     d.onClose = () => { S.drawer = null; };
     d.open('c' + c.id);
+    // Opening an order (or anything) from here and closing it comes back to this client, same tab and place (6 Dec 2026).
+    d.save = () => { const st = JSON.parse(JSON.stringify(cur)); return { label: c.name || c.username || '', restore: () => openClient(c.id, st.tab, st) }; };
     fillClient(c);
     await loadPayments(c.id);
   }
@@ -2078,7 +2082,6 @@
     if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast('Copied.'); } catch (ex) { /* no clipboard */ } return; }
     if (!d.el.contains(t)) return;
     if (t.closest('[data-close-drawer]')) { d.close(); return; }
-    if (t.closest('[data-back]') && S.drawer?.back) { openClient(S.drawer.back); return; }
     const pr = t.closest('[data-photo-remove]');
     if (pr) {
       if (!pr.dataset.armed) { pr.dataset.armed = '1'; pr.classList.add('confirm'); pr.textContent = 'Remove?'; setTimeout(() => { if (pr.isConnected) { delete pr.dataset.armed; pr.classList.remove('confirm'); pr.textContent = '×'; } }, 4000); return; }

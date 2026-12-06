@@ -524,3 +524,5 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .hold-add{margin:0 0 12px}.hold-add>summary{list-style:none;display:inline-flex}.hold-add>summary::-webkit-details-marker{display:none}.hold-add[open]{padding:12px;border:1px solid var(--line);border-radius:12px}.hold-add form{margin-top:10px}
 .held-card .po-list{margin-top:8px}.hold-note small{display:block}.acct-tile.held b{color:var(--gold-2,var(--gold))}
 .po-row-held .po-main small,.held-card .po-main small{white-space:normal;overflow:visible;text-overflow:clip;display:block}
+/* Back to where you were in a side panel (order-ui.js, 6 Dec 2026) */
+.drawer-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 6px;border:0;background:none;color:var(--gold-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0;max-width:100%%}.drawer-back bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}[data-theme=dark] .drawer-back{color:var(--gold)}[dir=rtl] .drawer-back svg{transform:scaleX(-1)}.drawer-back:hover{text-decoration:underline}

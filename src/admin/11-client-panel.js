@@ -1,13 +1,15 @@
   // ---------- side panel: one client ----------
   let payReminders = [];
   let cancelledMoney = null, payments = [], transferProofs = [], invoiceFiles=[], balanceAdjustments=[], billing = null, savedPrices = null, clientActivity = null;
-  async function openClient(id, tab = 'orders') {
+  async function openClient(id, tab = 'orders', state = null) {
     const c = clientOf(id); if (!c) return;
     const d = UI.getDrawer();
     closeChat(); payReminders = []; payments = []; transferProofs = []; invoiceFiles=[];balanceAdjustments=[]; billing = null; savedPrices = null; clientActivity = null;
-    S.drawer = { kind: 'client', id: c.id, tab };
+    const cur = S.drawer = state ? { ...state } : { kind: 'client', id: c.id, tab };
     d.onClose = () => { S.drawer = null; };
     d.open('c' + c.id);
+    // Opening an order (or anything) from here and closing it comes back to this client, same tab and place (6 Dec 2026).
+    d.save = () => { const st = JSON.parse(JSON.stringify(cur)); return { label: c.name || c.username || '', restore: () => openClient(c.id, st.tab, st) }; };
     fillClient(c);
     await loadPayments(c.id);
   }
