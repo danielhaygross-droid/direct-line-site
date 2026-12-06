@@ -193,6 +193,7 @@
       return;
     }
     // "Cancelled" in the status row and "Approve cancellation…" open the cancel window (fees per order, 8 Nov 2026).
+    const hr=t.closest('[data-hold-release]');if(hr){hr.disabled=true;try{await api('/admin/orders/'+hr.dataset.holdRelease+'/hold',{method:'POST',body:{release:true}});await loadAll();renderKpis();renderList();refreshDrawer();toast('Hold released. The order is on the client’s bill again.');}catch(ex){toast(ex.message);hr.disabled=false;}return;}
     const cw=t.closest('[data-cancel-window]');if(cw){openCancelWindow([Number(cw.dataset.cancelWindow)]);return;}
     // Cost revision: keep the price (with the optional reply).
     const rkp=t.closest('[data-rev-keep-product]');if(rkp){const f=rkp.closest('form');rkp.disabled=true;try{await api('/admin/products/'+rkp.dataset.revKeepProduct+'/cost-revision',{method:'POST',body:{action:'keep',reply:f.revReply.value}});await loadAll();renderTab();toast('Price kept. The client was told.');}catch(ex){rkp.disabled=false;toast(ex.message);}return;}
@@ -284,6 +285,14 @@
       if (adf.role.value !== adf.dataset.was && !confirm(adf.role.value === 'supplier' ? 'Make this login a supplier login? It is signed out at once and from then on only sees the supplier portal.' : 'Make this login an ADMIN? It gets full access, including our fees and client prices.')) return;
       b.disabled = true;
       try { await api('/admin/users/' + adf.dataset.adminForm, { method: 'POST', body: { name: adf.name.value, username: adf.username.value.trim(), position: adf.position.value, role: adf.role.value, ...(adf.owner && !adf.owner.disabled ? { owner: adf.owner.checked } : {}), active: adf.active.value === 'true', ...(adf.password.value ? { password: adf.password.value } : {}) } }); adf.remove(); document.activeElement?.blur(); await loadAll(); renderList(); toast('Saved.'); }
+      catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; b.disabled = false; }
+      return;
+    }
+    const hf = e.target.closest('[data-hold-form]');
+    if (hf) {
+      e.preventDefault();
+      const b = $('[type=submit]', hf), m = $('[data-hold-msg]', hf); if (b.disabled) return; b.disabled = true; m.textContent = ''; m.className = 'form-msg';
+      try { await api('/admin/orders/' + hf.dataset.holdForm + '/hold', { method: 'POST', body: { reason: hf.reason.value, until: hf.until.value } }); await loadAll(); renderKpis(); renderList(); refreshDrawer(); toast('Order on hold. It is not on the client’s bill until you release it.'); }
       catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; b.disabled = false; }
       return;
     }

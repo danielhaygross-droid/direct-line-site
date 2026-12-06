@@ -516,3 +516,11 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .acct-tile small{color:var(--muted);font-size:12px}.acct-tile b{font-size:18px}.acct-tile em{font-style:normal;font-size:13px}.acct-tile .acct-note{color:var(--muted);font-size:12px}
 .acct-tile.owed b{color:var(--red)}.acct-tile.credit b,.acct-tile.paid b{color:var(--mint)}
 @media(max-width:560px){.acct-tbl .num{padding-inline-start:8px}.acct-tbl{font-size:13.5px}.acct-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Orders on hold: price still being checked, not due yet (6 Dec 2026) */
+.pay-tag.held{background:color-mix(in srgb,var(--gold) 16%%,transparent);color:var(--gold-2,var(--gold));outline:1px dashed color-mix(in srgb,var(--gold) 55%%,transparent);outline-offset:-1px}
+.po-held{margin-top:10px;border:1px dashed var(--line);border-radius:10px;overflow:hidden}.po-held-h{margin:0;padding:8px 12px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;background:color-mix(in srgb,var(--gold) 6%%,transparent)}.po-held-h small{color:var(--muted)}
+.po-row-held{cursor:default;opacity:.62}.po-row-held:last-child{border-bottom:0}
+.hold-card{border-inline-start:3px solid var(--gold)}.hold-card .sec-title{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.hold-why{margin:4px 0;font-weight:600}.hold-card .note{margin:6px 0 10px}
+.hold-add{margin:0 0 12px}.hold-add>summary{list-style:none;display:inline-flex}.hold-add>summary::-webkit-details-marker{display:none}.hold-add[open]{padding:12px;border:1px solid var(--line);border-radius:12px}.hold-add form{margin-top:10px}
+.held-card .po-list{margin-top:8px}.hold-note small{display:block}.acct-tile.held b{color:var(--gold-2,var(--gold))}
+.po-row-held .po-main small,.held-card .po-main small{white-space:normal;overflow:visible;text-overflow:clip;display:block}

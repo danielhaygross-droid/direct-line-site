@@ -35,6 +35,14 @@
       ${list.length > 1 ? `<div class="list-sort">${sortPick('portal-unpaid', UNPAID_SORTS)}</div>` : ''}<div class="po-list read">${list.map(o => `<a class="po-row" href="#/orders" data-open-order="${o.id}"><span class="po-main"><b data-no-i18n>${esc(orderName(o))}</b><small><span data-no-i18n>${esc(window.DLPayOrders.day(window.DLClientStoreMath.dateKey(o)))}</span>${o.buyerName ? ` · <span data-no-i18n>${esc(o.buyerName)}</span>` : ''}</small></span><b class="po-amt">${money(window.DLPayOrders.dueCents(o, S.adjustments) / 100)}</b></a>`).join('')}</div>
       <p class="note" style="margin:10px 0 0">An order shows as paid once Direct Line records your payment for it.</p></details>`;
   }
+  // "Not due yet" (Erwin, 6 Dec 2026): orders on hold while their final price is checked. They are not in Balance due,
+  // Send the total or the checklist; the client gets a notice when the price is final.
+  function heldCard() {
+    const PO = window.DLPayOrders, list = S.orders.filter(o => !o.archived && PO.state(o, S.adjustments) === 'held').sort((a, b) => window.DLClientStoreMath.dateKey(a).localeCompare(window.DLClientStoreMath.dateKey(b)) || a.id - b.id); if (!list.length) return '';
+    return `<section class="card card-pad held-card" data-held-card><h3 class="sec-title">Not due yet: price being checked</h3>
+      <p class="muted">${list.length === 1 ? 'This order is' : 'These orders are'} not part of your balance. Don’t pay for ${list.length === 1 ? 'it' : 'them'} yet: we’ll let you know when the final price is ready.</p>
+      <div class="po-list read">${list.map(o => `<a class="po-row" href="#/orders" data-open-order="${o.id}"><span class="po-main"><b data-no-i18n>${esc(orderName(o))}</b><small><span dir="auto">${esc(o.hold.reason)}</span>${o.hold.until ? ` · <span>expected</span> <span data-no-i18n>${esc(PO.day(o.hold.until))}</span>` : ''}</small></span><span class="pay-tag held">Waiting for final price</span></a>`).join('')}</div></section>`;
+  }
   // Billing details for the receipts of paid bills (Ada needs them for the invoice header).
   function billingCard() {
     const b = S.billing, edit = !S.me.preview && (!b || S.billingEdit), v = k => esc(b?.[k] || '');
@@ -53,7 +61,7 @@
      bank transfer, 3 upload the confirmation with the amount filled in from the ticks and the orders attached.
      Typing another amount stops the automatic fill; a note says how it differs from the ticked orders. */
   function payFlow() {
-    if (S.me.preview) return `${unpaidCard()}${S.transfers.length ? `<section class="card card-pad"><h3 class="sec-title">Your transfer confirmations</h3>${confirmationCards()}</section>` : ''}`;
+    if (S.me.preview) return `${unpaidCard()}${heldCard()}${S.transfers.length ? `<section class="card card-pad"><h3 class="sec-title">Your transfer confirmations</h3>${confirmationCards()}</section>` : ''}`;
     const list = unpaidOrders(), PO = window.DLPayOrders, credit = creditCents(), total = toSendCents(), today = localDay(), bank = bankRows();
     const amt = c => (c / 100).toFixed(2);
     const step = (n, title, body) => `<li class="pf-step"><span class="pf-n">${n}</span><div class="pf-body"><h4>${title}</h4>${body}</div></li>`;
@@ -70,6 +78,7 @@
         <p class="note full" style="margin:0">Your orders show as paid once Direct Line records your payment.</p></div>`);
     return `<section class="card card-pad pay-flow" id="pay-flow"><h3 class="sec-title">${list.length ? 'Pay for your orders' : 'Pay Direct Line'}</h3>${list.length ? '' : '<p class="muted">You have no unpaid orders. You can still send a payment, for example in advance.</p>'}
       <form id="transfer-form" novalidate><ol class="pf-steps">${ticks}${send}${upload}</ol></form></section>
+      ${heldCard()}
       ${S.transfers.length ? `<section class="card card-pad"><h3 class="sec-title">Your transfer confirmations</h3>${confirmationCards()}</section>` : ''}`;
   }
   // Keeps the total, the Copy button and (until the client types their own) the amount in step with the ticks.

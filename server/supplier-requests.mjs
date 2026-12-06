@@ -6,6 +6,7 @@
 import { saveCell } from './supplier-queue.mjs';
 import { applyQuoteRow, writeQuoteCells, syncQuoteRow, AVAILABLE, NOT_AVAILABLE, parsePriceOptions } from './quote-sheet.mjs';
 import { productRequoted, keepProduct } from './cost-revisions.mjs';
+import { setHold } from './order-holds.mjs';
 import { productPhotoSignature } from './sheet-photos.mjs';
 import { googleSheetsConfigured } from './google-sheets.mjs';
 import { clientLabel } from './supplier-portal.mjs';
@@ -76,7 +77,7 @@ export async function saveQuote(DB, env, waitUntil, id, body) {
 
 // ---------- price requests ----------
 async function orderRequests(DB, status) {
-  return (await DB.prepare(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.supplier_cost, o.competitor_price, o.revision_status, o.status, u.display_name AS client_name, u.username AS client_username,
+  return (await DB.prepare(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.supplier_cost, o.competitor_price, o.revision_status, o.status, o.hold_kind, o.hold_until, u.display_name AS client_name, u.username AS client_username,
       (SELECT r.created_at FROM cost_revisions r WHERE r.order_id = o.id ORDER BY r.id DESC LIMIT 1) AS asked_at,
       (SELECT r.offered_cost FROM cost_revisions r WHERE r.order_id = o.id ORDER BY r.id DESC LIMIT 1) AS offered,
       (SELECT ph.id FROM order_photos ph WHERE ph.order_id = o.id ORDER BY ph.id LIMIT 1) AS photo_id
@@ -87,7 +88,9 @@ const orderReq = (env, sig, o) => {
   const its = lines(o), product = [o.item_title, its.length > 1 ? its.map((i, n) => `#${n + 1} ${i.quantity} × ${i.variant || ''}`.trim()).join('\n') : o.variant].map(norm).filter(Boolean).join(its.length > 1 ? '\n' : ' · ');
   return { kind: 'order', id: Number(o.id), ref: norm(o.order_ref) || '#' + o.id, client: clientLabel({ display_name: o.client_name, username: o.client_username }), product,
     photo: o.photo_id ? `/api/portal/sheet-photos/${o.id}/${o.photo_id}?key=${sig(o.id, o.photo_id)}&size=thumb` : '',
-    costNow: o.supplier_cost == null ? null : r2(o.supplier_cost), competitor: norm(o.competitor_price), askedAt: Number(o.asked_at || 0), offered: o.revision_status === 'offered' && o.offered != null ? r2(o.offered) : null };
+    costNow: o.supplier_cost == null ? null : r2(o.supplier_cost), competitor: norm(o.competitor_price), askedAt: Number(o.asked_at || 0), offered: o.revision_status === 'offered' && o.offered != null ? r2(o.offered) : null,
+    // The supplier said to wait for the item to reach the warehouse (6 Dec 2026): still to answer, shown apart.
+    wait: o.hold_kind === 'measure' ? { until: norm(o.hold_until) } : null };
 };
 export async function requestsList(DB, env) {
   const { photoSignature } = await import('./sheet-photos.mjs'), sig = (o, p) => photoSignature(env, o, p);
@@ -100,11 +103,20 @@ export async function requestsList(DB, env) {
   const answered = done.map(r => ({ kind: r.order_id ? 'order' : 'product', id: Number(r.order_id || r.product_id), ref: r.order_id ? norm(r.order_ref) || '#' + r.order_id : 'P-' + r.product_id,
     name: norm(r.order_id ? r.item_title : r.product_name), result: r.result, newCost: r.order_id ? (r.offered_cost == null ? null : r2(r.offered_cost)) : (['lowered', 'raised'].includes(r.result) && r.supplier_price != null ? r2(r.supplier_price) : null),
     reply: norm(r.reply), answeredAt: r.answered_at == null ? null : Number(r.answered_at) }));
-  return { toAnswer: [...open, ...prods.filter(p => p.revision === 'open')], waiting: offered, answered };
+  return { toAnswer: [...open.filter(o => !o.wait), ...prods.filter(p => p.revision === 'open')], waitItem: open.filter(o => o.wait), waiting: offered, answered };
 }
 // Accept with a new cost, or keep the price with a reason.
 export async function answerRequest(DB, env, waitUntil, me, kind, id, body) {
   const keep = body.action === 'keep', reason = norm(body.reason).slice(0, 300);
+  // Wait: the item must reach the warehouse to be measured and weighed first. The request stays open, the order is on
+  // hold (not on the client's bill yet) until the cost is given here or in the sheet.
+  if (body.action === 'wait') {
+    if (kind !== 'order') throw fail(400, 'Only an order can wait for the item.');
+    const o = await DB.prepare("SELECT revision_status FROM client_orders WHERE id = ? AND NOT archived").bind(id).first();
+    if (!o || o.revision_status !== 'open') throw fail(409, 'This request is already answered.');
+    try { await setHold(DB, id, { kind: 'measure', until: body.until, by: 'supplier' }); } catch (e) { throw fail(e.status || 400, e.message); }
+    return { done: false, wait: true };
+  }
   if (keep && !reason) throw fail(400, 'Say why the cost can’t be lower.');
   if (kind === 'order') {
     const o = await DB.prepare("SELECT revision_status FROM client_orders WHERE id = ? AND NOT archived").bind(id).first();
@@ -132,7 +144,7 @@ export async function requestCounts(DB) {
   const n = async sql => Number((await DB.prepare(sql).first())?.n || 0);
   return {
     quotes: await n("SELECT COUNT(*) AS n FROM portal_products p JOIN users u ON u.id = p.client_id AND u.role = 'client' AND NOT u.archived WHERE p.status = 'awaiting_quote' AND p.revision_status = ''"),
-    requests: await n("SELECT COUNT(*) AS n FROM client_orders o JOIN users u ON u.id = o.client_id AND u.role = 'client' AND NOT u.archived WHERE NOT o.archived AND o.revision_status = 'open'")
+    requests: await n("SELECT COUNT(*) AS n FROM client_orders o JOIN users u ON u.id = o.client_id AND u.role = 'client' AND NOT u.archived WHERE NOT o.archived AND o.revision_status = 'open' AND o.hold_kind <> 'measure'")
       + await n("SELECT COUNT(*) AS n FROM portal_products p JOIN users u ON u.id = p.client_id AND u.role = 'client' AND NOT u.archived WHERE p.revision_status = 'open'"),
   };
 }

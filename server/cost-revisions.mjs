@@ -153,6 +153,8 @@ export async function answerOrder(DB, id, body, t = now()) {
   const done = await DB.prepare('SELECT * FROM cost_revisions WHERE id=?').bind(rev.id).first();
   await DB.prepare("UPDATE client_orders SET revision_status='', revision_done=?, competitor_price=?, sheet_sync_status='waiting', updated_at=? WHERE id=?").bind(doneText(done), rev.items || usd(rev.competitor_price), t, id).run();
   await DB.prepare("INSERT INTO order_events (order_id, client_id, kind, actor, detail, created_at) VALUES (?,?,'revision_answered','admin',?,?)").bind(id, o.client_id, done.result + (reply ? '|' + reply : ''), t).run();
+  // The final price is known: a "wait for the item to measure" hold ends (the answer above is the client's notice).
+  if (o.hold_kind === 'measure') await DB.prepare("UPDATE client_orders SET hold_kind = '', hold_reason = '', hold_until = '', hold_at = NULL, hold_by = '' WHERE id = ?").bind(id).run();
   return changed;
 }
 

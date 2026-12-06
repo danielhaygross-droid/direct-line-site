@@ -2,7 +2,8 @@
    An order is paid while it is linked to a payment that is not archived (order.paymentId from the server).
    window.DLPayOrders:
      dueCents(order, adjustments) what the order adds to the bill, in cents (same rule as the balance)
-     state(order, adjustments)    'paid' | 'unpaid' | 'unbilled' (nothing billed yet) | null (cancelled, nothing billed)
+     state(order, adjustments)    'paid' | 'unpaid' | 'held' (on hold: price still being checked, not due yet) |
+                                  'unbilled' (nothing billed yet) | null (cancelled, nothing billed)
      creditCents(unpaid, balance) money the client already has with us that no order shows (cancelled-order credit, a
                                   payment bigger than its orders): unpaid orders minus the balance, never below 0
      checklist(opts)              tick boxes with a running total, compared with the form's amount field
@@ -13,7 +14,9 @@
   const adjOf = (adjustments, id) => (adjustments || []).filter(a => Number(a.orderId) === Number(id)).reduce((n, a) => n + cents(a.amount), 0);
   const dueCents = (o, adjustments) => (o.status === 'cancelled' ? 0 : cents(o.price)) + adjOf(adjustments, o.id);
   // A cancelled order's fee taken from the client's cancellation credit counts as paid (server: paidFromCredit).
-  const state = (o, adjustments) => o.paymentId || o.paidFromCredit ? 'paid' : dueCents(o, adjustments) > 0 ? 'unpaid' : o.status === 'cancelled' ? null : 'unbilled';
+  // On hold (6 Dec 2026, server/order-holds.mjs): not paid and its price is still being checked, so not due yet.
+  const held = o => !!o.hold && o.status !== 'cancelled' && !o.paymentId && !o.paidFromCredit;
+  const state = (o, adjustments) => o.paymentId || o.paidFromCredit ? 'paid' : held(o) ? 'held' : dueCents(o, adjustments) > 0 ? 'unpaid' : o.status === 'cancelled' ? null : 'unbilled';
   const fmt = c => (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const he = () => root.DLi18n?.lang === 'he';
   // "14 Oct 2026" from 'YYYY-MM-DD' or from seconds, in the page language.
@@ -23,7 +26,7 @@
   };
   // Small "Paid" / "Not paid" tag for order lists (nothing for orders with no bill yet); line = on its own line (table cells).
   // Refunded (Erwin, 29 Oct 2026): a cancelled order the client had paid for (a linked payment), like the sheet.
-  const tag = (o, adjustments, line = false) => { const s = state(o, adjustments), t = o.status === 'cancelled' && o.paymentId ? '<span class="pay-tag refunded">Refunded</span>' : s === 'paid' ? '<span class="pay-tag paid">Paid</span>' : s === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span>' : '<span class="pay-tag unpaid">Not paid</span>') : ''; return t && line ? `<div class="pay-tagline">${t}</div>` : t; };
+  const tag = (o, adjustments, line = false) => { const s = state(o, adjustments), t = o.status === 'cancelled' && o.paymentId ? '<span class="pay-tag refunded">Refunded</span>' : s === 'paid' ? '<span class="pay-tag paid">Paid</span>' : s === 'held' ? '<span class="pay-tag held">Waiting for final price</span>' : s === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span>' : '<span class="pay-tag unpaid">Not paid</span>') : ''; return t && line ? `<div class="pay-tagline">${t}</div>` : t; };
   const orderWord = n => n === 1 ? 'order' : 'orders';
 
   // Erwin, 5 Nov 2026 (Balance due lower than "Send the total"): what the client already has with us and
@@ -218,7 +221,7 @@
   // Still owed: not paid and not covered by credit.
   const owes = (o, adjustments) => state(o, adjustments) === 'unpaid' && !o.coveredByCredit;
   // Billed orders: not archived, not cancelled, on a bill (QA 19 Nov 2026: Home said "24 orders" billed, Payments 14).
-  const billedCount = (orders, adjustments) => orders.filter(o => !o.archived && o.status !== 'cancelled' && state(o, adjustments) !== 'unbilled').length;
+  const billedCount = (orders, adjustments) => orders.filter(o => !o.archived && o.status !== 'cancelled' && !['unbilled', 'held'].includes(state(o, adjustments))).length;
   // What an order costs without our fee (admin): the supplier's cost, else the price minus our fee.
   const supCents = o => o.supplierCost == null ? cents(o.price) - cents(o.commission) : cents(o.supplierCost);
   // The statement card. opts: { summary (billed, paid, refunded, outstanding, parts, supplier), orders (the client's, not
@@ -229,8 +232,8 @@
     if (!s) return '';
     const T = (en, hb) => (he() ? hb : en), sup = admin ? s.supplier : null, parts = s.parts || { orders: s.billed, fees: 0, other: 0 };
     const cov = cover(orders, adjustments, s.outstanding, opts.extraOwedC), bal = cents(s.outstanding), recv = cents(s.paid) - cents(s.refunded);
-    const live = orders.filter(o => !o.archived && o.status !== 'cancelled'), paidL = live.filter(o => state(o, adjustments) === 'paid'), noBill = live.filter(o => state(o, adjustments) === 'unbilled');
-    const covL = cov.unpaid.filter(o => cov.ids.has(o.id)), billedN = live.length - noBill.length, sumOf = (l, f) => l.reduce((n, o) => n + f(o), 0);
+    const live = orders.filter(o => !o.archived && o.status !== 'cancelled'), paidL = live.filter(o => state(o, adjustments) === 'paid'), noBill = live.filter(o => state(o, adjustments) === 'unbilled'), heldL = live.filter(o => state(o, adjustments) === 'held');
+    const covL = cov.unpaid.filter(o => cov.ids.has(o.id)), billedN = live.length - noBill.length - heldL.length, sumOf = (l, f) => l.reduce((n, o) => n + f(o), 0);
     const m = v => `<bdi dir="ltr">${fmt(v)}</bdi>`, n1 = (k, one, many, hOne, hMany) => T(`${k} ${k === 1 ? one : many}`, k === 1 ? hOne : `${k} ${hMany}`);
     const row = (label, a, b, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="num">${m(a)}</td>${sup ? `<td class="num acct-sup">${b == null ? '' : m(b)}</td>` : ''}</tr>`;
     const head = title => `<tr class="acct-h"><th>${title}</th><th class="num">${sup ? T('With our fee', 'עם העמלה שלנו') : ''}</th>${sup ? `<th class="num acct-sup">${T('Without our fee', 'בלי העמלה שלנו')}</th>` : ''}</tr>`;
@@ -254,6 +257,7 @@
     const tiles = tile(T('Paid orders', 'הזמנות ששולמו'), paidL.length, sumOf(paidL, o => cents(o.price)), sup ? noFee(sumOf(paidL, supCents)) : '', 'paid')
       + (covL.length ? tile(T('Covered by credit', 'מכוסות בזיכוי'), covL.length, cov.coveredC, sup ? noFee(sumOf(covL, supCents)) : T('nothing to send', 'אין מה לשלוח'), 'credit') : '')
       + (cov.toPay.length || bal > 0 ? tile(T('Still to pay', 'נותר לתשלום'), cov.toPay.length, Math.max(0, bal), sup ? noFee(Math.max(0, supBal)) : '', 'owed') : '')
+      + (heldL.length ? tile(T('Waiting for final price', 'ממתינות למחיר סופי'), heldL.length, sumOf(heldL, o => cents(o.price)), T('not due yet', 'עוד לא לתשלום'), 'held') : '')
       + (noBill.length ? tile(T('No bill yet', 'עוד אין חשבון'), noBill.length, null, T('waiting for the cost', 'ממתינות לעלות')) : '')
       + (c?.count ? tile(T('Cancelled', 'בוטלו'), c.count, null, c.paidCount ? T(`${c.paidCount} were paid`, `${c.paidCount} שולמו`) : '') : '');
     return `<section class="card card-pad acct${sup ? ' has-sup' : ''}" data-statement data-no-i18n>
@@ -262,5 +266,5 @@
       ${sup ? `<p class="acct-hint">${cents(sup.subscriptionPaid) ? T('“Without our fee” is how the supplier sheet counts. Our fee and the subscription received so far:', '"בלי העמלה שלנו" הוא החישוב של גיליון הספק. העמלה שלנו והמנוי שהתקבלו עד כה:') : T('“Without our fee” is how the supplier sheet counts. Our fee received so far:', '"בלי העמלה שלנו" הוא החישוב של גיליון הספק. העמלה שלנו שהתקבלה עד כה:')} ${m(cents(sup.ourFee))}</p>` : ''}
       <div class="acct-tiles">${tiles}</div></section>`;
   }
-  root.DLPayOrders = { cancelledBox, cxSettle, dueCents, state, tag, day, checklist, picked, linked, refresh, tickOldest, creditCents, cover, markCovered, owes, billedCount, statement, supCents };
+  root.DLPayOrders = { held, cancelledBox, cxSettle, dueCents, state, tag, day, checklist, picked, linked, refresh, tickOldest, creditCents, cover, markCovered, owes, billedCount, statement, supCents };
 })(typeof window !== 'undefined' ? window : globalThis);
