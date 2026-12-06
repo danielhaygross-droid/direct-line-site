@@ -78,6 +78,7 @@ Last updated: 26 Nov 2026, after the Profit column in admin Client orders.
 - Reports: layout files in `tools/report-template/` (shared `head.html`, Hebrew style, the 22 Oct report `body.html` + `make_he.py`, `render*.cjs`) and `tools/report-template/r1101/` (`page_fn.py` layout, `render.cjs` PDF, `shot.cjs` preview). The report text `gen.py` holds real store and billing figures, so it stays on Erwin's computer in `direct-line-control/tools/report-template/r1101/`: copy that folder to a new `rMMDD` and put screenshots in its `img/`. Scripts use the repo's `playwright-core`; set `CHROME_PATH` if Chromium is not at Erwin's path. Finished PDFs: `direct-line-control/reports/`.
 
 ## 4. Changes (most recent first)
+- update-tester (6 Dec 2026): agent added to the repo + the before-merge rule in CLAUDE.md.
 - float-all (6 Dec 2026): see section 2.
 - earnings-periods (6 Dec 2026): see section 2.
 - calc-small-items (6 Dec 2026): see section 2.
@@ -274,6 +275,7 @@ Last updated: 26 Nov 2026, after the Profit column in admin Client orders.
 - When Erwin asks for the end-of-day report: use the daily-report skill, full 22 Oct format with screenshots, only that day's work.
 
 ## 7. Installed skills and agents (use them; check the session's skill list for new ones — a cloud session may not have the Erwin-installed ones)
+- `update-tester` agent (`.claude/agents/update-tester.md`, 6 Dec 2026): tests every update in every portal + landing page before merge (EN/HE/中文, 1440 + 390, every way in and out), then live; reports PASS/FAIL per portal and its own fix/feature Suggestions. Required before every merge (CLAUDE.md). First run caught the phone Back button and Edit order bugs in PR #292.
 **Direct Line work**
 - `direct-line-qa` (repo `.claude/skills/`, 19 Nov) — hands-on QA / UX scan of all three portals: every screen and control, EN/HE/中文, 1440/390, light/dark, measured layout. Use for any QA request and after every UI change. Written after Erwin found the paid-pill clash and the missing "add courier" himself after a screenshot-only scan.
 - `webapp-testing` (repo `.claude/skills/`, Anthropic, Apache 2.0) — Python Playwright testing of a local web app; our own checks use Node Playwright on PGlite (`checks/lib.mjs`).
