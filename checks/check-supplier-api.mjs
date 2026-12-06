@@ -69,6 +69,12 @@ assert.equal((await call('/admin/supplier-share', 'POST', { amount: 1, paidAt: '
 ok(await call('/admin/supplier-share', 'POST', { amount: 1, paidAt: '2026-11-10', note: 'WeChat' }, admin));
 const share = ok(await call('/supplier/billing', 'GET', null, sup)).share;
 assert.deepEqual([share.counted, share.amount, share.paid, share.stillToPay], [3, 3, 1, 2]);
+// What to send Direct Line (Erwin, 6 Dec 2026: all money lands with the supplier, so it sees what to send us): month totals
+// only. Our fees = 3 live orders + the fee kept on D (cancelled after it was paid) = 4 x 0.37; the share 3 x $1; the $1
+// paid counts for the oldest month first. Only these keys: never our fee on one order.
+const stm = ok(await call('/supplier/billing', 'GET', null, sup)).statement;
+assert.deepEqual(stm.all, { orders: 3, ourFees: 1.48, supplierPart: 3, subscriptions: 0, total: 4.48, paid: 1, toSend: 3.48 });
+assert.deepEqual(stm.months.map(m => Object.keys(m).sort().join()), ['month,orders,ourFees,paid,subscriptions,supplierPart,toSend,total']);
 // Per client (17 Nov 2026): payments count for the oldest orders first, across clients. A second, newer client with 2 orders:
 const c2id = ok(await call('/admin/users', 'POST', { username: 'client-two', name: 'Second Client', password: 'clientpass12', role: 'client' }, admin)).id;
 const c2 = (await call('/login', 'POST', { username: 'client-two', password: 'clientpass12' })).cookie; { const tm = await call('/terms', 'GET', null, c2); ok(await call('/terms/accept', 'POST', { version: tm.data.policy.version, accepted: true }, c2)); }

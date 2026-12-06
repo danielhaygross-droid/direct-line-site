@@ -130,7 +130,8 @@
   }
 
   // What the supplier paid us so far (Supplier share payments): comes off Our earnings (16 Nov 2026).
-  async function loadSharePaid() { try { S.sharePaid = (await api('/admin/supplier-share')).paid || 0; } catch (e) { S.sharePaid = S.sharePaid || 0; } }
+  // + the subscription charges by day (6 Dec 2026), so Our earnings can count them in any period (dist/p/earnings-statement.js).
+  async function loadSharePaid() { try { const d = await api('/admin/supplier-share'); S.sharePaid = d.paid || 0; S.shareSubs = d.subs || []; } catch (e) { S.sharePaid = S.sharePaid || 0; S.shareSubs = S.shareSubs || []; } }
   async function loadAll() {
     // Seen state from the server first (same New orders / New updates on every device, 30 Nov 2026).
     const [ov, o, p, c, stores, archived] = await Promise.all([(window.DLReadSync ? window.DLReadSync.sync(true).then(() => { readCache = null; }, () => {}) : Promise.resolve()).then(() => api('/admin/overview')), api('/admin/orders'),api('/admin/products'),api('/admin/claims'),api('/admin/client-stores'),api('/admin/orders?archived=1'), loadReceipts(), loadSharePaid()]);
@@ -172,14 +173,17 @@
   }
   const earningsSplit = e => `<small class="earn-split"><span>${money(e.fees)} client fees</span> · <span>${money(e.share)} supplier share</span>${e.sub ? ` · <span>${money(e.sub)} subscription</span>` : ''}</small>`;
   // Every number the four cards show, worked out once for the cards and for their windows.
-  function kpiFacts() {
-    const cl = S.ov.clients, M = window.DLClientStoreMath, UIS = window.DLClientStoreUI, PO = window.DLPayOrders;
+  // period: 'all', a month 'YYYY-MM' or days 'YYYY-MM-DD~YYYY-MM-DD' (each card has its own since 6 Dec 2026).
+  function kpiFacts(period = 'all') {
+    const cl = S.ov.clients, M = window.DLClientStoreMath, PO = window.DLPayOrders, E = window.DLEarnings;
     const cents = n => Math.round(Number(n || 0) * 100), feeC = o => cents(o.commission);
-    const months = M.monthsOf(S.orders), month = months.includes(kpiMonth()) ? kpiMonth() : 'all', name = month === 'all' ? '' : UIS.monthName(month);
-    const live = S.orders.filter(o => !o.archived), inMonth = month === 'all' ? live : live.filter(o => M.dateKey(o).slice(0, 7) === month);
+    const months = M.monthsOf(S.orders), month = E.periodRange(period) ? period : 'all', range = E.periodRange(month), name = periodName(month);
+    const inP = o => month === 'all' || E.inRange(M.dateKey(o), range);
+    const live = S.orders.filter(o => !o.archived), inMonth = live.filter(inP);
     const os = inMonth.filter(o => o.status !== 'cancelled');
-    // "Not paid yet" is what clients owe right now (billed orders with no payment linked), whatever month is picked.
-    const unpaid = live.filter(o => PO.state(o) === 'unpaid'), owed = unpaid.reduce((n, o) => n + PO.dueCents(o), 0);
+    // "Not paid yet": All time = what clients owe right now (billed orders with no payment linked); a period = the unpaid
+    // orders of that period (by order date), so an old month's open money can be seen on its own.
+    const unpaid = live.filter(o => PO.state(o) === 'unpaid' && inP(o)), owed = unpaid.reduce((n, o) => n + PO.dueCents(o), 0);
     // The card counts the orders still owed, like the "Not paid" chip; orders a client's credit already pays for are left
     // out (QA 19 Nov 2026: card said 11 orders, chip 9). The window still adds up from all unpaid orders minus credit.
     const owesL = unpaid.filter(o => !o.coveredByCredit), coveredN = unpaid.length - owesL.length;
@@ -197,18 +201,28 @@
     // rule as the supplier portal; before, only paid orders counted).
     const paidOs = os.filter(o => PO.state(o) === 'paid'), cxN = inMonth.length - os.length;
     // The subscription on clients' bills (18 Nov 2026): All time = every client's, a month = what was added that month.
-    const subC = month === 'all' ? cl.reduce((n, c) => n + cents(c.parts?.subscription), 0) : cents((S.ov.months || []).find(x => x.month === month)?.subs);
-    const supRateC = cents(S.ov.settings?.supplier_bonus_per_order ?? 1), supC = os.length * supRateC, totalC = feesC + supC + subC;
+    // Subscriptions: the charges on clients' bills, by the day they were added (6 Dec 2026: from the server, any period).
+    const supRateC = cents(S.ov.settings?.supplier_bonus_per_order ?? 1), supC = os.length * supRateC;
     // All money goes to the supplier first (clients pay the supplier directly), so our earnings are with the supplier until it
-    // pays us (Fees & settings > Team & tools > Supplier share payments). All time only: payments aren't tied to a month.
-    const supPaidC = month === 'all' ? cents(S.sharePaid || 0) : 0, leftC = totalC - supPaidC;
-    // What clients owe right now: each client's balance (unpaid orders minus credit and payments not linked to orders), and
-    // that amount without our fee (admin only): minus our fee on the unpaid orders (credit lowers the supplier's part).
-    const balanceC = cl.reduce((n, c) => n + Math.max(0, cents(c.outstanding)), 0);
-    const unpaidFeeC = unpaid.reduce((n, o) => n + feeC(o), 0) + live.filter(o => o.status === 'cancelled' && !o.paymentId && o.keepFee === 'yes').reduce((n, o) => n + feeC(o), 0), feePartC = Math.min(unpaidFeeC, balanceC);
+    // pays us (Fees & settings > Team & tools > Supplier share payments). Since 6 Dec 2026 its payments count for the oldest
+    // earnings first (dist/p/earnings-statement.js, the same statement the supplier sees), so every period and month shows
+    // what is already paid and what is still to receive.
+    const st = E.statement({ orders: live, subs: S.shareSubs || [], rateC: supRateC, paidC: cents(S.sharePaid || 0) }), per = month === 'all' ? st.all : st.period(month);
+    const subC = per.subsC, totalC = feesC + supC + subC, hasPays = cents(S.sharePaid || 0) > 0;
+    const supPaidC = per.paidC, leftC = totalC - supPaidC, aheadC = month === 'all' ? st.aheadC : 0;
+    // What clients owe: All time = each client's balance (unpaid orders minus credit and payments not linked to orders); a
+    // period = its unpaid orders that credit doesn't cover, plus our fee kept on its unpaid cancelled orders. And that amount
+    // without our fee (admin only): minus our fee on those orders (credit lowers the supplier's part).
+    const keptDue = live.filter(o => o.status === 'cancelled' && !o.paymentId && o.keepFee === 'yes' && inP(o));
+    const owesBy = new Map(); for (const o of owesL) owesBy.set(o.clientId, (owesBy.get(o.clientId) || 0) + PO.dueCents(o)); for (const o of keptDue) owesBy.set(o.clientId, (owesBy.get(o.clientId) || 0) + feeC(o));
+    const balanceC = month === 'all' ? cl.reduce((n, c) => n + Math.max(0, cents(c.outstanding)), 0) : [...owesBy.values()].reduce((n, v) => n + v, 0);
+    const unpaidFeeC = (month === 'all' ? unpaid : owesL).reduce((n, o) => n + feeC(o), 0) + keptDue.reduce((n, o) => n + feeC(o), 0), feePartC = Math.min(unpaidFeeC, balanceC);
     const clientsN = month === 'all' ? cl.filter(c => c.active).length : new Set(os.map(o => o.clientId)).size;
-    const lateIds = lateClientIds(), late = balanceC > 0 && f_late(cl, lateIds, cents);
-    return { cl, M, PO, cents, feeC, months, month, name, live, inMonth, os, unpaid, owesL, coveredN, owed, owing, oldest, keptOn, keptC, onOrdersC, feesC, collectedC, noBillC, paidOs, cxN, supRateC, supC, subC, totalC, supPaidC, leftC, balanceC, feePartC, clientsN, lateIds, late };
+    const lateIds = month === 'all' ? lateClientIds() : new Set(owesL.filter(o => !(unpaidDays(o) <= LATE_DAYS)).map(o => o.clientId));
+    const late = balanceC > 0 && (month === 'all' ? f_late(cl, lateIds, cents) : lateIds.size > 0);
+    // What one client owes in this card's period (All time: the balance).
+    const owesOf = c => month === 'all' ? cents(c.outstanding) : owesBy.get(c.id) || 0;
+    return { cl, M, PO, E, cents, feeC, months, month, range, name, live, inMonth, os, unpaid, owesL, coveredN, owed, owing, oldest, keptOn, keptC, onOrdersC, feesC, collectedC, noBillC, paidOs, cxN, supRateC, supC, subC, totalC, hasPays, supPaidC, leftC, aheadC, st, balanceC, feePartC, owesOf, clientsN, lateIds, late };
   }
 
   // Late = a client who still owes money has an unpaid order older than 14 days.
@@ -276,13 +290,13 @@
       if (!f.unpaid.length && !f.balanceC) return '<p class="muted kw-empty">Every billed order is paid</p>';
       const diff = f.owed - f.balanceC;
       const sum = kwRow('', 'Unpaid orders', kwMoney(f.owed), kwPlural(f.unpaid.length, 'order') + (f.coveredN ? ` · ${f.coveredN} covered by credit` : ''))
-        + (Math.abs(diff) >= 1 ? kwRow(diff > 0 ? '−' : '+', diff > 0 ? 'Credit and earlier payments' : 'Other amounts on the balance', kwMoney(Math.abs(diff))) : '')
-        + kwRow('=', 'Clients owe now', kwMoney(f.balanceC), '', 'tot');
+        + (Math.abs(diff) >= 1 ? kwRow(diff > 0 ? '−' : '+', diff > 0 ? (f.month === 'all' ? 'Credit and earlier payments' : 'Covered by credit') : (f.month === 'all' ? 'Other amounts on the balance' : 'Fees kept on cancelled orders'), kwMoney(Math.abs(diff))) : '')
+        + kwRow('=', f.month === 'all' ? 'Clients owe now' : 'Clients owe for this period', kwMoney(f.balanceC), '', 'tot');
       const split = f.balanceC > 0 ? kwRow('', 'Without our fee', kwMoney(f.balanceC - f.feePartC)) + kwRow('+', 'Our fee', kwMoney(f.feePartC)) + kwRow('=', 'Total', kwMoney(f.balanceC), '', 'tot') : '';
-      const owes = f.cl.filter(c => f.cents(c.outstanding) > 0).sort((a, b) => b.outstanding - a.outstanding);
+      const owes = f.cl.filter(c => f.owesOf(c) > 0).sort((a, b) => f.owesOf(b) - f.owesOf(a));
       const clients = owes.map(c => {
         const mine = f.owesL.filter(o => o.clientId === c.id), old = mine.map(o => f.M.dateKey(o)).filter(Boolean).sort()[0];
-        return kwItem(`data-open-client="${c.id}" data-client-tab="payments"`, c.name, [mine.length ? kwPlural(mine.length, 'order') : '', old ? `oldest ${f.PO.day(old)}` : ''].filter(Boolean).join(' · '), kwMoney(f.cents(c.outstanding)), f.lateIds.has(c.id) ? 'neg' : '');
+        return kwItem(`data-open-client="${c.id}" data-client-tab="payments"`, c.name, [mine.length ? kwPlural(mine.length, 'order') : '', old ? `oldest ${f.PO.day(old)}` : ''].filter(Boolean).join(' · '), kwMoney(f.owesOf(c)), f.lateIds.has(c.id) ? 'neg' : '');
       }).join('');
       // How long the orders have been unpaid, by order date (before credit, so these add up to "Unpaid orders"); late in red.
       const ages = [['Up to 14 days', a => a <= 14, ''], ['15–30 days', a => a > 14 && a <= 30, 'late'], ['Over 30 days', a => !(a <= 30), 'late']].map(([label, test, cls]) => {
@@ -306,13 +320,23 @@
       if (!f.totalC) return '<p class="muted kw-empty">No fees yet</p>';
       const notPaid = f.feesC - f.collectedC - f.noBillC;
       const both = f.supC || f.subC ? kwRow('', 'Client fees', kwMoney(f.feesC), kwPlural(f.os.length + f.keptOn.length, 'order')) + (f.supC ? kwRow('+', 'Supplier share', kwMoney(f.supC), `${kwPlural(f.os.length, 'order')} × ${kwMoney(f.supRateC)}`) : '') + (f.subC ? kwRow('+', 'Subscriptions', kwMoney(f.subC), 'on clients’ bills') : '') + kwRow('=', 'Total', kwMoney(f.totalC), '', 'tot') : '';
-      const withSup = f.supPaidC ? kwRow('', 'Our earnings', kwMoney(f.totalC)) + kwRow('−', 'Paid to us by the supplier', kwMoney(f.supPaidC)) + kwRow('=', f.leftC >= 0 ? 'Still to receive' : 'Paid ahead', kwMoney(Math.abs(f.leftC)), '', 'tot') : '';
+      const withSup = f.hasPays ? kwRow('', 'Our earnings', kwMoney(f.totalC)) + kwRow('−', 'Paid to us by the supplier', kwMoney(f.supPaidC), f.month === 'all' ? '' : 'for this period') + kwRow('=', 'Still to receive', kwMoney(f.leftC), '', 'tot')
+        + (f.aheadC ? kwRow('', 'Paid ahead', kwMoney(f.aheadC), 'Counts for the next earnings') : '') : '';
+      // By month (6 Dec 2026): what each month earned, what the supplier's payments already cover (oldest month first) and
+      // what is still to receive. Only the days of the card's period count; the rows add up to the card.
+      const r = f.range, rows = f.month === 'all' || !/^\d{4}-\d{2}$/.test(f.month) ? f.st.months.map(m => {
+        const mr = f.E.periodRange(m.month), from = r.from > mr.from ? r.from : mr.from, to = r.to < mr.to ? r.to : mr.to;
+        return from <= to ? { month: m.month, ...f.st.period(from + '~' + to) } : null;
+      }).filter(m => m && m.totalC) : [];
+      const byMonth = rows.length > 1 ? `<div class="kw-block"><h4>By month</h4><div class="kw-tbl-wrap"><table class="kw-tbl"><thead><tr><th>Month</th><th class="num">Earnings</th>${f.hasPays ? '<th class="num">Paid to us</th><th class="num">Still to receive</th>' : ''}</tr></thead><tbody>`
+        + rows.map(m => `<tr><td data-no-i18n>${esc(window.DLClientStoreUI.monthName(m.month))}</td><td class="num" data-no-i18n>${kwMoney(m.totalC)}</td>${f.hasPays ? `<td class="num" data-no-i18n>${kwMoney(m.paidC)}</td><td class="num${m.leftC ? ' due' : ''}" data-no-i18n>${kwMoney(m.leftC)}</td>` : ''}</tr>`).join('')
+        + `</tbody><tfoot><tr><th>Total</th><td class="num" data-no-i18n>${kwMoney(rows.reduce((n, m) => n + m.totalC, 0))}</td>${f.hasPays ? `<td class="num" data-no-i18n>${kwMoney(rows.reduce((n, m) => n + m.paidC, 0))}</td><td class="num" data-no-i18n>${kwMoney(rows.reduce((n, m) => n + m.leftC, 0))}</td>` : ''}</tr></tfoot></table></div></div>` : '';
       const sum = kwRow('', 'Collected', kwMoney(f.collectedC)) + kwRow('+', 'Not paid yet', kwMoney(notPaid)) + (f.noBillC ? kwRow('+', 'Not billed yet', kwMoney(f.noBillC), 'No cost yet, so not on a bill') : '') + kwRow('=', 'Total', kwMoney(f.feesC), '', 'tot');
       const from = f.keptC ? kwRow('', 'Our fee on orders', kwMoney(f.onOrdersC), kwPlural(f.os.length, 'order')) + kwRow('+', 'Fees kept on cancelled orders', kwMoney(f.keptC), kwPlural(f.keptOn.length, 'order')) + kwRow('=', 'Total', kwMoney(f.feesC), '', 'tot') : '';
       const per = kwByClient([...f.os, ...f.keptOn], l => l.reduce((t, o) => t + f.feeC(o) + (o.status !== 'cancelled' ? f.supRateC : 0), 0)).filter(x => x.v).map(x => kwItem(`data-open-client="${x.id}" data-client-tab="payments"`, x.c?.name || '—', kwPlural(x.list.length, 'order'), kwMoney(x.v))).join('');
       const supNote = f.supC ? `<p class="kw-note"><span>Supplier share: for every order that isn’t cancelled, the same as the supplier portal. The supplier pays it, it’s not on the client’s bill.</span></p>` : '';
-      const withNote = f.supPaidC ? `<p class="kw-note"><span>Clients pay the supplier, so our fees and the supplier share are with the supplier until it pays us. Payments are recorded in Fees & settings > Team & tools > Supplier share payments.</span></p>` : '';
-      return kwBlock('', both) + kwBlock('With the supplier', withSup) + withNote + kwBlock(f.supC ? 'Client fees' : '', sum) + kwBlock('Where it comes from', from) + supNote + kwBlock('By client', per);
+      const withNote = f.hasPays ? `<p class="kw-note"><span>Clients pay the supplier, so our fees, the supplier share and the subscriptions are with the supplier until it pays us. Its payments count for the oldest earnings first. They are recorded in Fees & settings > Team & tools > Supplier share payments.</span></p>` : '';
+      return kwBlock('', both) + kwBlock('With the supplier', withSup) + withNote + byMonth + kwBlock(f.supC ? 'Client fees' : '', sum) + kwBlock('Where it comes from', from) + supNote + kwBlock('By client', per);
     }
     // Clients: all time = every active client, with what they owe and their plan; a month = clients with orders that month.
     if (f.month !== 'all') {
@@ -328,19 +352,19 @@
   }
 
   function cardWindowHTML(k, f, act) {
-    const title = { clients: 'Clients', orders: f.month === 'all' ? 'Orders' : `Orders in ${f.name}`, unpaid: 'Not paid yet', earnings: f.month === 'all' ? 'Our earnings' : `Our earnings in ${f.name}` }[k];
+    const title = { clients: 'Clients', orders: 'Orders', unpaid: 'Not paid yet', earnings: 'Our earnings' }[k];
     // A small link to the whole list, unless the main button already goes there.
     const more = { unpaid: f.unpaid.length ? { label: 'All unpaid orders', key: 'list:unpaid', attrs: 'data-go-filter="unpaid"' } : null, orders: { label: 'All orders', key: 'list:orders', attrs: 'data-go-filter="all"' },
       earnings: { label: 'Money by month', key: 'chart', attrs: 'data-card-scroll="chart"' }, clients: { label: 'All clients', key: 'list:clients', attrs: 'data-go-tab="clients"' } }[k];
     const main = act ? `<button type="button" class="btn btn-primary kw-go" ${act.attrs}><span>${esc(act.label)}</span>${act.name ? `<b data-no-i18n>${esc(act.name)}</b>` : ''}</button>` : '';
     const link = more && (!act || act.key !== more.key) ? `<button type="button" class="kw-more" ${more.attrs}>${esc(more.label)}</button>` : '';
-    return `<div class="kw-head"><h3 id="kpi-win-h">${esc(title)}</h3><button type="button" class="kw-x" data-kw-close aria-label="Close">${UI.svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
+    return `<div class="kw-head"><h3 id="kpi-win-h"><span>${esc(title)}</span>${f.name ? ` <small data-no-i18n>${esc(f.name)}</small>` : ''}</h3><button type="button" class="kw-x" data-kw-close aria-label="Close">${UI.svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button></div>
       <div class="kw-body">${cardWindowBody(k, f)}</div>${main || link ? `<div class="kw-foot">${main}${link}</div>` : ''}`;
   }
 
   function showCardWindow(k, focus) {
     const wrap = $('[data-kpi-wrap]'), card = wrap?.querySelector(`[data-kpi-card="${k}"]`); if (!card) return;
-    const f = kpiFacts();
+    const f = kpiFacts(kpiPeriod(k));
     let win = wrap.querySelector('[data-kpi-win]');
     if (!win) { wrap.insertAdjacentHTML('beforeend', '<div class="kpi-win" data-kpi-win id="kpi-win" role="dialog" aria-labelledby="kpi-win-h" tabindex="-1"></div>'); win = wrap.querySelector('[data-kpi-win]'); }
     win.dataset.kpiWin = k; win.innerHTML = cardWindowHTML(k, f, cardActions(f)[k]);
@@ -361,8 +385,10 @@
   function placeCardWindow() {
     const wrap = $('[data-kpi-wrap]'), win = wrap?.querySelector('[data-kpi-win]'), card = win && wrap.querySelector(`[data-kpi-card="${win.dataset.kpiWin}"]`); if (!card) return;
     const W = wrap.clientWidth, w = W < 640 ? W : Math.min(460, W), rtl = getComputedStyle(wrap).direction === 'rtl';
-    const x = rtl ? card.offsetLeft + card.offsetWidth - w : card.offsetLeft;
-    const grid = wrap.querySelector('[data-kpis]'), top = W < 640 ? grid.offsetTop + grid.offsetHeight : card.offsetTop + card.offsetHeight;
+    // Measured on screen: the card sits in its cell with its time picker (6 Dec 2026), so offsets aren't from the wrap.
+    const wr = wrap.getBoundingClientRect(), cr = card.getBoundingClientRect(), left = cr.left - wr.left;
+    const x = rtl ? left + cr.width - w : left;
+    const gr = wrap.querySelector('[data-kpis]').getBoundingClientRect(), top = (W < 640 ? gr.bottom : cr.bottom) - wr.top;
     Object.assign(win.style, { width: w + 'px', left: Math.max(0, Math.min(W - w, x)) + 'px', top: top + 8 + 'px' });
   }
   // Clicks for the card windows. Returns true when the click was only about the window.
@@ -404,8 +430,8 @@
     const [title, line, act] = HEADS[tab] || HEADS.overview;
     // English keeps the gold "&"; Hebrew gets the whole title as one phrase, so it is translated as one.
     const h1 = document.documentElement.lang !== 'he' && title.includes(' & ') ? title.split(' & ').map(esc).join(' <span>&amp;</span> ') : esc(title);
-    // The month picker sits on the title line of Clients overview (7 Nov 2026: one row less); renderKpis fills it.
-    const btn = tab === 'overview' ? `<label class="kpi-month"><span>Show</span><select data-kpi-month aria-label="Month"></select></label>` : act === 'order' ? `<button type="button" class="btn btn-primary" data-new-order>${ic('plus')}New order</button>` : act === 'client' ? `<button type="button" class="btn btn-primary" data-add-account="client">${ic('users')}Add client</button>` : '';
+    // Each card has its own time picker since 6 Dec 2026 (renderKpis), so the title line has no picker any more.
+    const btn = act === 'order' ? `<button type="button" class="btn btn-primary" data-new-order>${ic('plus')}New order</button>` : act === 'client' ? `<button type="button" class="btn btn-primary" data-add-account="client">${ic('users')}Add client</button>` : '';
     // Reminders to the supplier (4 Dec 2026): from Overview and Orders.
     const rem = ['overview', 'orders'].includes(tab) ? `<button type="button" class="btn" data-remind-supplier>${ic('bell')}Remind supplier</button>` : '';
     return `<div><p class="eyebrow">Direct Line clients</p><h1>${h1}</h1><p>${esc(line)}</p></div><div class="adm-actions">${gsHTML()}${rem}${btn}</div>`;
@@ -423,24 +449,76 @@
     $('#app').addEventListener('input', onInput);
     $('#app').addEventListener('change', onChange);
   }
-  // The month picker above the cards: All time, or one calendar month (orders by order date).
-  const kpiMonthKey = 'dl-admin-kpi-month';
-  function kpiMonth() { try { return localStorage.getItem(kpiMonthKey) || 'all'; } catch (e) { return 'all'; } }
-  document.addEventListener('change', e => { if (!e.target.matches?.('[data-kpi-month]')) return; try { localStorage.setItem(kpiMonthKey, e.target.value); } catch (x) { /* private mode */ } renderKpis(); });
+  // One time picker per card (Erwin, 6 Dec 2026: "separate the sorting of time date and month"): each card shows All time,
+  // one calendar month or chosen days (from–to), on its own; orders count by their order date. Remembered per card on this
+  // device; the old shared month picker's choice is where every card starts.
+  const kpiKey = k => 'dl-admin-kpi-period-' + k;
+  function kpiPeriod(k) {
+    let v = 'all';
+    try { v = localStorage.getItem(kpiKey(k)) || localStorage.getItem('dl-admin-kpi-month') || 'all'; } catch (e) { /* private mode */ }
+    return window.DLEarnings.periodRange(v) ? v : 'all';
+  }
+  function setKpiPeriod(k, v) { try { localStorage.setItem(kpiKey(k), v); } catch (e) { /* private mode */ } }
+  // The name of a period: a month by name, days as "1 Nov 2026 – 15 Dec 2026".
+  function periodName(p) {
+    if (p === 'all') return '';
+    if (/^\d{4}-\d{2}$/.test(p)) return window.DLClientStoreUI.monthName(p);
+    const r = window.DLEarnings.periodRange(p), d = s => new Date(s + 'T12:00:00Z').toLocaleDateString(document.documentElement.lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    return r ? (r.from === r.to ? d(r.from) : `${d(r.from)} – ${d(r.to)}`) : '';
+  }
+  function periodPicker(key, label, p, months) {
+    const days = p !== 'all' && !/^\d{4}-\d{2}$/.test(p);
+    return `<label class="kpi-period"><span class="kpi-period-k">Period</span><select data-kpi-period="${key}" aria-label="${esc(label)}">`
+      + `<option value="all"${p === 'all' ? ' selected' : ''}>All time</option>`
+      + (days ? `<option value="${esc(p)}" selected data-no-i18n>${esc(periodName(p))}</option>` : '')
+      + `<option value="dates">Choose dates…</option>`
+      + months.map(m => `<option value="${m}"${m === p ? ' selected' : ''} data-no-i18n>${esc(window.DLClientStoreUI.monthName(m))}</option>`).join('')
+      + `</select></label>`;
+  }
+  // "Choose dates…": a From / To line under the cards (never squeezed into a small card on a phone).
+  function showKpiDates(key) {
+    closeCardWindow(false);
+    const wrap = $('[data-kpi-wrap]'); wrap.querySelector('[data-kpi-dates]')?.remove();
+    const now = new Date(), iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const r = window.DLEarnings.periodRange(kpiPeriod(key)), cur = kpiPeriod(key) === 'all' ? null : r;
+    const from = cur ? cur.from : iso(new Date(now.getFullYear(), now.getMonth(), 1)), to = cur ? cur.to : iso(now);
+    const name = { clients: 'Clients', orders: 'Orders', unpaid: 'Not paid yet', earnings: 'Our earnings' }[key];
+    wrap.querySelector('[data-kpis]').insertAdjacentHTML('afterend', `<form class="kpi-dates" data-kpi-dates="${key}" novalidate><b>${esc(name)}</b>
+      <label><span>From</span><input type="date" data-kd-from value="${from}" required></label><label><span>To</span><input type="date" data-kd-to value="${to}" required></label>
+      <span class="kpi-dates-act"><button type="submit" class="btn btn-primary">Show</button><button type="button" class="btn" data-kd-cancel>Cancel</button></span><span class="kpi-dates-err" role="alert" data-kd-err></span></form>`);
+    wrap.querySelector('[data-kd-from]').focus();
+  }
+  document.addEventListener('change', e => {
+    const sel = e.target.closest?.('[data-kpi-period]'); if (!sel) return;
+    if (sel.value === 'dates') { showKpiDates(sel.dataset.kpiPeriod); return; }
+    $('[data-kpi-dates]')?.remove(); setKpiPeriod(sel.dataset.kpiPeriod, sel.value); renderKpis();
+  });
+  document.addEventListener('submit', e => {
+    const form = e.target.closest?.('[data-kpi-dates]'); if (!form) return;
+    e.preventDefault();
+    const from = form.querySelector('[data-kd-from]').value, to = form.querySelector('[data-kd-to]').value, p = `${from}~${to}`;
+    if (!window.DLEarnings.periodRange(p)) { form.querySelector('[data-kd-err]').textContent = (window.DLi18n?.t || (x => x))(from && to && from > to ? 'The start date must be before the end date.' : 'Choose both dates.'); return; }
+    setKpiPeriod(form.dataset.kpiDates, p); form.remove(); renderKpis();
+  });
+  document.addEventListener('click', e => { if (!e.target.closest?.('[data-kd-cancel]')) return; $('[data-kpi-dates]')?.remove(); renderKpis(); });
   function renderKpis() {
     // Four cards (Erwin, 23 Oct 2026); a click opens the details window with one smart button (02-card-window.js, 5 Nov).
-    const f = kpiFacts(), UIS = window.DLClientStoreUI, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, sel = $('[data-kpi-month]');
-    if (sel) sel.innerHTML = `<option value="all">All time</option>` + f.months.map(k => `<option value="${k}"${k === f.month ? ' selected' : ''} data-no-i18n>${esc(UIS.monthName(k))}</option>`).join('');
-    const { month, name, os, unpaid, owesL, owed, owing, oldest, balanceC, feePartC } = f;
+    // Every card works out its numbers for its own period (6 Dec 2026).
+    const F = { clients: kpiFacts(kpiPeriod('clients')), orders: kpiFacts(kpiPeriod('orders')), unpaid: kpiFacts(kpiPeriod('unpaid')), earnings: kpiFacts(kpiPeriod('earnings')) };
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, money2 = c => money(c / 100);
+    const fc = F.clients, fo = F.orders, fu = F.unpaid, fe = F.earnings;
     // Orders: how many are shipped (the jobs, like waiting or need cost, are in "Needs your attention" under the cards).
-    const shipped = os.filter(o => ['shipped', 'delivered'].includes(o.status)).length, notShipped = os.length - shipped;
+    const shipped = fo.os.filter(o => ['shipped', 'delivered'].includes(o.status)).length, notShipped = fo.os.length - shipped;
+    const earnSub = [...(fe.supC ? [`${money2(fe.feesC)} client fees`, `${money2(fe.supC)} supplier share`] : []), ...(fe.subC ? [`${money2(fe.subC)} subscriptions`] : []),
+      ...(fe.hasPays ? [`${money2(fe.supPaidC)} paid to us by the supplier`, `${money2(fe.leftC)} still to receive`, ...(fe.aheadC ? [`${money2(fe.aheadC)} paid ahead`] : [])] : [`${money2(fe.collectedC)} collected`, `${money2(fe.feesC - fe.collectedC - fe.noBillC)} not paid yet`, ...(fe.noBillC ? [`${money2(fe.noBillC)} not billed yet`] : [])]),
+      fe.keptOn.length ? `${plural(fe.os.length, 'order')} + ${fe.keptOn.length} cancelled with a fee kept` : `${plural(fe.os.length, 'order')}`];
     const cards = [
-      { key: 'clients', k: 'Clients', v: f.clientsN, sub: [month === 'all' ? (owing ? `${plural(owing, 'client')} with unpaid orders` : plural(f.cl.length, 'account')) : `with orders in ${name}`], icon: 'users', tone: 'var(--blue)' },
-      { key: 'orders', k: month === 'all' ? 'Orders' : `Orders in ${name}`, v: os.length, sub: os.length ? [`${f.paidOs.length} paid`, notShipped ? `${notShipped} not shipped yet` : '', shipped ? `${shipped} shipped` : ''].filter(Boolean) : ['No orders yet'], sub2: f.cxN ? `${f.cxN} cancelled, not counted` : '', icon: 'orders', tone: 'var(--orange)' },
-      { key: 'unpaid', k: 'Not paid yet', v: money(balanceC / 100), sub: owesL.length ? [plural(owesL.length, 'order'), plural(owing, 'client'), oldest ? `oldest ${f.PO.day(oldest)}` : ''].filter(Boolean) : ['Every billed order is paid'], sub3: balanceC > 0 ? `Without our fee ${money((balanceC - feePartC) / 100)} · our fee ${money(feePartC / 100)}` : '', icon: 'money', tone: f.late ? 'var(--red)' : balanceC > 0 ? 'var(--orange)' : 'var(--mint)', owe: balanceC > 0, late: f.late },
-      { key: 'earnings', k: month === 'all' ? 'Our earnings' : `Our earnings in ${name}`, v: money(f.totalC / 100), sub: [...(f.supC ? [`${money(f.feesC / 100)} client fees`, `${money(f.supC / 100)} supplier share`] : []), ...(f.supPaidC ? [`${money(f.supPaidC / 100)} paid to us by the supplier`, f.leftC >= 0 ? `${money(f.leftC / 100)} still to receive` : `${money(-f.leftC / 100)} paid ahead`] : [`${money(f.collectedC / 100)} collected`, `${money((f.feesC - f.collectedC - f.noBillC) / 100)} not paid yet`, ...(f.noBillC ? [`${money(f.noBillC / 100)} not billed yet`] : [])]), f.keptOn.length ? `${plural(os.length, 'order')} + ${f.keptOn.length} cancelled with a fee kept` : `${plural(os.length, 'order')}`], icon: 'check', tone: 'var(--gold)', hero: true },
+      { key: 'clients', k: 'Clients', v: fc.clientsN, sub: [fc.month === 'all' ? (fc.owing ? `${plural(fc.owing, 'client')} with unpaid orders` : plural(fc.cl.length, 'account')) : 'with orders in this period'], icon: 'users', tone: 'var(--blue)' },
+      { key: 'orders', k: 'Orders', v: fo.os.length, sub: fo.os.length ? [`${fo.paidOs.length} paid`, notShipped ? `${notShipped} not shipped yet` : '', shipped ? `${shipped} shipped` : ''].filter(Boolean) : ['No orders yet'], sub2: fo.cxN ? `${fo.cxN} cancelled, not counted` : '', icon: 'orders', tone: 'var(--orange)' },
+      { key: 'unpaid', k: 'Not paid yet', v: money2(fu.balanceC), sub: fu.owesL.length ? [plural(fu.owesL.length, 'order'), plural(fu.owing, 'client'), fu.oldest ? `oldest ${fu.PO.day(fu.oldest)}` : ''].filter(Boolean) : [fu.month === 'all' ? 'Every billed order is paid' : 'Nothing unpaid in this period'], sub3: fu.balanceC > 0 ? `Without our fee ${money2(fu.balanceC - fu.feePartC)} · our fee ${money2(fu.feePartC)}` : '', icon: 'money', tone: fu.late ? 'var(--red)' : fu.balanceC > 0 ? 'var(--orange)' : 'var(--mint)', owe: fu.balanceC > 0, late: fu.late },
+      { key: 'earnings', k: 'Our earnings', v: money2(fe.totalC), sub: earnSub, icon: 'check', tone: 'var(--gold)', hero: true },
     ];
-    $('[data-kpis]').innerHTML = cards.map(c => `<button type="button" class="stat stat-go${c.hero ? ' hero' : ''}${c.owe ? ' owe' : ''}${c.late ? ' late' : ''}" style="--tone:${c.tone}" data-kpi-card="${c.key}" aria-haspopup="dialog" aria-expanded="${kpiWin === c.key}" title="Show details"><span class="stat-ic">${ic(c.icon)}</span><small>${esc(c.k)}</small><strong>${c.v}</strong><em>${c.sub.map(x => `<span>${esc(x)}</span>`).join(' · ')}</em>${c.sub2 ? `<em class="stat-note">${esc(c.sub2)}</em>` : ''}${c.sub3 ? `<em class="stat-fee">${esc(c.sub3)}</em>` : ''}</button>`).join('');
+    $('[data-kpis]').innerHTML = cards.map(c => `<div class="kpi-cell${c.hero ? ' hero' : ''}" data-kpi-cell="${c.key}"><button type="button" class="stat stat-go${c.hero ? ' hero' : ''}${c.owe ? ' owe' : ''}${c.late ? ' late' : ''}" style="--tone:${c.tone}" data-kpi-card="${c.key}" aria-haspopup="dialog" aria-expanded="${kpiWin === c.key}" title="Show details"><span class="stat-ic">${ic(c.icon)}</span><small>${esc(c.k)}</small><strong>${c.v}</strong><em>${c.sub.map(x => `<span>${esc(x)}</span>`).join(' · ')}</em>${c.sub2 ? `<em class="stat-note">${esc(c.sub2)}</em>` : ''}${c.sub3 ? `<em class="stat-fee">${esc(c.sub3)}</em>` : ''}</button>${periodPicker(c.key, c.k, F[c.key].month, F[c.key].months)}</div>`).join('');
     if (kpiWin) showCardWindow(kpiWin, false);
     const unread = S.orders.filter(o => o.unreadMessages).length;
     const b = $('[data-tab-badge="orders"]'); if (b) b.innerHTML = unread ? `<span class="badge-new">${unread}</span>` : '';

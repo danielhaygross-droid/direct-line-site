@@ -78,9 +78,10 @@ try {
       await page.screenshot({ path: path.join(out, `${tag}-admin-${t}.png`) });
       if (MEASURE) continue;
       if (t === 'overview') {
-        // The month picker is on the title line (one row less) and still lists the months.
-        assert.equal(await ui.locator('[data-adm-head] [data-kpi-month]').isVisible(), true, tag + ' month picker in the head');
-        assert.ok(await ui.locator('[data-kpi-month] option').count() >= 2, tag + ' months listed');
+        // Each card has its own time picker (6 Dec 2026), listing the months.
+        assert.equal(await ui.locator('[data-kpis] [data-kpi-period]').count(), 4, tag + ' a time picker on each card');
+        assert.equal(await ui.locator('[data-kpi-period=earnings]').isVisible(), true, tag + ' picker visible');
+        assert.ok(await ui.locator('[data-kpi-period=earnings] option').count() >= 3, tag + ' months listed');
       }
       if (t === 'orders') {
         // All orders, newest first: 50 rows, then Show 50 more; the counts still count all 110.

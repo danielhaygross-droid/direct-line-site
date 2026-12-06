@@ -19,7 +19,8 @@
   }
 
   // What the supplier paid us so far (Supplier share payments): comes off Our earnings (16 Nov 2026).
-  async function loadSharePaid() { try { S.sharePaid = (await api('/admin/supplier-share')).paid || 0; } catch (e) { S.sharePaid = S.sharePaid || 0; } }
+  // + the subscription charges by day (6 Dec 2026), so Our earnings can count them in any period (dist/p/earnings-statement.js).
+  async function loadSharePaid() { try { const d = await api('/admin/supplier-share'); S.sharePaid = d.paid || 0; S.shareSubs = d.subs || []; } catch (e) { S.sharePaid = S.sharePaid || 0; S.shareSubs = S.shareSubs || []; } }
   async function loadAll() {
     // Seen state from the server first (same New orders / New updates on every device, 30 Nov 2026).
     const [ov, o, p, c, stores, archived] = await Promise.all([(window.DLReadSync ? window.DLReadSync.sync(true).then(() => { readCache = null; }, () => {}) : Promise.resolve()).then(() => api('/admin/overview')), api('/admin/orders'),api('/admin/products'),api('/admin/claims'),api('/admin/client-stores'),api('/admin/orders?archived=1'), loadReceipts(), loadSharePaid()]);
