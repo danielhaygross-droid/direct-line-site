@@ -320,7 +320,7 @@
     'Soft, vacuum-packed': '软物，真空压缩',
     'Weight estimated from the size and material:': '按尺寸和材质估算重量：',
     'about': '约',
-    'Size-based weight uses the packed size': '体积重按包装后的尺寸计算',
+    'Size-based weight uses the packed size': '体积重按包装后的尺寸计算', 'Every side is under 40 cm: charged by weight only.': '每边都小于 40 厘米：只按实际重量计费。',
     'squeezed into a bag': '压缩装袋',
     'vacuum-packed': '真空压缩',
     'of the product size': '占产品尺寸',
