@@ -971,7 +971,7 @@
     const r = rcFor(paymentId); if (!r) return '';
     return `<div class="rc-wait" data-rc-wait="${r.id}"><small><b>The supplier made receipt</b> <b data-no-i18n>${esc(r.number)}</b><span>: check it, then send it to the client.</span></small>
       <div class="rc-actions"><a class="btn btn-sm" href="/api/portal/admin/receipts/${r.id}/preview.pdf" target="_blank" rel="noopener">${ic('doc')}Open PDF</a>
-      <button type="button" class="btn btn-sm btn-primary" data-rc-approve="${r.id}"${r.billingReady ? '' : ' disabled'}>Send to the client</button><button type="button" class="btn btn-sm" data-rc-reject="${r.id}">Send back</button></div>
+      <button type="button" class="btn btn-sm btn-primary" data-rc-approve="${r.id}"${r.billingReady ? '' : ' disabled'}>Send to the client</button>${S.rcReject === r.id ? '' : `<button type="button" class="btn btn-sm" data-rc-reject="${r.id}">Send back</button>`}</div>
       ${r.billingReady ? '' : '<small class="neg">The client has no billing details for receipts yet: ask them to fill them in on their Payments page.</small>'}${S.rcReject === r.id ? rejectForm(r) : ''}</div>`;
   }
   function receiptsBoxHTML() {

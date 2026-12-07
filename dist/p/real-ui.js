@@ -127,7 +127,7 @@
         text: rcs.map(r => r.client).slice(0, 3).join(', ') + L(' · check it, then send it to the client', ' · לבדוק ולשלוח ללקוח') });
       const owing = portal.clients.filter(c => c.outstanding > 0);
       if (owing.length) list.push({ id: 'todo-client-owing', sig: owing.map(c => c.id + ':' + c.outstanding).join(','), icon: 'money', tone: 'blue', view: 'client-payments', clientId: owing.length === 1 ? owing[0].id : null,
-        title: L(`${owing.length} client${owing.length > 1 ? 's' : ''} with a balance due`, `${owing.length} לקוחות עם יתרה לתשלום`), text: money(owing.reduce((t, c) => t + c.outstanding, 0)) + L(' outstanding', ' לגבייה') });
+        title: L(`${owing.length} client${owing.length > 1 ? 's' : ''} with a balance due`, owing.length > 1 ? `${owing.length} לקוחות עם יתרה לתשלום` : 'לקוח אחד עם יתרה לתשלום'), text: money(owing.reduce((t, c) => t + c.outstanding, 0)) + L(' outstanding', ' לגבייה') });
     }
     let dirty = false;
     for (const t of list) {
