@@ -911,7 +911,7 @@
     if (b.disabled) return; b.disabled = true; delete S.formErr['rc' + id];
     try { const res = await api('/supplier/receipts', { method: 'POST', body: { paymentId: id, note: form.note.value } }); S.receipts = res;
       // An admin's Send goes straight to the client (7 Dec 2026); if it can't yet, the reason shows and it waits.
-      toast(res.sent ? t('Sent to the client') : res.warning ? res.warning : t('Waiting for Direct Line')); pollAlerts(); }
+      toast(res.sentNow ? t('Sent to the client') : res.warning ? t(res.warning) : t('Waiting for Direct Line')); pollAlerts(); }
     catch (e) { S.formErr['rc' + id] = e.message; }
     rerenderOrders();
   }

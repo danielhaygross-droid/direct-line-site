@@ -187,7 +187,7 @@ export async function routeReceipts(request, path, ctx, me, deps) {
       const a = row ? await approveReceipt(DB, row, norm(me.display_name || me.username) || 'Direct Line') : { error: 'Not found' };
       if (a.ok) sent = true; else warning = a.error;
     }
-    return json({ ok: true, sent, warning, ...(await supplierReceipts(DB, deps)) });
+    return json({ ok: true, ...(await supplierReceipts(DB, deps)), sentNow: sent, warning });
   }
   return null;
 }
