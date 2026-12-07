@@ -879,7 +879,7 @@
     'Receipts': '收据', 'To make': '待开收据', 'Sent to the client': '已发给客户',
     'Make the receipt for a client payment. Direct Line checks it and sends it to the client.': '为客户的付款开收据。Direct Line 核对后发给客户。',
     'Paid on': '付款日期', 'Paid for your part': '您的部分已付', 'Orders it paid': '这笔付款包含的订单',
-    'Note on the receipt': '收据备注', 'optional, e.g. bank reference': '选填，例如银行流水号', 'Send to Direct Line': '提交给 Direct Line',
+    'Note on the receipt': '收据备注', 'optional, e.g. bank reference': '选填，例如银行流水号', 'Send to Direct Line': '提交给 Direct Line', 'Send to the client': '发给客户',
     'Sent back by Direct Line': 'Direct Line 退回', 'Fix it and send it again.': '请修改后重新提交。', 'Send again': '重新提交',
     'Waiting for Direct Line since': '等待 Direct Line 确认，提交于', 'Sent to the client on': '已于此日期发给客户：', 'Receipt': '收据',
     'Nothing to make.': '没有需要开的收据。', 'Earlier payments that already have a receipt from Direct Line': '之前的付款，Direct Line 已经开过收据', 'Payment towards the balance': '付款计入余额', 'by': '提交人',
@@ -896,7 +896,7 @@
     return `<article class="card sp-rcard" data-rc="${r.paymentId}">${head}
       ${r.status === 'rejected' ? `<div class="sp-back"><b>${t('Sent back by Direct Line')}:</b> ${esc(r.reason)}<br><span>${t('Fix it and send it again.')}</span></div>` : ''}
       <form class="sp-rcform" data-receipt="${r.paymentId}" novalidate><label class="field"><span>${t('Note on the receipt')} <small>${t('optional, e.g. bank reference')}</small></span><input name="note" maxlength="500" value="${esc(r.note || '')}"></label>
-        ${formErr('rc' + r.paymentId)}<div><button type="submit" class="btn btn-primary">${ICON.receipt} ${t(r.status === 'rejected' ? 'Send again' : 'Send to Direct Line')}</button></div></form></article>`;
+        ${formErr('rc' + r.paymentId)}<div><button type="submit" class="btn btn-primary">${ICON.receipt} ${t(S.view ? 'Send to the client' : r.status === 'rejected' ? 'Send again' : 'Send to Direct Line')}</button></div></form></article>`;
   }
   function receiptsHTML() {
     const R = S.receipts; if (!R) return S.error || `<p class="sp-empty">${t('Loading…')}</p>`;
@@ -909,7 +909,9 @@
   async function sendReceipt(form) {
     const id = Number(form.dataset.receipt), b = $('[type=submit]', form);
     if (b.disabled) return; b.disabled = true; delete S.formErr['rc' + id];
-    try { S.receipts = await api('/supplier/receipts', { method: 'POST', body: { paymentId: id, note: form.note.value } }); toast(t('Waiting for Direct Line')); pollAlerts(); }
+    try { const res = await api('/supplier/receipts', { method: 'POST', body: { paymentId: id, note: form.note.value } }); S.receipts = res;
+      // An admin's Send goes straight to the client (7 Dec 2026); if it can't yet, the reason shows and it waits.
+      toast(res.sent ? t('Sent to the client') : res.warning ? res.warning : t('Waiting for Direct Line')); pollAlerts(); }
     catch (e) { S.formErr['rc' + id] = e.message; }
     rerenderOrders();
   }

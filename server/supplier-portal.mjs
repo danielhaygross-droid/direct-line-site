@@ -201,7 +201,7 @@ export async function routeSupplier(request, path, ctx, who, deps, viewer = null
   }
   if (path === '/supplier/alerts' && method === 'GET') return json({ ok: true, ...(await alerts(DB, me)), ...(await requestCounts(DB)), receiptsSentBack: await receiptCount(DB), reminders: await openReminderCount(DB, me) });
   if (path.startsWith('/supplier/reminders')) { const r = await routeSupplierReminders(request, path, ctx, me, viewer); if (r) return r; }
-  const rc = await routeReceipts(request, path, ctx, me, { clientsFor, clientBilling, clientSummary, getSettings });
+  const rc = await routeReceipts(request, path, ctx, me, { clientsFor, clientBilling, clientSummary, getSettings, admin: !!viewer });
   if (rc) return rc;
   // Calculator: rates, Options, presets. Supplier-safe: never our fee (server/shipping.mjs). An admin viewing the supplier portal gets the same.
   const sh = await routeShipping(request, path, ctx, { admin: false, by: me.display_name || me.username || 'Supplier', notify: !viewer }); if (sh) return sh;

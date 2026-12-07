@@ -79,6 +79,7 @@ Last updated: 26 Nov 2026, after the Profit column in admin Client orders.
 - Reports: layout files in `tools/report-template/` (shared `head.html`, Hebrew style, the 22 Oct report `body.html` + `make_he.py`, `render*.cjs`) and `tools/report-template/r1101/` (`page_fn.py` layout, `render.cjs` PDF, `shot.cjs` preview). The report text `gen.py` holds real store and billing figures, so it stays on Erwin's computer in `direct-line-control/tools/report-template/r1101/`: copy that folder to a new `rMMDD` and put screenshots in its `img/`. Scripts use the repo's `playwright-core`; set `CHROME_PATH` if Chromium is not at Erwin's path. Finished PDFs: `direct-line-control/reports/`.
 
 ## 4. Changes (most recent first)
+- Admin sends a receipt from the supplier portal (7 Dec 2026): when an admin presses Send in the supplier portal it goes straight to the client (button says Send to the client); a supplier's Send still waits for an admin. If the client has no billing details it waits and the toast says why.
 - Supplier receipt waiting (7 Dec 2026): a receipt the supplier makes waits for an admin to send it. Now the admin bell says so ("1 receipt from the supplier to send", opens the client's Payments) and the client's payment card shows it with Open PDF / Send to the client / Send back. Check `checks/check-receipt-waiting.mjs`.
 - pay-list-search (7 Dec 2026): see section 2.
 - update-tester (6 Dec 2026): agent added to the repo + the before-merge rule in CLAUDE.md.

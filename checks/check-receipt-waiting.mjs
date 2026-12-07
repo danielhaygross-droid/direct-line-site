@@ -90,4 +90,18 @@ try {
     await link.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `client-${lang}-${width}-history.png`) }); await ctx.close();
     console.log('PASS client', lang, width);
   }
+  // An admin pressing Send in the supplier portal sends it straight to the client: nothing left waiting (Erwin, 7 Dec 2026).
+  {
+    const C = await mk('RC-3', 12, day(2));
+    const pid2 = Number((ok(await call('/admin/payments', 'POST', { clientId: id, amount: 12, paidAt: day(0), method: 'Bank transfer', note: '', orderIds: [C] }, admin)), await DB.prepare('SELECT id FROM client_payments WHERE client_id = ? ORDER BY id DESC').bind(id).first()).id);
+    const ctx = await session(admin, 1440), page = await ctx.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.goto(`${base}/supplier/?lang=en#receipts`); const form = page.locator(`form[data-receipt="${pid2}"]`); await form.waitFor({ state: 'visible' });
+    assert.match(await form.locator('[type=submit]').innerText(), /Send to the client/, 'admin sees Send to the client');
+    await form.locator('[type=submit]').click(); await page.getByText('Sent to the client').first().waitFor({ state: 'visible' });
+    const row = await DB.prepare('SELECT status, file_id FROM supplier_receipts WHERE payment_id = ?').bind(pid2).first();
+    assert.equal(row.status, 'approved', 'sent, not waiting'); assert.ok(row.file_id, 'the client has the PDF');
+    assert.equal(ok(await call('/admin/receipts', 'GET', null, admin)).receipts.filter(r => r.status === 'submitted').length, 0, 'nothing waiting');
+    await page.screenshot({ path: path.join(out, 'admin-in-supplier-sent.png') });
+    assert.deepEqual(errors, []); await ctx.close(); console.log('PASS admin sends from the supplier portal');
+  }
 } finally { await browser.close(); await new Promise(r => server.close(r)); await pg.close(); }
