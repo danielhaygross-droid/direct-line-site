@@ -175,8 +175,19 @@ export async function routeReceipts(request, path, ctx, me, deps) {
   const { DB } = ctx, method = request.method;
   if (path === '/supplier/receipts' && method === 'GET') return json({ ok: true, ...(await supplierReceipts(DB, deps)) });
   if (path === '/supplier/receipts' && method === 'POST') {
-    const r = await submitReceipt(DB, me, await request.json().catch(() => ({})));
-    return r.ok ? json({ ok: true, ...(await supplierReceipts(DB, deps)) }) : json({ ok: false, error: r.error }, r.status);
+    const body = await request.json().catch(() => ({}));
+    const r = await submitReceipt(DB, me, body);
+    if (!r.ok) return json({ ok: false, error: r.error }, r.status);
+    // An admin pressing Send in the supplier portal sends it straight to the client (Erwin, 7 Dec 2026: he sent Yehuda's
+    // receipt from the supplier portal and it sat waiting for an admin, i.e. for himself). If it can't go yet (no billing
+    // details), it stays waiting and the admin is told why.
+    let sent = false, warning = '';
+    if (deps.admin) {
+      const row = await DB.prepare("SELECT * FROM supplier_receipts WHERE payment_id = ? AND status = 'submitted' AND NOT archived").bind(Number(body.paymentId)).first();
+      const a = row ? await approveReceipt(DB, row, norm(me.display_name || me.username) || 'Direct Line') : { error: 'Not found' };
+      if (a.ok) sent = true; else warning = a.error;
+    }
+    return json({ ok: true, ...(await supplierReceipts(DB, deps)), sentNow: sent, warning });
   }
   return null;
 }
@@ -215,17 +226,24 @@ export async function routeReceiptsAdmin(request, path, ctx, who) {
     return json({ ok: true, receipts: await adminReceipts(DB) });
   }
   if (m[2] === 'approve' && method === 'POST') {
-    if (r.status !== 'submitted') return json({ ok: false, error: 'This receipt is not waiting for approval.' }, 409);
+    const a = await approveReceipt(DB, r, adminName);
+    return a.ok ? json({ ok: true, receipts: await adminReceipts(DB) }) : json({ ok: false, error: a.error }, a.status);
+  }
+  return json({ ok: false, error: 'Method not allowed' }, 405);
+}
+// Send a waiting receipt to the client: the PDF becomes the client's receipt for that payment (portal_files 'invoice').
+export async function approveReceipt(DB, r, adminName) {
+  {
+    if (r.status !== 'submitted') return { error: 'This receipt is not waiting for approval.', status: 409 };
     const t = now(), row = { ...r, decided_at: t };
-    if (!await getBilling(DB, Number(r.client_id))) return json({ ok: false, error: 'The client has no billing details for receipts yet. Ask them to fill them in on their Payments page (or log in as the client and add them).' }, 409);
-    let pdf; try { pdf = await receiptPdf(DB, row); } catch (e) { return json({ ok: false, error: e.message }, 400); }
+    if (!await getBilling(DB, Number(r.client_id))) return { error: 'The client has no billing details for receipts yet. Ask them to fill them in on their Payments page (or log in as the client and add them).', status: 409 };
+    let pdf; try { pdf = await receiptPdf(DB, row); } catch (e) { return { error: e.message, status: 400 }; }
     const name = receiptNumber(r) + '.pdf', fp = createHash('sha256').update('supplier-receipt|' + r.id).digest('hex');
     const file = await DB.prepare(`INSERT INTO portal_files (client_id, kind, filename, mime, content, bytes, document_date, fingerprint, created_at, payment_id)
       VALUES (?,'invoice',?,'application/pdf',?,?,?,?,?,?) ON CONFLICT (client_id, kind, fingerprint) DO UPDATE SET archived = FALSE RETURNING id`)
       .bind(Number(r.client_id), name, pdf.bytes.toString('base64'), pdf.bytes.length, day(t), fp, t, Number(r.payment_id)).first();
     for (const l of pdf.pay.lines) await DB.prepare('INSERT INTO invoice_orders (file_id, order_id) VALUES (?,?) ON CONFLICT DO NOTHING').bind(Number(file.id), l.id).run();
     await DB.prepare("UPDATE supplier_receipts SET status='approved', reason='', decided_by=?, decided_at=?, file_id=? WHERE id=?").bind(adminName.slice(0, 60), t, Number(file.id), r.id).run();
-    return json({ ok: true, receipts: await adminReceipts(DB) });
+    return { ok: true };
   }
-  return json({ ok: false, error: 'Method not allowed' }, 405);
 }
