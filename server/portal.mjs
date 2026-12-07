@@ -1348,7 +1348,9 @@ async function routePortal(request, url, ctx, meta) {
     const suppliers = users.filter(u => u.role === 'supplier').map(u => ({ id: u.id, username: u.username, name: u.display_name, position: u.position || '', role: 'supplier', active: u.active, archived: !!u.archived, lastLogin: u.last_login == null ? null : Number(u.last_login) }));
     // All clients together for the Overview: cancelled-order money and money per month (Erwin, 27 Oct 2026).
     const cancelled = await cancelledTotals(DB, clients), months = await moneyMonths(DB);
-    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, rates: await shippingRatesForAdmin(DB), shipping: await shippingCatalog(DB, { admin: true }), googleSheets: { configured: googleSheetsConfigured(env) } });
+    // Supplier receipts waiting for an admin (bell to-do, 7 Dec 2026).
+    const receipts = (((await DB.prepare("SELECT r.id, r.client_id, u.display_name FROM supplier_receipts r JOIN users u ON u.id = r.client_id WHERE r.status = 'submitted' AND NOT r.archived ORDER BY r.id").all()).results) || []).map(r => ({ id: Number(r.id), clientId: Number(r.client_id), client: r.display_name, status: 'submitted' }));
+    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, receipts, rates: await shippingRatesForAdmin(DB), shipping: await shippingCatalog(DB, { admin: true }), googleSheets: { configured: googleSheetsConfigured(env) } });
   }
   // ----- Daniel's stores (dashboard store list) -----
   if (path === '/admin/stores' && method === 'GET') {

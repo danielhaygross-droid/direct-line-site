@@ -135,8 +135,9 @@
     const t = e.target, d = UI.getDrawer();
     // Receipts from the supplier: send to the client, or send back with a reason.
     const rcA = t.closest('[data-rc-approve]'); if (rcA) { rcA.disabled = true; await receiptAction('/admin/receipts/' + rcA.dataset.rcApprove + '/approve', null, 'Sent to the client. They see it under Payments.'); return; }
-    const rcR = t.closest('[data-rc-reject]'); if (rcR) { S.rcReject = Number(rcR.dataset.rcReject); renderReceipts(); $('[data-rc-reject-form] input')?.focus(); return; }
-    if (t.closest('[data-rc-cancel]')) { S.rcReject = null; renderReceipts(); return; }
+    const rcR = t.closest('[data-rc-reject]'); if (rcR && rcR.closest('[data-rc-wait]')) { S.rcReject = Number(rcR.dataset.rcReject); fillClient(clientOf(S.drawer.id), false); $('[data-rc-wait] [data-rc-reject-form] input')?.focus(); return; }
+    if (rcR) { S.rcReject = Number(rcR.dataset.rcReject); renderReceipts(); $('[data-rc-reject-form] input')?.focus(); return; }
+    if (t.closest('[data-rc-cancel]')) { S.rcReject = null; renderReceipts(); if (t.closest('[data-rc-wait]')) fillClient(clientOf(S.drawer.id), false); return; }
     const reset = t.closest('[data-reset-password]');
     if (reset) {
       reset.disabled = true;

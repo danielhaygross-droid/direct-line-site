@@ -120,6 +120,11 @@
       if (nSent) list.push({ id: 'todo-client-transfers', sig: sent.map(c => c.id + ':' + c.pendingTransfers).join(','), icon: 'money', tone: 'gold', view: 'client-payments', clientId: sent.length === 1 ? sent[0].id : null,
         title: L(`${nSent} transfer confirmation${nSent > 1 ? 's' : ''} to check`, nSent > 1 ? `${nSent} אישורי העברה לבדיקה` : 'אישור העברה אחד לבדיקה'),
         text: sent.map(c => c.name).slice(0, 3).join(', ') + L(' · record the payment in Clients & payments', ' · לרשום את התשלום בלקוחות ותשלומים') });
+      // A receipt the supplier made waits for an admin (Erwin, 7 Dec 2026: it never reached the client and nothing said so).
+      const rcs = (portal.receipts || []).filter(r => r.status === 'submitted');
+      if (rcs.length) list.push({ id: 'todo-supplier-receipts', sig: rcs.map(r => r.id).join(','), icon: 'wallet', tone: 'mint', view: 'client-payments', clientId: rcs.length === 1 ? rcs[0].clientId : null,
+        title: L(`${rcs.length} receipt${rcs.length > 1 ? 's' : ''} from the supplier to send`, rcs.length > 1 ? `${rcs.length} קבלות מהספק לשליחה` : 'קבלה אחת מהספק לשליחה'),
+        text: rcs.map(r => r.client).slice(0, 3).join(', ') + L(' · check it, then send it to the client', ' · לבדוק ולשלוח ללקוח') });
       const owing = portal.clients.filter(c => c.outstanding > 0);
       if (owing.length) list.push({ id: 'todo-client-owing', sig: owing.map(c => c.id + ':' + c.outstanding).join(','), icon: 'money', tone: 'blue', view: 'client-payments', clientId: owing.length === 1 ? owing[0].id : null,
         title: L(`${owing.length} client${owing.length > 1 ? 's' : ''} with a balance due`, `${owing.length} לקוחות עם יתרה לתשלום`), text: money(owing.reduce((t, c) => t + c.outstanding, 0)) + L(' outstanding', ' לגבייה') });
