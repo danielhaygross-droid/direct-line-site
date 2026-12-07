@@ -963,6 +963,17 @@
   // Supplier makes it -> an admin opens the PDF (the client's amounts), then sends it to the client or sends it back with a
   // reason. Shown at the top of Clients & payments, and as a job in "Needs your attention".
   const rcWaiting = () => (S.receipts || []).filter(r => r.status === 'submitted');
+  // On the client's payment card too (Erwin, 7 Dec 2026: the card said "Not sent yet" while the supplier's receipt for it
+  // was waiting for an admin, so it never reached the client).
+  const rejectForm = r => `<form class="rc-reject" data-rc-reject-form="${r.id}"><label class="field"><span>Why? The supplier sees this</span><input name="reason" maxlength="500" required placeholder="e.g. wrong payment date"></label><div><button class="btn btn-sm" type="submit">Send back</button> <button class="btn btn-sm" type="button" data-rc-cancel>Cancel</button></div></form>`;
+  const rcFor = paymentId => rcWaiting().find(r => r.paymentId === paymentId);
+  function rcWaitHTML(paymentId) {
+    const r = rcFor(paymentId); if (!r) return '';
+    return `<div class="rc-wait" data-rc-wait="${r.id}"><small><b>The supplier made receipt</b> <b data-no-i18n>${esc(r.number)}</b><span>: check it, then send it to the client.</span></small>
+      <div class="rc-actions"><a class="btn btn-sm" href="/api/portal/admin/receipts/${r.id}/preview.pdf" target="_blank" rel="noopener">${ic('doc')}Open PDF</a>
+      <button type="button" class="btn btn-sm btn-primary" data-rc-approve="${r.id}"${r.billingReady ? '' : ' disabled'}>Send to the client</button>${S.rcReject === r.id ? '' : `<button type="button" class="btn btn-sm" data-rc-reject="${r.id}">Send back</button>`}</div>
+      ${r.billingReady ? '' : '<small class="neg">The client has no billing details for receipts yet: ask them to fill them in on their Payments page.</small>'}${S.rcReject === r.id ? rejectForm(r) : ''}</div>`;
+  }
   function receiptsBoxHTML() {
     const all = S.receipts || [], wait = rcWaiting(), done = all.filter(r => r.status !== 'submitted').slice(0, 6);
     if (!all.length) return '';
@@ -974,7 +985,7 @@
         ${r.status === 'approved' ? `<small class="pos"><span>Sent to the client</span> · <span data-no-i18n>${esc(fullDate(r.decidedAt).split(',')[0])}</span></small>` : ''}</div>
       <div class="rc-actions"><a class="btn btn-sm" href="/api/portal/admin/receipts/${r.id}/preview.pdf" target="_blank" rel="noopener">${ic('doc')}Open PDF</a>
         ${r.status === 'submitted' ? `<button type="button" class="btn btn-sm btn-primary" data-rc-approve="${r.id}"${r.billingReady ? '' : ' disabled'}>Send to the client</button><button type="button" class="btn btn-sm" data-rc-reject="${r.id}">Send back</button>` : ''}</div>
-      ${S.rcReject === r.id ? `<form class="rc-reject" data-rc-reject-form="${r.id}"><label class="field"><span>Why? The supplier sees this</span><input name="reason" maxlength="500" required placeholder="e.g. wrong payment date"></label><div><button class="btn btn-sm" type="submit">Send back</button> <button class="btn btn-sm" type="button" data-rc-cancel>Cancel</button></div></form>` : ''}</div>`;
+      ${S.rcReject === r.id ? rejectForm(r) : ''}</div>`;
     return `<section class="card card-pad rc-box" data-receipts-box><div class="mc-head"><h3 class="sec-title">Receipts from the supplier</h3><span class="muted">${wait.length ? `<span data-no-i18n>${wait.length}</span> <span>waiting for you</span>` : 'Nothing waiting'}</span></div>
       <p class="muted" style="margin:0 0 10px;font-size:14px">Made in the supplier portal for a client payment. Open the PDF (what the client will get), then send it to the client or send it back.</p>
       ${wait.length ? `<div class="rc-list">${wait.map(row).join('')}</div>` : ''}
@@ -986,6 +997,7 @@
     try { S.receipts = (await api(path, { method: 'POST', body: body || {} })).receipts; S.rcReject = null; toast(msg); }
     catch (ex) { toast(ex.message); }
     renderReceipts(); if (S.tab === 'overview') renderOverview();
+    if (S.drawer?.id && clientOf(S.drawer.id)) { await loadPayments(S.drawer.id); fillClient(clientOf(S.drawer.id), false); }
   }
   // ---------- settings tab ----------
   // Supplier logins (supplier portal, 14 Nov 2026): only admins add or remove them; a removed login is disabled, never deleted.
@@ -1665,7 +1677,7 @@
       <div class="pay-card-head"><div class="pay-main"><b class="pay-amt">${money(p.amount)}</b><small><span data-no-i18n>${esc(PO.day(p.paidAt))}</span> · <span>${esc(p.method) || '—'}</span>${p.note ? ` · <span data-no-i18n>${esc(p.note)}</span>` : ''}</small></div>
         <div class="pay-tools">${p.archived ? `<span class="tag">Archived</span><button type="button" class="btn btn-sm" data-restore-payment="${p.id}">Restore payment</button>` : `<button type="button" class="btn btn-sm" data-pay-edit="${p.id}">${ic('edit')}${editing ? 'Close' : 'Edit'}</button>`}</div></div>
       <div class="pay-line"><span class="pay-label">Orders</span><div>${PO.linked({ payment: p, orders: S.orders.filter(o => o.clientId === c.id), adjustments: balanceAdjustments, orderName, esc, admin: true })}</div></div>
-      <div class="pay-line"><span class="pay-label">Receipt</span><div class="receipt-cell">${files.length ? files.map(f => `<div class="receipt-file">${ic('doc')}<a href="/api/portal/files/${f.id}" target="_blank" rel="noopener" data-no-i18n>${esc(f.filename)}</a><small class="dim"><span>Sent to the client</span> · <span data-no-i18n>${esc(PO.day(f.createdAt))}</span></small><button type="button" class="btn btn-sm btn-ghost" data-receipt-remove="${f.id}">Remove</button></div>`).join('') : '<span class="pay-tag unpaid">Not sent yet</span>'}${p.archived || attaching ? '' : `<button type="button" class="btn btn-sm${files.length ? '' : ' btn-primary'}" data-pay-attach="${p.id}">${ic(files.length ? 'plus' : 'doc')}${files.length ? 'Attach another file' : 'Attach receipt'}</button>`}</div></div>
+      <div class="pay-line"><span class="pay-label">Receipt</span><div class="receipt-cell">${files.length ? files.map(f => `<div class="receipt-file">${ic('doc')}<a href="/api/portal/files/${f.id}" target="_blank" rel="noopener" data-no-i18n>${esc(f.filename)}</a><small class="dim"><span>Sent to the client</span> · <span data-no-i18n>${esc(PO.day(f.createdAt))}</span></small><button type="button" class="btn btn-sm btn-ghost" data-receipt-remove="${f.id}">Remove</button></div>`).join('') : '<span class="pay-tag unpaid">Not sent yet</span>'}${p.archived || attaching ? '' : `<button type="button" class="btn btn-sm${files.length || rcFor(p.id) ? '' : ' btn-primary'}" data-pay-attach="${p.id}">${ic(files.length ? 'plus' : 'doc')}${files.length ? 'Attach another file' : 'Attach receipt'}</button>`}${files.length ? '' : rcWaitHTML(p.id)}</div></div>
       ${tr ? `<div class="pay-line"><span class="pay-label">Source</span><div><a href="/api/portal/files/${tr.id}${tr.mime.startsWith('image/') ? '?inline=1" data-photo="1' : ''}" target="_blank" rel="noopener">The client’s transfer confirmation</a></div></div>` : ''}
       ${attaching ? attachForm(p) : ''}${editing ? editForm(p) : ''}
     </article>`;
@@ -2146,8 +2158,9 @@
     const t = e.target, d = UI.getDrawer();
     // Receipts from the supplier: send to the client, or send back with a reason.
     const rcA = t.closest('[data-rc-approve]'); if (rcA) { rcA.disabled = true; await receiptAction('/admin/receipts/' + rcA.dataset.rcApprove + '/approve', null, 'Sent to the client. They see it under Payments.'); return; }
-    const rcR = t.closest('[data-rc-reject]'); if (rcR) { S.rcReject = Number(rcR.dataset.rcReject); renderReceipts(); $('[data-rc-reject-form] input')?.focus(); return; }
-    if (t.closest('[data-rc-cancel]')) { S.rcReject = null; renderReceipts(); return; }
+    const rcR = t.closest('[data-rc-reject]'); if (rcR && rcR.closest('[data-rc-wait]')) { S.rcReject = Number(rcR.dataset.rcReject); fillClient(clientOf(S.drawer.id), false); $('[data-rc-wait] [data-rc-reject-form] input')?.focus(); return; }
+    if (rcR) { S.rcReject = Number(rcR.dataset.rcReject); renderReceipts(); $('[data-rc-reject-form] input')?.focus(); return; }
+    if (t.closest('[data-rc-cancel]')) { S.rcReject = null; renderReceipts(); if (t.closest('[data-rc-wait]')) fillClient(clientOf(S.drawer.id), false); return; }
     const reset = t.closest('[data-reset-password]');
     if (reset) {
       reset.disabled = true;
