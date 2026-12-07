@@ -1104,12 +1104,14 @@
   /* "Pay for your orders" (Erwin, 23 Oct 2026): 1 tick the orders (all unpaid ones ticked to start), 2 send the total by
      bank transfer, 3 upload the confirmation with the amount filled in from the ticks and the orders attached.
      Typing another amount stops the automatic fill; a note says how it differs from the ticked orders. */
+  // The orders of the client's latest transfer confirmation: the others in the list are New (7 Dec 2026).
+  const lastPaidIds = () => { const t = [...S.transfers].filter(x => x.status !== 'archived' && x.orderIds?.length).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0]; return t ? new Set(t.orderIds) : null; };
   function payFlow() {
     if (S.me.preview) return `${unpaidCard()}${heldCard()}${S.transfers.length ? `<section class="card card-pad"><h3 class="sec-title">Your transfer confirmations</h3>${confirmationCards()}</section>` : ''}`;
     const list = unpaidOrders(), PO = window.DLPayOrders, credit = creditCents(), total = toSendCents(), today = localDay(), bank = bankRows();
     const amt = c => (c / 100).toFixed(2);
     const step = (n, title, body) => `<li class="pf-step"><span class="pf-n">${n}</span><div class="pf-body"><h4>${title}</h4>${body}</div></li>`;
-    const ticks = list.length ? step(1, 'Choose the orders you are paying for', PO.checklist({ orders: list, checked: new Set(list.map(o => o.id)), adjustments: S.adjustments, orderName, dateOf: o => PO.day(window.DLClientStoreMath.dateKey(o)), esc, compare: false, credit })) : '';
+    const ticks = list.length ? step(1, 'Choose the orders you are paying for', PO.checklist({ orders: list, checked: new Set(list.map(o => o.id)), adjustments: S.adjustments, orderName, dateOf: o => PO.day(window.DLClientStoreMath.dateKey(o)), esc, compare: false, credit, lastIds: lastPaidIds() })) : '';
     const n0 = list.length ? 1 : 0;
     const send = step(n0 + 1, list.length ? `<span>Send the total</span> <b class="pf-total" data-pf-total>${money(total / 100)}</b> <span>by bank transfer</span>` : 'Send your payment by bank transfer',
       `${list.length && credit ? `<p class="pf-credit" data-pf-credit><span>Ticked orders</span> <b data-no-i18n data-pf-sum>${money(unpaidCents() / 100)}</b> <span>minus the credit on your account</span> <b data-no-i18n><bdi dir="ltr">-${money(credit / 100)}</bdi></b></p>` : ''}${list.length ? `<p class="pf-copy"><button type="button" class="btn btn-sm" data-copy="${amt(total)}" data-pf-copy>${ic('copy')}Copy amount</button></p>` : ''}${bank || '<p class="muted">Use the bank details Direct Line gave you.</p>'}`);
@@ -1157,7 +1159,7 @@
     const monthly=$('#invoice-month-form');if(monthly)monthly.addEventListener('submit',async e=>{e.preventDefault();const msg=$('[data-month-msg]',monthly),b=$('[type=submit]',monthly);msg.textContent='';b.disabled=true;try{const r=await fetch('/api/portal/invoices/month?month='+encodeURIComponent(monthly.month.value),{credentials:'same-origin'});if(!r.ok)throw new Error(r.status===404?'No receipts for this month.':'Could not download the receipts.');const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download='Direct-Line-receipts-'+monthly.month.value+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(ex){msg.textContent=ex.message;}finally{b.disabled=false;}});
 
     const f=$('#transfer-form'); if (!f) return;
-    f.addEventListener('input',e=>{f.dataset.dirty='1';syncPayFlow(f,e.target===f.amount);});
+    f.addEventListener('input',e=>{if(e.target.matches('[data-po-q],[data-po-sort]'))return;f.dataset.dirty='1';syncPayFlow(f,e.target===f.amount);});
     if (S.payOpen) { S.payOpen = false; requestAnimationFrame(() => $('#pay-flow')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }
     f.addEventListener('submit',async e=>{
       e.preventDefault();const b=$('[type=submit]',f), m=$('[data-transfer-msg]',f), file=f.file.files[0];

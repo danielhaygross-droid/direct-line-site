@@ -537,3 +537,13 @@ input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-we
 .drawer-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 6px;border:0;background:none;color:var(--gold-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0;max-width:100%}.drawer-back bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}[data-theme=dark] .drawer-back{color:var(--gold)}[dir=rtl] .drawer-back svg{transform:scaleX(-1)}.drawer-back:hover{text-decoration:underline}
 /* Client portal: every panel is the floating window (6 Dec 2026); it closes at once instead of sliding off to the side. */
 html[data-panels=float] .drawer:not(.open){transition:none}
+/* Pay list: search, sort, New (7 Dec 2026, payment-orders.js checklist) */
+.po-find{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.po-find input{flex:1 1 220px;min-width:0;height:36px;padding:0 10px;border:1px solid var(--line-2);border-radius:var(--radius-sm);background:var(--surface);color:inherit;font:inherit}
+.po-find select{height:36px;padding:0 8px;border:1px solid var(--line-2);border-radius:var(--radius-sm);background:var(--surface);color:inherit;font:inherit}
+.po-shown{color:var(--muted);font-size:12px}.po-shown:empty{display:none}
+.po-row[hidden]{display:none}
+.po-tag.po-new-tag{background:color-mix(in srgb,var(--blue,#2f6fdf) 14%,transparent);color:var(--blue,#2f6fdf)}
+.po-row.po-new{box-shadow:inset 3px 0 0 var(--blue,#2f6fdf)}
+.po-fresh{display:flex;align-items:center;gap:8px;margin:0;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
+@media(max-width:560px){.po-find input,.po-find select{flex:1 1 100%}}

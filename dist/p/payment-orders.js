@@ -46,20 +46,39 @@
   /* opts: { orders: orders to offer (already filtered, oldest first), checked: Set of ids, adjustments,
              orderName(o), dateOf(o), esc, amount (number, for the first summary), compare (default true),
              empty: text when there is nothing to tick, note: small text under the list } */
+  // Search, sort and "New" (Erwin, 7 Dec 2026: two orders priced after a client's transfer were missed in a 43-order list):
+  // a search box (order number, buyer, amount), a sort (newest first by default, remembered), and orders that were not in
+  // the last payment (opts.lastIds) marked New, with a count at the top. tickOldest always goes by date, whatever the sort.
+  const sortKey = o => String(o.orderDate || '').slice(0, 10) + '|' + String(o.createdAt || 0).padStart(12, '0') + '|' + String(o.id).padStart(9, '0');
+  const SORTS = { new: (a, b) => b.dataset.t.localeCompare(a.dataset.t), old: (a, b) => a.dataset.t.localeCompare(b.dataset.t), amt: (a, b) => Number(b.dataset.c) - Number(a.dataset.c) || b.dataset.t.localeCompare(a.dataset.t) };
+  const savedSort = () => { try { return SORTS[localStorage.getItem('dl-po-sort')] ? localStorage.getItem('dl-po-sort') : 'new'; } catch (e) { return 'new'; } };
+  function viewList(box) {
+    const list = box.querySelector('.po-list'); if (!list) return;
+    const sel = box.querySelector('[data-po-sort]'), q = (box.querySelector('[data-po-q]')?.value || '').trim().toLowerCase().replace(/^#/, '');
+    const rows = [...list.querySelectorAll('.po-row')];
+    if (sel) rows.sort(SORTS[sel.value] || SORTS.new).forEach(r => list.appendChild(r));
+    let shown = 0; for (const r of rows) { const on = !q || r.dataset.q.includes(q); r.hidden = !on; if (on) shown++; }
+    const s = box.querySelector('[data-po-shown]'); if (s) s.textContent = q ? (shown ? `${shown} of ${rows.length} shown` : 'No orders match') : '';
+  }
   function checklist(opts) {
-    const { orders, checked = new Set(), adjustments = [], orderName, dateOf, esc, amount = 0, compare = true, empty = 'No orders waiting for payment.', note = '' } = opts;
+    const { orders, checked = new Set(), adjustments = [], orderName, dateOf, esc, amount = 0, compare = true, empty = 'No orders waiting for payment.', note = '', lastIds = null } = opts;
     const credit = Math.max(0, Math.round(opts.credit || 0)), cr = credit ? ` data-credit="${credit}"` : '';
     if (!orders.length) return `<div class="po-box" data-po${compare ? ' data-po-compare' : ''}><p class="muted po-empty">${esc(empty)}</p></div>`;
-    let n = 0, sum = 0;
-    const rows = orders.map(o => {
-      const due = dueCents(o, adjustments), on = checked.has(o.id);
+    let n = 0, sum = 0, fresh = 0;
+    const tools = orders.length >= 6, sort = tools ? savedSort() : 'old', cmp = (a, b) => sort === 'amt' ? dueCents(b, adjustments) - dueCents(a, adjustments) || sortKey(b).localeCompare(sortKey(a)) : sort === 'new' ? sortKey(b).localeCompare(sortKey(a)) : sortKey(a).localeCompare(sortKey(b));
+    const rows = [...orders].sort(cmp).map(o => {
+      const due = dueCents(o, adjustments), on = checked.has(o.id), isNew = !!(lastIds && lastIds.size && !lastIds.has(o.id));
       if (on) { n++; sum += due; }
-      const tag = o.status === 'cancelled' ? '<span class="po-tag">Cancelled</span>' : '';
-      return `<label class="po-row"><input type="checkbox" name="poOrder" value="${o.id}" data-cents="${due}"${on ? ' checked' : ''}><span class="po-main"><b data-no-i18n dir="auto">${esc(orderName(o))}</b><small><span data-no-i18n>${esc(dateOf(o))}</span>${o.buyerName ? ` · <span data-no-i18n>${esc(o.buyerName)}</span>` : ''}</small></span>${tag}<b class="po-amt">${fmt(due)}</b></label>`;
+      if (isNew) fresh++;
+      const tag = (isNew ? '<span class="po-tag po-new-tag" title="Not in the last payment">New</span>' : '') + (o.status === 'cancelled' ? '<span class="po-tag">Cancelled</span>' : '');
+      const q = [orderName(o), o.orderRef, o.buyerName, (due / 100).toFixed(2)].filter(Boolean).join(' ').toLowerCase().replace(/#/g, '');
+      return `<label class="po-row${isNew ? ' po-new' : ''}" data-t="${sortKey(o)}" data-c="${due}" data-q="${esc(q)}"><input type="checkbox" name="poOrder" value="${o.id}" data-cents="${due}"${on ? ' checked' : ''}><span class="po-main"><b data-no-i18n dir="auto">${esc(orderName(o))}</b><small><span data-no-i18n>${esc(dateOf(o))}</span>${o.buyerName ? ` · <span data-no-i18n>${esc(o.buyerName)}</span>` : ''}</small></span>${tag}<b class="po-amt">${fmt(due)}</b></label>`;
     }).join('');
     const gap = compare ? gapText(cents(amount), sum, n, credit) : { text: '', tone: '' };
     return `<div class="po-box" data-po${compare ? ' data-po-compare' : ''}${cr}>
       <div class="po-head"><b class="po-sum" data-po-sum>${sumText(n, sum)}</b><span class="po-tools">${compare ? '<button type="button" class="btn btn-sm" data-po-oldest title="Ticks the oldest orders first, as many as the amount covers">Tick oldest up to the amount</button>' : ''}<button type="button" class="btn btn-sm" data-po-all>Tick all</button><button type="button" class="btn btn-sm" data-po-none>Clear</button></span></div>
+      ${fresh ? `<p class="po-fresh" data-po-fresh><span class="po-tag po-new-tag">New</span> <span>${fresh === 1 ? '1 order was not in the last payment' : `${fresh} orders were not in the last payment`}</span></p>` : ''}
+      ${tools ? `<div class="po-find"><input type="search" data-po-q placeholder="Search order number, buyer or amount" aria-label="Search orders" autocomplete="off"><select data-po-sort aria-label="Sort orders"><option value="new"${sort === 'new' ? ' selected' : ''}>Newest first</option><option value="old"${sort === 'old' ? ' selected' : ''}>Oldest first</option><option value="amt"${sort === 'amt' ? ' selected' : ''}>Highest amount</option></select><small class="po-shown" data-po-shown role="status"></small></div>` : ''}
       <div class="po-list">${rows}</div>
       ${credit && compare ? `<p class="po-credit"><span>Credit on the account, taken off:</span> <b data-no-i18n><bdi dir="ltr">-${fmt(credit)}</bdi></b></p>` : ''}<p class="po-gap${gap.tone ? ' ' + gap.tone : ''}" data-po-gap>${gap.text}</p>${note ? `<p class="note po-note">${esc(note)}</p>` : ''}
     </div>`;
@@ -80,7 +99,8 @@
     const amount = cents(box.closest('form')?.querySelector('[name=amount]')?.value);
     if (!(amount > 0)) { box.closest('form')?.querySelector('[name=amount]')?.focus(); return; }
     let left = amount + Number(box.dataset?.credit || 0), full = false;
-    for (const i of box.querySelectorAll('[name=poOrder]')) { const c = Number(i.dataset.cents || 0); i.checked = !full && c <= left; if (i.checked) left -= c; else full = true; }
+    const byDate = [...box.querySelectorAll('[name=poOrder]')].sort((a, b) => String(a.closest?.('.po-row')?.dataset?.t || '').localeCompare(String(b.closest?.('.po-row')?.dataset?.t || '')));
+    for (const i of byDate) { const c = Number(i.dataset.cents || 0); i.checked = !full && c <= left; if (i.checked) left -= c; else full = true; }
   }
 
   /* A recorded payment's orders. opts: { payment, orders (all of the client's orders), adjustments, orderName, esc, admin } */
@@ -104,7 +124,13 @@
       else for (const i of box.querySelectorAll('[name=poOrder]')) i.checked = b.hasAttribute('data-po-all');
       refresh(box); box.closest('form')?.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches?.('[data-po-q]')) e.preventDefault(); });
     const onInput = e => {
+      if (e.target.matches?.('[data-po-q],[data-po-sort]')) {
+        const box = e.target.closest('[data-po]'); if (box) viewList(box);
+        if (e.target.matches('[data-po-sort]')) { try { localStorage.setItem('dl-po-sort', e.target.value); } catch (x) { /* private mode */ } }
+        return;
+      }
       const form = e.target.closest?.('form'); if (!form) return;
       const boxes = form.querySelectorAll('[data-po]'); if (boxes.length) form.dataset.dirty = '1';
       for (const box of boxes) refresh(box);

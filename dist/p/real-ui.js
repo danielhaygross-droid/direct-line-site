@@ -116,11 +116,12 @@
       // A client sent a bank transfer confirmation (Erwin, 5 Nov 2026: "it didn't notify the admin"): check it, then
       // record the payment from the client's Payments. Unread again whenever a new one arrives.
       const sent = portal.clients.filter(c => c.pendingTransfers > 0), nSent = sent.reduce((t, c) => t + c.pendingTransfers, 0);
-      if (nSent) list.push({ id: 'todo-client-transfers', sig: sent.map(c => c.id + ':' + c.pendingTransfers).join(','), icon: 'money', tone: 'gold', view: 'client-orders',
+      // Opens Clients & payments, and the client's Payments when it is one client (Erwin, 7 Dec 2026: it opened Client orders).
+      if (nSent) list.push({ id: 'todo-client-transfers', sig: sent.map(c => c.id + ':' + c.pendingTransfers).join(','), icon: 'money', tone: 'gold', view: 'client-payments', clientId: sent.length === 1 ? sent[0].id : null,
         title: L(`${nSent} transfer confirmation${nSent > 1 ? 's' : ''} to check`, nSent > 1 ? `${nSent} אישורי העברה לבדיקה` : 'אישור העברה אחד לבדיקה'),
         text: sent.map(c => c.name).slice(0, 3).join(', ') + L(' · record the payment in Clients & payments', ' · לרשום את התשלום בלקוחות ותשלומים') });
       const owing = portal.clients.filter(c => c.outstanding > 0);
-      if (owing.length) list.push({ id: 'todo-client-owing', sig: owing.map(c => c.id + ':' + c.outstanding).join(','), icon: 'money', tone: 'blue', view: 'client-orders',
+      if (owing.length) list.push({ id: 'todo-client-owing', sig: owing.map(c => c.id + ':' + c.outstanding).join(','), icon: 'money', tone: 'blue', view: 'client-payments', clientId: owing.length === 1 ? owing[0].id : null,
         title: L(`${owing.length} client${owing.length > 1 ? 's' : ''} with a balance due`, `${owing.length} לקוחות עם יתרה לתשלום`), text: money(owing.reduce((t, c) => t + c.outstanding, 0)) + L(' outstanding', ' לגבייה') });
     }
     let dirty = false;
@@ -196,6 +197,7 @@
     addEventListener('message', onMsg);
   }
   function openItem(n) {
+    if (n.view === 'client-payments') { document.querySelector('.nav-item[data-client-tab="clients"]')?.click(); if (n.clientId) sendToAdminView({ type: 'dl-open-client', id: n.clientId, tab: 'payments' }); return; }
     if(n.view==='client-products'){document.getElementById('nav-client-orders')?.click();sendToAdminView({type:'dl-open-products'});return;}
     if (n.orderId || n.view === 'client-orders') {
       document.getElementById('nav-client-orders')?.click();
