@@ -50,6 +50,7 @@
  "check-overview-money.mjs": 16,
  "check-pay-credit.mjs": 16,
  "check-pay-for-orders.mjs": 17,
+  "check-pay-list-search.mjs": 20,
  "check-order-hold.mjs": 30,
  "check-drawer-back.mjs": 25,
  "check-payment-orders-ui.mjs": 41,

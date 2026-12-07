@@ -57,6 +57,12 @@ try {
     const text = await page.evaluate(() => document.body.innerText);
     assert.match(text, lang === 'en' ? /1 transfer confirmation to check[\s\S]{0,80}Local Client · record the payment in Clients & payments/ : /אישור העברה אחד לבדיקה[\s\S]{0,80}Local Client · לרשום את התשלום בלקוחות ותשלומים/, lang + ': the bell lists the transfer confirmation');
     await page.screenshot({ path: path.join(out, `${lang}-1440-bell.png`) });
+    // Clicking it opens Clients & payments at this client's Payments, with the confirmation to check (Erwin, 7 Dec 2026:
+    // it opened Client orders).
+    await page.getByText(lang === 'en' ? '1 transfer confirmation to check' : 'אישור העברה אחד לבדיקה').first().click();
+    const adm = page.frameLocator('#client-orders iframe'); await adm.locator('[data-remove-transfer]').first().waitFor({ timeout: 10000 });
+    assert.ok(await adm.locator('[data-remove-transfer]').first().isVisible(), lang + ': the client Payments with the confirmation');
+    await page.screenshot({ path: path.join(out, `${lang}-1440-bell-opened.png`) });
     assert.deepEqual(errors.filter(e => !/Shopify|supplier|fetch/i.test(e)), [], lang); await ctx.close(); console.log('PASS', lang);
   }
   // A second confirmation sent by mistake: admin removes it (soft: archived, no payment), the first one stays.

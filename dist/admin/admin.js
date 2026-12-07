@@ -1562,7 +1562,9 @@
   const clientCredit = c => PO.creditCents(payableOrders(c.id).reduce((n, o) => n + PO.dueCents(o, balanceAdjustments), 0), c.outstanding || 0);
   function poList(clientId, { paymentId = null, checked = [], amount = 0, compare = true, all = false, credit = 0 } = {}) {
     const orders = all ? S.orders.filter(o => o.clientId === clientId && !o.archived && o.status !== 'cancelled').sort(oldestFirst) : payableOrders(clientId, paymentId);
-    return PO.checklist({ orders, checked: new Set(checked), adjustments: balanceAdjustments, orderName, dateOf: dayOf, esc, amount, compare, credit, empty: all ? 'No orders yet.' : 'No billed orders are waiting for payment.' }) + (all ? '' : heldList(clientId));
+    // New = not in the client's latest transfer confirmation other than the one being recorded (7 Dec 2026).
+    const prev = transferProofs.filter(t => t.clientId === clientId && t.status !== 'archived' && t.orderIds?.length && t.id !== S.drawer?.transferId).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+    return PO.checklist({ orders, checked: new Set(checked), adjustments: balanceAdjustments, orderName, dateOf: dayOf, esc, amount, compare, credit, lastIds: all ? null : prev ? new Set(prev.orderIds) : null, empty: all ? 'No orders yet.' : 'No billed orders are waiting for payment.' }) + (all ? '' : heldList(clientId));
   }
   const pendingTransfer = () => transferProofs.find(t => t.id === S.drawer?.transferId && t.status === 'pending');
   // Paid / not paid at a glance, and payments that still need their orders ticked.
@@ -2401,7 +2403,7 @@
   function onParentMessage(e) {
     if (e.origin !== location.origin || e.source !== window.parent) return;
     const m = e.data || {};
-    if (m.type === 'dl-open-client' && clientOf(m.id)) openClient(m.id);
+    if (m.type === 'dl-open-client' && clientOf(m.id)) openClient(m.id, m.tab === 'payments' ? 'payments' : 'orders');
     if (m.type === 'dl-add-admin') openAddAccount('admin');
     if (m.type === 'dl-set-tab' && ['overview', 'orders', 'clients', 'claims', 'products', 'settings'].includes(m.tab) && m.tab !== S.tab) { S.tab = m.tab; if (S.ov) renderTab(); }
     if(m.type==='dl-open-products'){S.tab='products';loadAll().then(renderTab);return;}
