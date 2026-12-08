@@ -65,6 +65,8 @@ for (const lang of ['en', 'he']) {
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.menu-scrim')).opacity), '1', tag + ' page dims behind the open menu');
     assert.equal(await page.evaluate(() => document.querySelector('.sidebar').inert), false, tag + ' open menu usable');
     await page.screenshot({ path: path.join(out, `${tag}-shell-menu-open.png`) });
+    const lastItem = page.locator('.sidebar .nav-item:visible').last(); await lastItem.scrollIntoViewIfNeeded(); const lb = await lastItem.boundingBox(), fb = await page.locator('.sidebar-foot').boundingBox();
+    assert.ok(lb.y + lb.height <= fb.y + 1, tag + ' last menu item not hidden under the System active card: ' + JSON.stringify([lb, fb]));
     const sb = await page.locator('.sidebar').boundingBox(), x = sb.x > 100 ? 20 : 370;   // tap the dimmed page beside the menu (over the admin frame)
     await page.mouse.click(x, 600); await closed('tapping outside');
     await page.screenshot({ path: path.join(out, `${tag}-shell-menu-closed.png`) });
@@ -92,6 +94,20 @@ for (const lang of ['en', 'he']) {
   await ctx.close();
 }
 console.log('PASS Admin phones: closed side panel hidden (no shadow strip), opens and closes; card pickers 44 px (EN/HE)');
+for (const lang of ['en', 'he']) {
+  const tag = `${lang}-1440`, ctx = await session(admin, 1440), page = await ctx.newPage(); page.on('pageerror', e => errors.push(tag + ' admin ' + e.message));
+  await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=overview]'); await page.waitForTimeout(900);
+  const sel = await ui.locator('.kpi-period select').first().boundingBox(); assert.equal(Math.round(sel.height), 34, tag + ' card picker is 34 px on desktop');
+  if (lang === 'he') {
+    const notes = await ui.locator('[data-profit-chart] .mc-key[title]').evaluateAll(b => b.map(x => x.title));
+    assert.ok(notes.includes('עמלות מלקוחות + חלק הספק + מנויים'), tag + ' profit note in Hebrew: ' + notes);
+    await ui.locator('[data-tab=clients]:visible').first().click(); await page.waitForTimeout(700);
+    const th = await ui.locator('th[title]').evaluateAll(b => b.map(x => x.title));
+    assert.ok(th.includes('חויב פחות מה שהתקבל') && th.includes('החיוב פחות העמלה שלנו: העלות של הספק'), tag + ' client table notes in Hebrew: ' + th);
+  }
+  await page.screenshot({ path: path.join(out, `${tag}-admin-overview.png`) }); await ctx.close();
+}
+console.log('PASS Admin desktop: card pickers 34 px; profit and client table hover notes in Hebrew');
 
 // 3. Client portal menu: closed = hidden for the keyboard; tap outside closes it.
 for (const lang of ['en', 'he']) {
@@ -103,9 +119,11 @@ for (const lang of ['en', 'he']) {
   await page.screenshot({ path: path.join(out, `${tag}-client-menu-open.png`) });
   const sb = await page.locator('.side').boundingBox(); await page.mouse.click(sb.x > 100 ? 20 : 370, 600); await page.waitForTimeout(400);
   assert.equal(await vis(page, '.side'), 'hidden', tag + ' client menu closes by tapping outside');
+  await page.locator('[data-bell]:visible').first().click(); await page.waitForTimeout(400);
+  const all = await page.locator('[data-dln-all]').boundingBox(); assert.ok(all && all.height >= 44, tag + ' bell Mark all as read is ' + (all && all.height) + ' px tall');
   await ctx.close();
 }
-console.log('PASS Client portal phones: menu hidden when closed, opens, closes by tapping outside (EN/HE)');
+console.log('PASS Client portal phones: menu hidden when closed, opens, closes by tapping outside; bell Mark all as read 44 px (EN/HE)');
 
 // 4. Supplier portal: filter chips and the language switch are 44 px; the bell list stays on the screen.
 for (const lang of ['en', 'zh']) {
