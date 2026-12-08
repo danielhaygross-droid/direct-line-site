@@ -100,5 +100,6 @@
  "check-ui-audit.mjs": 286,
  "check-ui-contrast.mjs": 29,
  "check-supplier-dark.mjs": 40,
- "check-ledger.mjs": 110
+ "check-ledger.mjs": 110,
+ "check-phone-menus.mjs": 60
 }

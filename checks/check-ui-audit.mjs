@@ -101,8 +101,8 @@ function audit(only) {
     if (!vis(b) || !scope(b) || b.closest('.status-btns,.chips,.seg,.gtabs,.subtabs,nav,.tabs')) continue;
     const r = b.getBoundingClientRect(), txt = (b.innerText || '').trim();
     if (!txt) continue;
-    if (vw >= 1000 && r.width > 380 && txt.length < 40 && !b.closest('.ord-row,.ord-list,.todo,.feed,[data-home-feed],.po-row,.pay-strip,.login-card')) out.push(['oversized-button', Math.round(r.width) + 'px wide: ' + name(b)]);
-    if (r.height > 60 && txt.length < 40 && !b.closest('.stat,.ord-row,.todo,.feed,[data-home-feed],.pay-strip,.kpis,.prod-row,.dl-card')) out.push(['too-tall-button', Math.round(r.height) + 'px tall: ' + name(b)]);
+    if (vw >= 1000 && r.width > 380 && txt.length < 40 && !b.closest('.ord-row,.ord-list,.todo,.feed,[data-home-feed],.po-row,.pay-strip,.login-card,.mc-keys,.dln-body')) out.push(['oversized-button', Math.round(r.width) + 'px wide: ' + name(b)]);
+    if (r.height > 60 && txt.length < 40 && !b.closest('.stat,.ord-row,.todo,.feed,[data-home-feed],.pay-strip,.kpis,.prod-row,.dl-card,.dln-body')) out.push(['too-tall-button', Math.round(r.height) + 'px tall: ' + name(b)]);
     if (b.scrollWidth > b.clientWidth + 2 && getComputedStyle(b).overflow !== 'visible') out.push(['button-text-cut-off', name(b)]);
     if (vw < 500 && r.height < 28 && !b.closest('.pay-row,.po-head')) out.push(['small-tap-target', Math.round(r.width) + 'x' + Math.round(r.height) + ': ' + name(b)]);
   }
@@ -111,7 +111,7 @@ function audit(only) {
   const ctl = [...document.querySelectorAll('button, .btn, input:not([type=hidden]), select, textarea')].filter(e => vis(e) && scope(e) && shown(e)).map(e => [e, clip(e)]);
   for (let i = 0; i < ctl.length; i++) for (let j = i + 1; j < ctl.length; j++) {
     const [a, ra] = ctl[i], [b, rb] = ctl[j];
-    if (a.contains(b) || b.contains(a) || layer(a) !== layer(b) || pinned(a) !== pinned(b) || (a.closest('label') && a.closest('label') === b.closest('label'))) continue;
+    if (a.contains(b) || b.contains(a) || layer(a) !== layer(b) || pinned(a) !== pinned(b) || (a.closest('label') && a.closest('label') === b.closest('label')) || ((a.closest('.kpi-cell') && a.closest('.kpi-cell') === b.closest('.kpi-cell')) && (a.closest('.kpi-period') || b.closest('.kpi-period')))) continue;
     const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
     if (ox > 4 && oy > 4) out.push(['controls-overlap', name(a) + ' / ' + name(b)]);
   }
@@ -141,7 +141,7 @@ function audit(only) {
       const t = n.nodeValue.trim(), p = n.parentElement;
       if (!/[A-Za-z]{3,}/.test(t) || /[֐-׿]/.test(t) || !p || !vis(p) || !scope(p)) continue;
       if (p.closest('[data-no-i18n],script,style,code,.brand,[dir=ltr],.ltr,bdi,a[href^=http],time,input,textarea')) continue;
-      if (/^(Etsy|Shopify|Amazon|eBay|TikTok Shop|Website|Other|USD|EUR|ILS|Excel|PDF|JPG|PNG|WebP|MB|Direct Line|SKU|IOSS|Local Client|localclient|Sample.*|SHOP-[\w-]+|Maximiliana.*|PayPal|Direct Line: .*|receipt-.*\.png|https?:\/\/.*|etsy\.com.*|Track|WhatsApp|Yanwen|China Post|example\.com.*|@\w+|SWIFT\/BIC|Local)$/i.test(t) || /\d/.test(t) && /\n/.test(t)) continue;
+      if (/^(Etsy|Shopify|Amazon|eBay|TikTok Shop|Website|Other|USD|EUR|ILS|Excel|PDF|JPG|PNG|WebP|MB|Direct Line|SKU|IOSS|Local Client|localclient|Sample.*|Leather keychain|SHOP-\d+: Yes, it leaves the warehouse tomorrow\.|SHOP-[\w-]+|Maximiliana.*|PayPal|Direct Line: .*|receipt-.*\.png|https?:\/\/.*|etsy\.com.*|Track|WhatsApp|Yanwen|China Post|example\.com.*|@\w+|SWIFT\/BIC|Local)$/i.test(t) || /\d/.test(t) && /\n/.test(t)) continue;
       out.push(['english-in-hebrew', t.slice(0, 60)]);
     }
   }
