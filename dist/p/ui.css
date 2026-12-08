@@ -566,4 +566,4 @@ html[data-panels=float] .drawer:not(.open){transition:none}
 [data-ledger-pays] .mc,[data-ledger-supplier] .mc,[data-ledger-profit] .mc,[data-share] .mc{margin:0 0 6px}
 @media(max-width:560px){.lg-tiles{grid-template-columns:1fr 1fr}.lg-tiles>div:last-child{grid-column:1/-1}.lg-tiles b{font-size:18px}}
 /* A closed side panel is hidden (9 Dec 2026, QA P1/P2): its shadow no longer shows as a grey strip at the phone's edge and the keyboard no longer lands in it. Hidden only after the slide-out ends. */
-.drawer:not(.open){visibility:hidden;box-shadow:none;transition:transform .28s var(--ease),visibility 0s linear .28s,box-shadow 0s linear .28s}
+.drawer:not(.open){content-visibility:hidden;box-shadow:none;transition:transform .28s var(--ease),content-visibility 0s linear .28s allow-discrete,box-shadow 0s linear .28s}

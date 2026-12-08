@@ -74,7 +74,7 @@ const audit = () => {
 try {
   for (const lang of ['en', 'he']) for (const [width, theme] of [[1440, 'light'], [390, 'light'], [390, 'dark']]) {
     const tag = `${lang}-${width}-${theme}`, ctx = await session(client, width), page = await ctx.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
-    await page.goto(`${base}/portal/?lang=${lang}#/home`); await page.waitForSelector('[data-nav]');
+    await page.goto(`${base}/portal/?lang=${lang}#/home`); await page.waitForSelector('[data-nav]', { state: 'attached' });  // on phones the closed menu is hidden
     await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme);
     for (const route of ['home', 'orders', 'new', 'payments']) {
       await page.evaluate(r => { location.hash = '#/' + r; }, route); await page.waitForTimeout(600);

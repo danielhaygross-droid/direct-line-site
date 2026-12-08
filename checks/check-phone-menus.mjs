@@ -44,6 +44,7 @@ ok(await call('/orders', 'POST', { storeId: store.id, orderRef: 'SHOP-77', buyer
 ok(await call('/admin/users', 'POST', { username: 'sup-ada', name: 'Ada', password: 'supplierpass1', role: 'supplier' }, admin));
 const sup = (await call('/login', 'POST', { username: 'sup-ada', password: 'supplierpass1' })).cookie;
 const errors = [];
+const cv = (f, sel) => f.evaluate(s => { const e = document.querySelector(s); return e ? getComputedStyle(e).contentVisibility : 'none'; }, sel);
 const vis = (f, sel) => f.evaluate(s => { const e = document.querySelector(s); return e ? getComputedStyle(e).visibility : 'none'; }, sel);
 
 // 1. Admin / store dashboard menu (the shell): tap outside, Esc and picking a page close it; closed = inert. Desktop unchanged.
@@ -86,9 +87,9 @@ for (const lang of ['en', 'he']) {
   await page.screenshot({ path: path.join(out, `${tag}-admin-overview.png`) });
   await ui.locator('[data-tab=orders]:visible').first().click(); await page.waitForTimeout(600);
   await ui.locator('[data-open-order]:visible').first().click(); await page.waitForTimeout(600);
-  assert.equal(await vis(ui, '.drawer.open'), 'visible', tag + ' open side panel shows');
+  assert.equal(await cv(ui, '.drawer.open'), 'visible', tag + ' open side panel shows'); assert.ok(await ui.locator('.drawer.open h2').isVisible(), tag + ' open side panel shows the order');
   await ui.locator('.drawer.open [data-close], .drawer.open .icon-btn[aria-label]').first().click(); await page.waitForTimeout(600);
-  assert.equal(await vis(ui, '.drawer'), 'hidden', tag + ' side panel hidden again after closing');
+  assert.equal(await cv(ui, '.drawer'), 'hidden', tag + ' side panel hidden again after closing'); assert.equal(await ui.locator('.drawer button:visible').count(), 0, tag + ' no buttons of the closed panel reachable');
   assert.equal(await ui.evaluate(() => getComputedStyle(document.querySelector('.drawer')).boxShadow), 'none', tag + ' closed side panel casts no shadow (no grey strip at the edge)');
   await page.screenshot({ path: path.join(out, `${tag}-admin-orders.png`) });
   await ctx.close();
