@@ -15,7 +15,7 @@
   function showProduct(id){ if (S.route === 'products' && id) { openProduct(id); return; } S.openProductId = id || null; go('products'); }
   function openProduct(id){
     const p=S.products.find(x=>x.id===Number(id));if(!p)return;
-    const d=UI.getDrawer();chatCtl?.destroy();chatCtl=null;d.foot.dataset.confirm='';d.onClose=null;d.open('p'+p.id);d.save=()=>({label:p.name,restore:()=>openProduct(p.id)});
+    const d=UI.getDrawer();chatCtl?.destroy();chatCtl=null;d.foot.dataset.confirm='';d.onClose=null;d.open('p'+p.id);d.save=()=>({label:productName(p),restore:()=>openProduct(p.id)});
     d.head.innerHTML=`<h2 data-no-i18n>${esc(productName(p))}</h2><p><span class="chip mp-status ${P_TONE[p.status]||''}"><i class="dot"></i>${productStatus(p.status)}</span></p>`;
     const row=(label,value)=>value?`<div><dt>${label}</dt><dd>${value}</dd></div>`:'';
     const price=p.status==='not_available'?'<span class="dim">—</span>':p.priceOptions?`<ul class="price-options">${p.priceOptions.map(o=>`<li><span data-no-i18n>${esc(o.label)}</span> <b>${money(o.unitPrice)}</b></li>`).join('')}</ul>`:p.unitPrice!=null?`<b>${money(p.unitPrice)}</b>`:'<span class="dim">Our supplier is checking the price.</span>';
@@ -28,7 +28,7 @@
   }
   function productListHTML(){
     const f=S.productFilter,q=(S.productQ||'').trim().toLowerCase();
-    const shown=S.products.filter(p=>(f==='all'||p.status===f)&&(!q||[p.name,p.variant,p.link].join(' ').toLowerCase().includes(q)));
+    const shown=S.products.filter(p=>(f==='all'||p.status===f)&&(!q||[productName(p),p.variant,p.link].join(' ').toLowerCase().includes(q)));
     const sorted=sortList(shown,'portal-products',PRODUCT_SORTS);
     const first=sorted.slice(0,listShown('products',[f,q].join('|')));
     return sorted.length?first.map(productRow).join('')+listMore('products',first.length,sorted.length):empty('tag',S.products.length?'No products match':'No products yet',S.products.length?'Try another filter or search.':'Send a product for a quote and its price shows up here.');
