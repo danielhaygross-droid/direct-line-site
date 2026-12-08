@@ -331,10 +331,10 @@ dialog.cxw::backdrop{background:rgba(17,27,39,.45)}
 @media(max-width:640px){.srw .form-grid{grid-template-columns:1fr}.srw-item{flex-direction:column}.srw-s{justify-items:start;text-align:start}}
 /* One time picker per card (6 Dec 2026, src/admin/02-layout.js periodPicker): a small pill at the bottom of each card */
 .kpis>.kpi-cell{position:relative;display:flex;gap:0;min-width:0;padding:0;border:0;border-radius:0;background:none}
-.kpis .kpi-cell>.stat-go{flex:1;min-width:0;padding-bottom:54px}
+.kpis .kpi-cell>.stat-go{flex:1;min-width:0;padding-bottom:58px}
 .kpi-period{position:absolute;inset-inline-start:14px;bottom:12px;display:flex;max-width:calc(100% - 28px)}
 .kpi-period-k{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.kpi-period select{width:auto;max-width:100%;min-height:0;height:30px;padding:0 26px 0 11px;border:1px solid var(--line-2);border-radius:999px;background-color:var(--surface);color:var(--text);font:inherit;font-size:12.5px;cursor:pointer;text-overflow:ellipsis}
+.kpi-period select{width:auto;max-width:100%;min-height:0;height:34px;padding:0 26px 0 11px;border:1px solid var(--line-2);border-radius:999px;background-color:var(--surface);color:var(--text);font:inherit;font-size:12.5px;cursor:pointer;text-overflow:ellipsis}
 .kpi-period select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .kpi-cell.hero .kpi-period select{background-color:rgba(255,255,255,.08);border-color:rgba(255,255,255,.25);color:#f3efe6;color-scheme:dark}
 .kpi-dates{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-sm)}
@@ -352,6 +352,6 @@ dialog.cxw::backdrop{background:rgba(17,27,39,.45)}
 .kw-tbl thead th{font-size:11.5px;font-weight:600;color:var(--muted)}
 .kw-tbl td.due{font-weight:600}
 .kw-tbl tfoot th,.kw-tbl tfoot td{font-weight:700;border-bottom:0}
-@media(max-width:560px){.kpis .kpi-cell>.stat-go{padding-bottom:50px}.kpi-period{inset-inline-start:10px;bottom:10px;max-width:calc(100% - 20px)}.kpi-dates label{flex:1 1 130px}.kpi-dates input{width:100%}.kpi-dates-act{flex-basis:100%}.kpi-dates-act .btn{flex:1}}
+@media(max-width:560px){.kpis .kpi-cell>.stat-go{padding-bottom:64px}.kpi-period select{height:44px;font-size:14px}.kpi-period{inset-inline-start:10px;bottom:10px;max-width:calc(100% - 20px)}.kpi-dates label{flex:1 1 130px}.kpi-dates input{width:100%}.kpi-dates-act{flex-basis:100%}.kpi-dates-act .btn{flex:1}}
 /* Supplier receipt waiting, on the client's payment card (7 Dec 2026) */
 .rc-wait{display:grid;gap:8px;width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--violet,#7c5cff) 35%,transparent);border-radius:var(--radius-sm,8px);background:color-mix(in srgb,var(--violet,#7c5cff) 7%,transparent)}.rc-wait .rc-actions{display:flex;flex-wrap:wrap;gap:6px}

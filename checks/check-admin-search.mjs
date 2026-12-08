@@ -63,7 +63,7 @@ try {
     await input.fill('quinby'); await ui.waitForSelector('[data-gs-pick]');
     assert.match(await ui.locator('[data-gs-list]').innerText(), /4262555001/, tag + ': finds the order by buyer');
     await page.screenshot({ path: path.join(out, `${tag}-results.png`) });
-    await page.keyboard.press('Enter'); await ui.waitForSelector('.drawer, [data-drawer]', { state: 'visible' });
+    await page.keyboard.press('Enter'); await ui.waitForSelector('.drawer.open h2', { state: 'visible' });
     assert.match(await ui.locator('.drawer, [data-drawer]').first().innerText(), /4262555001/, tag + ': Enter opens the order');
     await page.keyboard.press('Escape'); await ui.waitForTimeout(300);
     // Tracking number, product (click opens the Products tab on it), payment (opens the client's payments).

@@ -94,7 +94,7 @@
   .dln-x:hover{background:color-mix(in srgb,var(--n-text) 8%,transparent);color:var(--n-text)}
   @keyframes dlnIn{from{opacity:0;transform:translateY(-10px) scale(.98)}}
   @keyframes dlnOut{to{opacity:0;transform:translateY(-6px)}}
-  @media(max-width:560px){.dln-panel{left:8px!important;right:8px!important;width:auto}.dln-pops{top:72px;inset-inline:12px;width:auto}}
+  @media(max-width:560px){.dln-link{min-height:44px;padding:4px 8px}.dln-panel{left:8px!important;right:8px!important;width:auto}.dln-pops{top:72px;inset-inline:12px;width:auto}}
   @media(prefers-reduced-motion:reduce){.dln-panel,.dln-pop{transition:none;animation:none}}`;
   const style = document.createElement('style'); style.id = 'dln-style'; style.textContent = css; document.head.appendChild(style);
 
