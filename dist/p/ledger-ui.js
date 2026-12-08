@@ -9,10 +9,12 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const id = s => s;
   function paymentsHTML(payments, o) {
-    const t = o.t || id;
+    // Admin pages translate on screen; text joined with a ':' would not match, so translate here (9 Dec 2026, update-tester).
+    const he = !o.t && root.DLi18n && root.DLi18n.lang === 'he', t = o.t || (he ? root.DLi18n.tr : id);
+    const day = he ? (iso => iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('he-IL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '') : o.day;
     if (!payments || !payments.length) return `<p class="lg-empty">${esc(t('No payment recorded yet.'))}</p>`;
     return `<ul class="lg-pays">${payments.map(p => `<li class="lg-pay" data-ledger-pay="${p.id}">
-      <div class="lg-pay-top"><b class="lg-amt" data-no-i18n>${esc(o.money(p.amount))}</b><span class="lg-day" data-no-i18n>${esc(o.day(p.date))}</span>${o.remove ? `<button type="button" class="btn btn-sm" data-share-remove="${p.id}">${esc(t('Remove'))}</button>` : ''}</div>
+      <div class="lg-pay-top"><b class="lg-amt" data-no-i18n>${esc(o.money(p.amount))}</b><span class="lg-day" data-no-i18n>${esc(day(p.date))}</span>${o.remove ? `<button type="button" class="btn btn-sm" data-share-remove="${p.id}">${esc(t('Remove'))}</button>` : ''}</div>
       ${p.note ? `<div class="lg-note" data-no-i18n>${esc(p.note)}</div>` : ''}
       <div class="lg-covers"><span>${esc(t('Paid for'))}:</span> ${p.covers.map(c => `<span class="lg-chip" data-no-i18n>${esc(c.month === 'ahead' ? t('ahead') : o.month(c.month))} ${esc(o.money(c.amount))}</span>`).join(' ')}</div>
       <div class="lg-left"><span>${esc(t('Still to send after this payment'))}:</span> <b data-no-i18n>${esc(o.money(Math.max(0, p.leftAfter)))}</b></div></li>`).join('')}</ul>`;

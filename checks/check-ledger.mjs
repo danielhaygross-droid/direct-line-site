@@ -176,6 +176,8 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
   const chipSum = r2(chips.reduce((n, c) => n + Number((/\$([\d,.]+)/.exec(c) || [])[1]?.replace(/,/g, '') || 0), 0));
   assert.equal(chipSum, 87, tag + ' the months each payment paid add up to the payments: ' + chips.join(' | '));
   assert.ok(await ui.locator('#cost-form').isVisible(), tag + ' transfer cost form');
+  { const left = await ui.locator('[data-share] [data-ledger-pay] .lg-left').first().innerText(); assert.match(left, lang === 'he' ? /נשאר לשלוח אחרי התשלום הזה/ : /Still to send after this payment/, tag + ' still to send on each payment: ' + left);
+    if (lang === 'he') assert.match(await ui.locator('[data-share] .lg-covers').first().innerText(), /שולם עבור/, tag + ' paid for in Hebrew'); }
   await ui.locator('[data-share]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${tag}-admin-settings.png`) });
   await noScroll(ui, tag + ' admin settings');
   // Admin: Overview
