@@ -11,7 +11,7 @@
     const clients = (S.ov?.clients || []).filter(c => hit(c.name, c.username, c.email, ...(S.stores || []).filter(s => s.clientId === c.id).map(s => s.name))).slice(0, 4)
       .map(c => ({ kind: 'client', id: c.id, title: c.name, sub: (S.stores || []).filter(s => s.clientId === c.id).map(s => s.name).join(' · ') }));
     const products = (S.products || []).filter(p => hit(p.name, p.variant, p.clientName)).slice(0, 4)
-      .map(p => ({ kind: 'product', id: p.id, title: p.name, sub: [p.clientName, p.variant].filter(Boolean).join(' · ') }));
+      .map(p => ({ kind: 'product', id: p.id, title: productName(p), sub: [p.clientName, p.variant].filter(Boolean).join(' · ') }));
     const pays = GS.payQ === t ? GS.pay.map(p => ({ kind: 'payment', id: p.id, clientId: p.clientId, title: money(p.amount), sub: [clientName(p.clientId), p.method, p.note, new Date(p.paidAt).toLocaleDateString()].filter(Boolean).join(' · ') })) : [];
     return [...orders, ...clients, ...products, ...pays];
   }

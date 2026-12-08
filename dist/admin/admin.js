@@ -2,7 +2,7 @@
    Runs inside the store dashboard (iframe). Order and client details open in a side panel. */
 (function () {
   const MAX_PICKS = 8;
-  const { api, money, esc, trackingUrl, renderLogin, quote, destinationPicker, categoryOptions, countryName, toast, shrinkImage, photoUrl, productMedia, RATES, COUNTRIES, sortPick, sortList, setSort, bySort, $, $$ } = window.DL;
+  const { productName, api, money, esc, trackingUrl, renderLogin, quote, destinationPicker, categoryOptions, countryName, toast, shrinkImage, photoUrl, productMedia, RATES, COUNTRIES, sortPick, sortList, setSort, bySort, $, $$ } = window.DL;
   const UI = window.DLOrderUI;
   const STATUSES = ['pending','processing','shipped','delivered','cancellation_requested','cancelled'];
   const ADMIN_STATUSES = ['pending','processing','shipped','delivered'];
@@ -21,7 +21,7 @@
   const PRODUCT_SORTS = {
     waiting: ['Waiting for price first', (a, b) => rank(P_STATUS, a.status) - rank(P_STATUS, b.status) || bySort.newest(a, b)],
     newest: ['Newest first', bySort.newest], oldest: ['Oldest first', bySort.oldest],
-    name: ['Name A–Z', (a, b) => bySort.text(p => p.name)(a, b) || bySort.newest(a, b)],
+    name: ['Name A–Z', (a, b) => bySort.text(p => productName(p))(a, b) || bySort.newest(a, b)],
     price_asc: ['Price: low to high', bySort.num(p => p.unitPrice)], price_desc: ['Price: high to low', bySort.num(p => p.unitPrice, true)],
     revision: ['Cost revision first', bySort.revision],
   };
@@ -918,7 +918,7 @@
   const PQ_ST = { awaiting_quote: ['Awaiting quote', 'pending'], approved: ['Approved', 'delivered'], not_available: ['Not available', 'na'] };
   const PQ_FILTERS = [['all', 'All', () => true], ['todo', 'Needs you', PQ_TODO], ['approved', 'Approved', p => p.status === 'approved'], ['not_available', 'Not available', p => p.status === 'not_available']];
   function productQuoteForm(p) {
-    const rev = p.revision && ['open', 'offered'].includes(p.revision.status) ? `<div class="rev-admin-p" data-rev-product><p><b>Cost revision requested</b> · <span>Client’s competitor price</span>: <b data-no-i18n>${money(p.revision.competitorPrice)}</b>${p.revision.note ? ` · <span data-no-i18n>${esc(p.revision.note)}</span>` : ''}</p><p class="note">Save a lower price below (or the supplier changes it in the sheet): it’s used for this product’s next orders. Or keep the price:</p><div class="rev-keep-row"><input name="revReply" maxlength="1000" aria-label="Reply to the client" placeholder="Reply to the client (optional)"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(`Hi Ye, our client asks for a lower price on the product "${p.name}" (orange row in the Product Quotes sheet). They sell it at $${Number(p.revision.competitorPrice).toFixed(2)} (competitor price); our price now is $${Number(p.supplierPrice ?? p.unitPrice ?? 0).toFixed(2)} per item. Can you check if you can lower it? If yes, please type the new Price per item in the sheet. Thank you!`)}" target="_blank" rel="noopener">${ic('chat')}Tell the supplier on WhatsApp</a><button type="button" class="btn" data-rev-keep-product="${p.id}">Keep the price</button></div></div>` : '';
+    const rev = p.revision && ['open', 'offered'].includes(p.revision.status) ? `<div class="rev-admin-p" data-rev-product><p><b>Cost revision requested</b> · <span>Client’s competitor price</span>: <b data-no-i18n>${money(p.revision.competitorPrice)}</b>${p.revision.note ? ` · <span data-no-i18n>${esc(p.revision.note)}</span>` : ''}</p><p class="note">Save a lower price below (or the supplier changes it in the sheet): it’s used for this product’s next orders. Or keep the price:</p><div class="rev-keep-row"><input name="revReply" maxlength="1000" aria-label="Reply to the client" placeholder="Reply to the client (optional)"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(`Hi Ye, our client asks for a lower price on the product "${productName(p)}" (orange row in the Product Quotes sheet). They sell it at $${Number(p.revision.competitorPrice).toFixed(2)} (competitor price); our price now is $${Number(p.supplierPrice ?? p.unitPrice ?? 0).toFixed(2)} per item. Can you check if you can lower it? If yes, please type the new Price per item in the sheet. Thank you!`)}" target="_blank" rel="noopener">${ic('chat')}Tell the supplier on WhatsApp</a><button type="button" class="btn" data-rev-keep-product="${p.id}">Keep the price</button></div></div>` : '';
     const side = `<div class="pq-side">${p.photoIds.length ? `<div class="qf-photos">${p.photoIds.map(id => `<img class="qf-photo" src="/api/portal/products/${p.id}/photos/${id}" width="112" height="112" alt="Product photo" loading="lazy" title="Open full size">`).join('')}</div>` : ''}<p><a href="${esc(p.link)}" target="_blank" rel="noopener">Product link</a></p>${p.variant || p.expectedQuantity ? `<p data-no-i18n>${esc(p.variant)}${p.expectedQuantity ? ' · ' + p.expectedQuantity : ''}</p>` : ''}${p.competitorPrice ? `<p><span>Competitor price (from the client):</span> <b data-no-i18n><bdi>${esc(p.competitorPrice)}</bdi></b></p>` : ''}</div>`;
     const from = p.priceOptions ? `<div class="note full" style="margin:0"><p style="margin:0"><span>Several prices from the sheet (supplier → client):</span></p><ul class="price-options">${p.priceOptions.map(o => `<li><span data-no-i18n>${esc(o.label)}</span> <b data-no-i18n dir="ltr">${money(o.supplierPrice)} → ${money(o.unitPrice)}</b></li>`).join('')}</ul><p style="margin:0"><span>Saving a price here replaces the options with one price.</span></p></div>`
       : p.supplierPrice != null ? `<p class="note full" style="margin:0"><span>Supplier price from the sheet:</span> <b data-no-i18n>${money(p.supplierPrice)}</b> <span>(the client price adds the client’s fee per order)</span></p>` : '';
@@ -934,7 +934,7 @@
     const price = p.priceOptions ? '<span class="pq-price">Several prices</span>' : p.unitPrice != null ? `<span class="pq-price"><b data-no-i18n>${money(p.unitPrice)}</b> <small>per item</small></span>` : '';
     return `<details class="card pq${PQ_TODO(p) ? ' pq-todo' : ''}" data-pq="${p.id}"${open ? ' open' : ''}><summary class="pq-sum">
       <span class="pq-thumb">${ph ? `<img src="/api/portal/products/${p.id}/photos/${ph}" width="48" height="48" alt="" loading="lazy">` : ic('doc')}</span>
-      <span class="pq-name"><b data-no-i18n>${esc(p.name)}</b><small data-no-i18n>${esc(p.clientName)}${p.variant ? ' · ' + esc(p.variant) : ''}</small></span>
+      <span class="pq-name"><b data-no-i18n>${esc(productName(p))}</b><small data-no-i18n>${esc(p.clientName)}${p.variant ? ' · ' + esc(p.variant) : ''}</small></span>
       <span class="pq-meta">${UI.revTag(p)}<span class="st st-${tone}">${label}</span>${price}</span>
       <span class="pq-chev" aria-hidden="true">${UI.svg('<path d="m6 9 6 6 6-6"/>')}</span></summary>
       <div class="pq-body">${productQuoteForm(p)}</div></details>`;
@@ -1557,14 +1557,14 @@
     const sorted = sortList(list, 'client-products', PRODUCT_SORTS);
     const price = p => (p.status === 'not_available' ? '<span class="dim">—</span>' : p.unitPrice == null ? '<span class="dim">No price yet</span>' : p.priceOptions ? `<span>from</span> <b>${money(p.unitPrice)}</b>` : `<b>${money(p.unitPrice)}</b>`) + (p.status === 'approved' && p.shipping != null ? `<small class="dim" style="display:block">+ ${money(p.shipping)} <span>shipping</span></small>` : '');
     const status = p => p.status === 'awaiting_quote' ? '<span class="tag tag-gold">Waiting for price</span>' : p.status === 'approved' ? '<span class="tag">Approved</span>' : '<span class="tag">Not available</span>';
-    return `<section class="card card-pad"><div class="sec-head"><h3 class="sec-title">My Products</h3>${sortPick('client-products', PRODUCT_SORTS)}</div>${firstRows(sorted, 'products').map(p => `<details class="prod-row" data-keep="p${p.id}"><summary>${p.photoIds[0] ? `<img src="/api/portal/products/${p.id}/photos/${p.photoIds[0]}" width="64" height="64" alt="" loading="lazy">` : '<span class="prod-ph"></span>'}<span class="prod-name"><b data-no-i18n>${esc(p.name)}</b>${p.variant ? `<small class="dim" data-no-i18n>${esc(p.variant)}</small>` : ''}</span>${status(p)}<span class="prod-price">${price(p)}</span></summary>${productQuoteForm(p)}</details>`).join('')}${moreRows(sorted.length, 'products')}</section>`;
+    return `<section class="card card-pad"><div class="sec-head"><h3 class="sec-title">My Products</h3>${sortPick('client-products', PRODUCT_SORTS)}</div>${firstRows(sorted, 'products').map(p => `<details class="prod-row" data-keep="p${p.id}"><summary>${p.photoIds[0] ? `<img src="/api/portal/products/${p.id}/photos/${p.photoIds[0]}" width="64" height="64" alt="" loading="lazy">` : '<span class="prod-ph"></span>'}<span class="prod-name"><b data-no-i18n>${esc(productName(p))}</b>${p.variant ? `<small class="dim" data-no-i18n>${esc(p.variant)}</small>` : ''}</span>${status(p)}<span class="prod-price">${price(p)}</span></summary>${productQuoteForm(p)}</details>`).join('')}${moreRows(sorted.length, 'products')}</section>`;
   }
   function activityHTML(c) {
     const a = clientActivity;
     if (!a) return `<section class="card card-pad"><p class="muted">Loading…</p></section>`;
     const when = s => s ? `<time datetime="${new Date(s * 1000).toISOString()}">${esc(fullDate(s))}</time>` : '<span class="dim">Never</span>';
     return `<section class="card card-pad"><dl class="kv" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><dt>Last sign-in</dt><dd>${when(a.lastLogin)}</dd></div><div><dt>Last active in the portal</dt><dd>${when(a.lastSeen)}</dd></div></dl></section>
-      <section class="card card-pad"><h3 class="sec-title">What the client did</h3>${a.events.length ? foldList(a.events.map(e => actRow(clientDid(e), e.orderRef || e.productName || (e.orderId ? '#' + e.orderId : ''), e.createdAt))) : '<p class="muted">Nothing yet.</p>'}</section>
+      <section class="card card-pad"><h3 class="sec-title">What the client did</h3>${a.events.length ? foldList(a.events.map(e => actRow(clientDid(e), e.orderRef || (e.kind === 'product' ? productName(e) : '') || (e.orderId ? '#' + e.orderId : ''), e.createdAt))) : '<p class="muted">Nothing yet.</p>'}</section>
       <section class="card card-pad"><h3 class="sec-title">Changes made by admins logged in as this client</h3>${a.adminActions.length ? foldList(a.adminActions.map(x => { const d = adminDid(x); return actRow(d.label, d.ref, x.createdAt, x.ok ? '' : ' <span class="neg">Didn’t go through</span>'); })) : '<p class="muted">None yet.</p>'}</section>`;
   }
   async function loadPayments(id) {
@@ -2008,7 +2008,7 @@
     const clients = (S.ov?.clients || []).filter(c => hit(c.name, c.username, c.email, ...(S.stores || []).filter(s => s.clientId === c.id).map(s => s.name))).slice(0, 4)
       .map(c => ({ kind: 'client', id: c.id, title: c.name, sub: (S.stores || []).filter(s => s.clientId === c.id).map(s => s.name).join(' · ') }));
     const products = (S.products || []).filter(p => hit(p.name, p.variant, p.clientName)).slice(0, 4)
-      .map(p => ({ kind: 'product', id: p.id, title: p.name, sub: [p.clientName, p.variant].filter(Boolean).join(' · ') }));
+      .map(p => ({ kind: 'product', id: p.id, title: productName(p), sub: [p.clientName, p.variant].filter(Boolean).join(' · ') }));
     const pays = GS.payQ === t ? GS.pay.map(p => ({ kind: 'payment', id: p.id, clientId: p.clientId, title: money(p.amount), sub: [clientName(p.clientId), p.method, p.note, new Date(p.paidAt).toLocaleDateString()].filter(Boolean).join(' · ') })) : [];
     return [...orders, ...clients, ...products, ...pays];
   }
