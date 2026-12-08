@@ -101,5 +101,6 @@
  "check-ui-contrast.mjs": 29,
  "check-supplier-dark.mjs": 40,
  "check-ledger.mjs": 110,
- "check-phone-menus.mjs": 60
+ "check-phone-menus.mjs": 60,
+ "check-live-qa-fixes.mjs": 50
 }

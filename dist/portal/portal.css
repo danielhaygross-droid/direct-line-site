@@ -429,3 +429,5 @@ small{font-size:max(12px,.85em)}.store-label small{opacity:1;color:var(--muted)}
 }
 .pay-strip-remind{font-style:normal;font-size:12.5px;font-weight:600;color:var(--red);margin-bottom:2px;overflow-wrap:anywhere}
 .pay-strip-remind.note{font-weight:500;color:var(--text)}
+/* Messages list (9 Dec 2026 live QA): the status pill wraps under the order number instead of running into the date. */
+.convo>*{min-width:0}.convo b{flex-wrap:wrap;row-gap:4px}.convo aside{white-space:nowrap}@media(max-width:560px){.convo{gap:10px;padding:14px 16px}}
