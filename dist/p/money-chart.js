@@ -10,8 +10,10 @@
 // DLMoneyChart also shows a quick tip for any element with data-tip (used by the portal's profit bars).
 (function (root) {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-  const lang = () => (root.DLi18n?.lang === 'he' ? 'he-IL' : 'en-GB');
-  const t = s => root.DLi18n?.lang === 'he' && root.DLi18n.t ? root.DLi18n.t(s) : s;
+  // opt.t / opt.locale (9 Dec 2026): the supplier portal has its own words (中文) and no DLi18n.
+  let xt = null, xl = null;
+  const lang = () => xl || (root.DLi18n?.lang === 'he' ? 'he-IL' : 'en-GB');
+  const t = s => xt ? xt(s) : root.DLi18n?.lang === 'he' && root.DLi18n.t ? root.DLi18n.t(s) : s;
   const label = (key, opts) => { const [y, m] = key.split('-').map(Number); return new Date(y, m - 1, 15).toLocaleDateString(lang(), opts); };
   const short = key => label(key, { month: 'short', year: '2-digit' }), long = key => label(key, { month: 'long', year: 'numeric' });
   const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
@@ -50,6 +52,7 @@
   // Bars grow in once per page; the data refreshes every minute or so and must not replay it.
   const grown = new Set();
   function mount(el, opt) {
+    xt = opt.t || null; xl = opt.locale || null;
     if (!el) return;
     el.classList.add('mc');
     const all = fill(opt.months || []), key = opt.key || 'dl-mc';
@@ -96,14 +99,15 @@
 
     const draw = () => {
       rows = range ? all.slice(-range) : all; on = opt.series.filter(s => !off.has(s.key));
-      const sum = k => rows.reduce((n, r) => n + Number(r[k] || 0), 0);
+      // A balance series (last: true, e.g. still owed at the end of each month) shows its latest month, not a sum.
+      const sum = k => opt.series.find(s => s.key === k)?.last ? Number([...rows].reverse().find(r => r[k] != null)?.[k] || 0) : rows.reduce((n, r) => n + Number(r[k] || 0), 0);
       const empty = !rows.some(r => opt.series.some(s => Number(r[s.key] || 0)));
       const chart = !empty && on.length ? svg(rows, on, drawn = measure(), enter) : null; geo = chart; enter = false; active = -1; pinned = false;
-      el.innerHTML = `<div class="mc-head"><h3 class="sec-title">${esc(opt.title || 'Money by month')}</h3><div class="seg mc-range" role="group" aria-label="Range">${[[6, '6 months'], [12, '12 months'], [0, 'All']].map(([v, l]) => `<button type="button" class="${v === range ? 'on' : ''}" aria-pressed="${v === range}" data-mc-range="${v}">${l}</button>`).join('')}</div></div>
-        <div class="mc-keys">${opt.series.map(s => `<button type="button" class="mc-key${off.has(s.key) ? ' off' : ''}" aria-pressed="${!off.has(s.key)}" data-mc-key="${s.key}" style="--tone:${s.tone}" title="${esc(s.note || '')}"><span class="mc-key-top"><i></i><span>${esc(s.label)}</span></span><b data-no-i18n>${esc(opt.money(sum(s.key)))}</b></button>`).join('')}</div>
-        ${empty ? '<p class="muted mc-empty">No money recorded in this range yet.</p>' : !on.length ? '<p class="muted mc-empty">Switch on at least one line above.</p>'
-          : `<div class="mc-plot" tabindex="0" role="group" aria-roledescription="chart" aria-label="${esc(t('Use the arrow keys to see each month'))}">${chart.html}<div class="mc-tip" role="status" aria-live="polite" data-no-i18n hidden></div></div><p class="mc-hint">Point at a month or tap it to see its numbers.</p>`}
-        <details class="mc-table"><summary>Show as a table</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Month</th>${opt.series.map(s => `<th class="num">${esc(s.label)}</th>`).join('')}</tr></thead><tbody>${[...rows].reverse().map(r => `<tr><td data-no-i18n>${esc(long(r.month))}</td>${opt.series.map(s => `<td class="num" data-no-i18n>${esc(opt.money(r[s.key] || 0))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+      el.innerHTML = `<div class="mc-head"><h3 class="sec-title">${esc(t(opt.title || 'Money by month'))}</h3><div class="seg mc-range" role="group" aria-label="${esc(t('Range'))}">${[[6, t('6 months')], [12, t('12 months')], [0, t('All')]].map(([v, l]) => `<button type="button" class="${v === range ? 'on' : ''}" aria-pressed="${v === range}" data-mc-range="${v}">${l}</button>`).join('')}</div></div>
+        <div class="mc-keys">${opt.series.map(s => `<button type="button" class="mc-key${off.has(s.key) ? ' off' : ''}" aria-pressed="${!off.has(s.key)}" data-mc-key="${s.key}" style="--tone:${s.tone}" title="${esc(t(s.note || ''))}"><span class="mc-key-top"><i></i><span>${esc(t(s.label))}</span></span><b data-no-i18n>${esc(opt.money(sum(s.key)))}</b></button>`).join('')}</div>
+        ${empty ? `<p class="muted mc-empty">${esc(t('No money recorded in this range yet.'))}</p>` : !on.length ? `<p class="muted mc-empty">${esc(t('Switch on at least one line above.'))}</p>`
+          : `<div class="mc-plot" tabindex="0" role="group" aria-roledescription="chart" aria-label="${esc(t('Use the arrow keys to see each month'))}">${chart.html}<div class="mc-tip" role="status" aria-live="polite" data-no-i18n hidden></div></div><p class="mc-hint">${esc(t('Point at a month or tap it to see its numbers.'))}</p>`}
+        <details class="mc-table"><summary>${esc(t('Show as a table'))}</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>${esc(t('Month'))}</th>${opt.series.map(s => `<th class="num">${esc(t(s.label))}</th>`).join('')}</tr></thead><tbody>${[...rows].reverse().map(r => `<tr><td data-no-i18n>${esc(long(r.month))}</td>${opt.series.map(s => `<td class="num" data-no-i18n>${esc(opt.money(r[s.key] || 0))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
       const wrap = plot(); if (!wrap) return;
       // Mouse: follows the pointer. Touch / pen: a tap shows the month and keeps it until another tap.
       wrap.onpointermove = e => { if (e.pointerType === 'mouse' && !pinned) { const i = monthAt(e); i !== active && (i >= 0 && i < rows.length ? show(i) : hide()); } };

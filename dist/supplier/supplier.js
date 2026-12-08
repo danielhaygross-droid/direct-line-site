@@ -163,7 +163,27 @@
         ${rows ? `<div class="sp-table-wrap"><table class="sp-table sp-send-tbl"><thead><tr><th>${t('Month')}</th><th class="num">${t('Orders')}</th><th class="num">${t('Direct Line fees')}</th><th class="num">${t('Supplier share')}</th><th class="num">${t('Subscriptions')}</th><th class="num">${t('Total')}</th><th class="num">${t('Paid')}</th><th class="num">${t('Still to send')}</th></tr></thead><tbody>${rows}</tbody>
           <tfoot><tr><td><b>${t('All months')}</b></td><td class="num">${A.orders}</td><td class="num">${money(A.ourFees)}</td><td class="num">${money(A.supplierPart)}</td><td class="num">${money(A.subscriptions)}</td><td class="num"><b>${money(A.total)}</b></td><td class="num">${money(A.paid)}</td><td class="num"><b class="${red(A.toSend)}">${money(A.toSend)}</b></td></tr></tfoot></table></div>
           <p class="sp-foot">${t('Your payments count for the oldest month first. Direct Line records them.')}</p>` : `<p class="sp-empty">${t('Nothing to send yet.')}</p>`}
-      </section>`;
+      </section>${paysHTML(st)}`;
+  }
+  // Your payments to Direct Line (9 Dec 2026, from the one ledger server/ledger.mjs): each payment, the months it paid
+  // (oldest first) and what was still to send after it, plus a month graph of owed vs paid. Month totals only.
+  Object.assign(ZH, { 'Your payments to Direct Line': '您付给 Direct Line 的款项', 'No payment recorded yet.': '还没有付款记录。', 'Paid for': '支付的月份',
+    'ahead': '预付', 'Still to send after this payment': '这笔付款后还需支付', 'Owed and paid by month': '每月应付与已付', 'Owed to Direct Line': '应付 Direct Line',
+    'Direct Line fees, the supplier share and the subscriptions of that month': '当月的 Direct Line 服务费、供应商分成和订阅费',
+    'What the supplier paid for that month (payments go to the oldest month first)': '当月已付的金额（付款先算最早的月份）', 'Owed minus paid': '应付减已付',
+    'Range': '范围', '6 months': '6 个月', '12 months': '12 个月', 'All': '全部', 'Point at a month or tap it to see its numbers.': '指向或点按某个月份查看金额。',
+    'Show as a table': '以表格显示', 'No money recorded in this range yet.': '这个范围内还没有金额。', 'Switch on at least one line above.': '请至少打开上面的一项。',
+    'Use the arrow keys to see each month': '用方向键查看每个月' });
+  const isoDay = d => fmtDay(Date.parse(d + 'T12:00:00Z') / 1000);
+  function paysHTML(st) {
+    if (!st || !st.payments) return '';
+    return `<section class="card sp-card" data-ledger-pays><div class="sp-card-h"><h2>${t('Your payments to Direct Line')}</h2><span class="sp-due">${t('Paid to Direct Line')} · <b>${money(st.paidIn)}</b></span></div>
+      <div class="mc" data-supplier-ledger-chart></div>
+      ${window.DLLedgerUI.paymentsHTML(st.payments, { money, day: isoDay, month: m => monthLabel(m), t })}</section>`;
+  }
+  function mountLedgerChart() {
+    const el = document.querySelector('[data-supplier-ledger-chart]');
+    if (el && S.billing?.statement) window.DLLedgerUI.supplierChart(el, S.billing.statement.months, { money, t, locale: lang === 'zh' ? 'zh-CN' : 'en-GB', key: 'dl-supplier-ledger' });
   }
   function tileList(rows, tone) {
     return `<ul class="sp-tile-list ${tone}">${rows.map(c => `<li><span>${esc(c.name)}</span><b>${money(Math.abs(c.balance))}</b></li>`).join('')}</ul>`;
@@ -1110,6 +1130,7 @@
     if (S.restoreY != null) { window.scrollTo(0, S.restoreY); if (!S.restoreT) S.restoreT = setTimeout(() => { S.restoreY = null; S.restoreT = null; }, 1500); }
     bindPassword();
     if (S.page === 'calculator') mountCalculator();
+    if (S.page === 'billing') mountLedgerChart();
     if (drawer && (S.page === 'orders' || S.float)) openDrawer(drawer, S.float && S.page !== 'orders');
     else if (S.openAfter && S.page === 'orders' && S.queue?.orders.some(o => o.id === S.openAfter)) { const id = S.openAfter; S.openAfter = null; openDrawer(id); }
   }

@@ -99,5 +99,6 @@
  "check-transfers-api.mjs": 3,
  "check-ui-audit.mjs": 286,
  "check-ui-contrast.mjs": 29,
- "check-supplier-dark.mjs": 40
+ "check-supplier-dark.mjs": 40,
+ "check-ledger.mjs": 110
 }

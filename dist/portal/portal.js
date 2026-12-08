@@ -230,7 +230,7 @@
     const me = await api('/me');
     if (me.termsRequired) { S.me = { ...S.me, ...me }; await termsScreen(); return false; }
     const [o, p, n, products, claims, stores] = await Promise.all([api('/orders'), api('/payments'), api('/notifications').catch(() => null),api('/products'),api('/claims'),api('/client-stores')]);
-    S.me = { ...S.me, ...me }; S.orders = o.orders; S.payments = p.payments; S.cancelled = p.cancelled || null; S.transfers = p.transfers || []; S.adjustments = p.adjustments || [];
+    S.me = { ...S.me, ...me }; S.orders = o.orders; S.payments = p.payments; S.cancelled = p.cancelled || null; S.transfers = p.transfers || []; S.adjustments = p.adjustments || []; S.ledgerMonths = p.months || [];
     // Orders your credit already covers are not owed (12 Nov 2026): flagged here, read by the tags and the Not paid filter.
     window.DLPayOrders.markCovered(S.orders, () => S.me.summary?.outstanding ?? Infinity, () => S.adjustments); S.invoices=p.invoices || []; S.billing=p.billing || null; S.products=products.products || [];S.claims=claims.claims || [];S.stores=stores.stores || [];if(first)S.storeId=Number(store.get('dl-client-store-'+S.me.id,0));if(S.storeId&&!S.stores.some(s=>s.id===S.storeId))S.storeId=0;
     if (!first && S.route === 'edit' && !S.orders.some(o => o.id === S.id && editable(o))) { go('orders'); N.popup({ icon: 'alert', title: 'This order is already being processed. Need a change? Send us a message.' }); }
@@ -1142,6 +1142,7 @@
     g.className = 'po-gap full' + (g.textContent ? ' warn' : '');
   }
   function bindPayments() {
+    const lc = $('[data-client-ledger-chart]'); if (lc) window.DLLedgerUI.clientChart(lc, S.ledgerMonths, { money, key: 'dl-client-ledger-' + S.me.id, title: 'Billed and paid by month' });
     // "Pay now" next to the amount to pay (UX pass, 18 Nov 2026): straight to step 1 of Pay for your orders.
     $('[data-pay-jump]')?.addEventListener('click', () => { if (payTab() !== 'pay') { S.payTab = 'pay'; history.replaceState(null, '', '#/payments?tab=pay'); renderView(); }
       const el = $('#pay-flow'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.querySelector('input,button')?.focus({ preventScroll: true }); } });
@@ -1327,7 +1328,8 @@
     const tabs = `<nav class="pay-tabs" role="tablist" aria-label="Payments sections">${tabBtn('pay', S.me.preview ? 'Not paid yet' : 'Pay', count(nUnpaid))}${tabBtn('history', 'Payment history', count(S.payments.length))}${c?.count || c?.refunds?.length ? tabBtn('cancelled', 'Cancelled orders', count(c.count)) : ''}${tabBtn('billing', 'Billing details', S.billing ? '' : '<i class="pay-tab-dot" aria-label="Missing"></i>')}</nav>`;
     const body = {
       pay: () => payFlow(),
-      history: () => `<section class="card"><div class="card-head" style="padding-bottom:6px"><h3>Payment history</h3>${S.payments.length > 1 ? sortPick('portal-payments', window.DL.LIST_SORTS.payments) : ''}${S.payments.length ? `<button type="button" class="btn btn-sm" data-pay-excel title="An Excel file with all your payments">${ic('doc')}<span>Download Excel</span></button>` : ''}<form id="invoice-month-form" class="month-receipts"><label class="field"><span>Receipts for a month</span><input type="month" name="month" value="${localDay().slice(0,7)}" required></label><button class="btn btn-sm" type="submit">Download all</button><p data-month-msg class="form-msg"></p></form></div>
+      // Billed / paid / still owed by month from the one ledger (9 Dec 2026). The whole account, so not with one store picked.
+      history: () => `${S.ledgerMonths?.length && !S.storeId ? '<section class="card card-pad mc" data-client-ledger-chart></section>' : ''}<section class="card"><div class="card-head" style="padding-bottom:6px"><h3>Payment history</h3>${S.payments.length > 1 ? sortPick('portal-payments', window.DL.LIST_SORTS.payments) : ''}${S.payments.length ? `<button type="button" class="btn btn-sm" data-pay-excel title="An Excel file with all your payments">${ic('doc')}<span>Download Excel</span></button>` : ''}<form id="invoice-month-form" class="month-receipts"><label class="field"><span>Receipts for a month</span><input type="month" name="month" value="${localDay().slice(0,7)}" required></label><button class="btn btn-sm" type="submit">Download all</button><p data-month-msg class="form-msg"></p></form></div>
         ${S.payments.length ? `<div class="cpay-list">${sortList(S.payments, 'portal-payments', window.DL.LIST_SORTS.payments).map(paymentRow).join('')}</div>` : empty('wallet', 'No payments yet', 'When we receive a payment from you, we record it here.')}
       </section>`,
       cancelled: () => `${window.DLPayOrders.cancelledBox(c, { creditLeft: creditCents(), balance: S.me.summary?.outstanding, unpaidC: unpaidCents() })}${adjustments.length ? `<details class="card card-pad adj-card"><summary><h3 class="sec-title">Balance adjustments</h3><small class="pay-tab-n" data-no-i18n>${adjustments.length}</small></summary>${adjustments.map(a=>`<div class="confirmation-row"><a href="#/orders" data-open-order="${a.orderId}">${esc(a.orderRef || '#'+a.orderId)}</a><span>${esc(a.note)}</span><b>${money(a.amount)}</b></div>`).join('')}</details>` : ''}`,

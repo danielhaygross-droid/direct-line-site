@@ -31,7 +31,8 @@ import { INVOICE_SCHEMA, invoices, saveInvoice, monthlyInvoices } from './invoic
 import { PRODUCT_SCHEMA, products, addProduct, quoteProduct, productPhoto, productEvents, priceOptions, setCompetitorPrice, competitorText } from './products.mjs';
 
 import { CLAIM_SCHEMA, claims, submitClaim, decideClaim, claimEligibility } from './claims.mjs';
-import { SUPPLIER_SCHEMA, supplierSession, routeSupplier, routeSupplierAdmin } from './supplier-portal.mjs';
+import { SUPPLIER_SCHEMA, LEDGER_SCHEMA, supplierSession, routeSupplier, routeSupplierAdmin } from './supplier-portal.mjs';
+import { clientLedgerMonths } from './ledger.mjs';
 import { PAY_REMINDER_SCHEMA, clientReminder, reminderBellRows, sendReminder, remindersFor } from './pay-reminders.mjs';
 import { SUPPLIER_REMINDER_SCHEMA, routeAdminSupplierReminders } from './supplier-reminders.mjs';
 import { RECEIPT_SCHEMA, routeReceiptsAdmin, ISSUER, ISSUER_DETAILS } from './supplier-receipts.mjs';
@@ -245,6 +246,8 @@ SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REV
 // Supplier logins (supplier portal phase 1, 14 Nov 2026): the role list gets 'supplier'.
 SCHEMA.push('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check',
   "ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','client','supplier'))", ...SUPPLIER_SCHEMA);
+// The one ledger (server/ledger.mjs, 9 Dec 2026), after every table it copies from.
+SCHEMA.push(...LEDGER_SCHEMA);
 // One time (15 Nov 2026, Erwin from his phone: no Edit buttons, nobody but the main login was an owner yet): Erwin's and
 // Shahar's admin logins become owners, and the supplier's Ye, who had been made an ADMIN login by mistake, becomes a
 // supplier login (signed out at once). Logins are matched by the SHA-256 of their lower-case username, so no username is
@@ -926,7 +929,7 @@ async function routePortal(request, url, ctx, meta) {
   if (path === '/payments' && method === 'GET' && !who.admin) {
     const rows = (await DB.prepare('SELECT * FROM client_payments WHERE client_id = ? AND NOT archived ORDER BY paid_at DESC, id DESC').bind(who.clientId).all()).results || [];
     const linked = await paymentOrderIds(DB, who.clientId);
-    return json({ ok: true, cancelled: clientCancelled(await cancelledSummary(DB, who.clientId)), billing: await getBilling(DB, who.clientId), payments: rows.map(r => ({ id: r.id, amount: Number(r.amount), method: r.method, note: r.note, paidAt: Number(r.paid_at), orderIds: linked.get(Number(r.id)) || [] })), invoices: await invoices(DB,who.clientId), adjustments: clientAdjustments(await balanceAdjustments(DB,who.clientId)), transfers: await transfers(DB,who.clientId) });
+    return json({ ok: true, months: await clientLedgerMonths(DB, who.clientId), cancelled: clientCancelled(await cancelledSummary(DB, who.clientId)), billing: await getBilling(DB, who.clientId), payments: rows.map(r => ({ id: r.id, amount: Number(r.amount), method: r.method, note: r.note, paidAt: Number(r.paid_at), orderIds: linked.get(Number(r.id)) || [] })), invoices: await invoices(DB,who.clientId), adjustments: clientAdjustments(await balanceAdjustments(DB,who.clientId)), transfers: await transfers(DB,who.clientId) });
   }
   if (path==='/invoices/month' && method==='GET' && !who.admin) return monthlyInvoices(DB,who.clientId,url.searchParams.get('month'),env);
   if(path==='/client-stores'&&!who.admin){if(method==='GET')return json({ok:true,stores:await clientStores(DB,who.clientId)});if(method==='POST'){try{const store=await saveStore(DB,who.clientId,null,await readBody(request));return store?json({ok:true,store}):json({ok:false,error:'Not found'},404);}catch(e){return json({ok:false,error:e.message},400);}}}
@@ -1231,7 +1234,7 @@ async function routePortal(request, url, ctx, meta) {
 
   // ----- admin-only routes -----
   if (!who.admin) return json({ ok: false, error: 'Forbidden' }, 403);
-  { const r = await routeSupplierAdmin(request, path, ctx); if (r) return r; }
+  { const r = await routeSupplierAdmin(request, path, ctx, { adminName: who.name || who.username || 'admin' }); if (r) return r; }
   if (path.startsWith('/admin/supplier-reminders')) { const r = await routeAdminSupplierReminders(request, path, ctx, who); if (r) return r; }
   // Pay reminders (4 Dec 2026): admins see who sent which reminder and send one (optional note) from the client panel.
   if (path === '/admin/pay-reminders' && method === 'GET') return json({ ok: true, reminders: await remindersFor(DB, Number(url.searchParams.get('clientId'))) });

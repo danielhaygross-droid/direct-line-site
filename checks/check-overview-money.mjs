@@ -100,7 +100,7 @@ try {
     if (lang === 'en') { const k = await ui.locator('[data-kpis]').innerText(); if (/order/.test(await ui.locator('[data-kpis] .stat').nth(2).innerText())) { const n = s => Number(s.replace(/[$,]/g, '')), big = n((await ui.locator('[data-kpis] .stat').nth(2).locator('strong').innerText())), m = k.match(/Without our fee (\$[\d,.]+) · our fee (\$[\d,.]+)/); assert.ok(m, tag + ' bill without our fee'); assert.ok(Math.abs(n(m[1]) + n(m[2]) - big) < 0.01, tag + ' without our fee + our fee = what clients owe'); } }
     await ui.locator('[data-kpis]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${tag}-kpis.png`) });
     await ui.locator('[data-money-chart]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${tag}-chart.png`) });
-    assert.equal(await ui.locator('[data-mc-key]').count(), 3, tag + ': 3 lines: billed, paid, our earnings');
+    assert.equal(await ui.locator('[data-money-chart] [data-mc-key]').count(), 3, tag + ': 3 lines: billed, paid, our earnings');
     // v2 (29 Oct 2026): the month card shows at once, on hover (desktop) or tap (phone), with every series of that month.
     const plot = ui.locator('[data-money-chart] .mc-plot'), box = await plot.boundingBox();
     const tapX = box.x + box.width - 30, tapY = box.y + box.height / 2;
@@ -118,8 +118,8 @@ try {
     await page.waitForTimeout(250); await page.screenshot({ path: path.join(out, `${tag}-chart-tip.png`) });
     if (width === 1440) await page.mouse.move(box.x + box.width / 2, box.y - 60); else await page.mouse.click(tapX, tapY);
     await ui.waitForSelector('[data-money-chart] .mc-tip[hidden]', { state: 'attached', timeout: 400 });
-    await ui.locator('[data-mc-key="billed"]').click(); assert.equal(await ui.locator('[data-mc-key="billed"].off').count(), 1, tag + ' line off');
-    await ui.locator('[data-mc-key="billed"]').click(); await ui.locator('[data-mc-range="6"]').click(); assert.equal(await ui.locator('[data-mc-range="6"].on').count(), 1, tag + ' range');
+    await ui.locator('[data-money-chart] [data-mc-key="billed"]').click(); assert.equal(await ui.locator('[data-money-chart] [data-mc-key="billed"].off').count(), 1, tag + ' line off');
+    await ui.locator('[data-money-chart] [data-mc-key="billed"]').click(); await ui.locator('[data-money-chart] [data-mc-range="6"]').click(); assert.equal(await ui.locator('[data-money-chart] [data-mc-range="6"].on').count(), 1, tag + ' range');
     // Cancelled orders, all clients: under the clients table in Clients & payments, with its own title and Add client.
     await ui.locator('[data-tab=clients]').click(); await ui.waitForSelector('[data-cancelled-all]');
     await ui.locator('[data-list]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${tag}-clients-earnings.png`) });

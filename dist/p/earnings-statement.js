@@ -50,8 +50,9 @@
 
   // The whole statement: { lines, months: [{ month, feesC, shareC, subsC, totalC, paidC, leftC, orders }] newest first,
   // all: the same for all time, aheadC: paid beyond every earning so far }. The months add up to all.
-  function statement({ orders, subs, rateC, paidC }) {
-    const list = lines(orders, subs, rateC), aheadC = allocate(list, paidC);
+  // items: ready-made lines [{ date, feeC, shareC, subC, order }] (server/ledger.mjs builds them from the ledger) instead of orders + subs.
+  function statement({ orders, subs, rateC, paidC, items }) {
+    const list = items ? items.map(x => ({ ...x })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) : lines(orders, subs, rateC), aheadC = allocate(list, paidC);
     const keys = [...new Set(list.map(x => x.date.slice(0, 7)))].sort().reverse();
     return { lines: list, aheadC, all: sum(list, null), months: keys.map(m => ({ month: m, ...sum(list, periodRange(m)) })), period: p => sum(list, periodRange(p)) };
   }

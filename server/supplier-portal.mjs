@@ -16,6 +16,8 @@ import { routeRequests, requestCounts } from './supplier-requests.mjs';
 import { routeReceipts, receiptCount } from './supplier-receipts.mjs';
 import { latestReminders, sendReminder } from './pay-reminders.mjs';
 import '../dist/p/earnings-statement.js';
+import { LEDGER_SCHEMA, supplierLedger, clientLedgerMonths, profitMonths, ledgerTotals, addTransferCost, archiveTransferCost } from './ledger.mjs';
+export { LEDGER_SCHEMA };
 
 export const SUPPLIER_SCHEMA = [
   // What the supplier paid Direct Line for the supplier share ($1 per order that is not cancelled). Recorded by admins.
@@ -166,7 +168,9 @@ export async function routeSupplier(request, path, ctx, who, deps, viewer = null
     const counted = clients.reduce((n, c) => n + c.share.counted, 0), shareAmount = r2(clients.reduce((n, c) => n + c.share.amount, 0));
     const pays = await sharePayments(DB), sharePaid = r2(pays.reduce((n, p) => n + p.amount, 0));
     await shareByClient(DB, clients, sharePaid, await shareRate(DB));
-    const statement = await sendStatement(DB, sharePaid, await shareRate(DB));
+    // What to send Direct Line, from the one ledger (server/ledger.mjs, 9 Dec 2026): month totals and each payment with
+    // the months it paid. Never a fee on one order, never our transfer costs.
+    const { transferCosts, ...statement } = await supplierLedger(DB);
     // Pay reminders (4 Dec 2026): when the last one went out, so the button can say "Sent ... ago".
     const rem = await latestReminders(DB, clients.map(c => c.id));
     for (const c of clients) { const r = rem.get(Number(c.id)); c.reminder = r ? { at: r.at, by: r.by } : null; }
@@ -229,6 +233,18 @@ export async function routeSupplierAdmin(request, path, ctx, deps) {
     const row = await DB.prepare('INSERT INTO supplier_share_payments (amount, paid_at, note, created_at) VALUES (?,?,?,?) RETURNING id').bind(r2(amount), d, String(body.note || '').trim().slice(0, 300), now()).first();
     return json({ ok: true, id: Number(row.id) });
   }
+  // The one ledger (server/ledger.mjs, 9 Dec 2026): supplier payments with their months, client money by month, our profit.
+  if (path === '/admin/ledger' && method === 'GET') {
+    const q = new URL(request.url).searchParams, cid = Number(q.get('clientId')) || null;
+    return json({ ok: true, supplier: await supplierLedger(DB), clients: await clientLedgerMonths(DB, cid), profit: cid ? [] : await profitMonths(DB), totals: await ledgerTotals(DB, cid) });
+  }
+  if (path === '/admin/ledger/transfer-cost' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const r = await addTransferCost(DB, { amount: body.amount, day: body.date, note: body.note, by: deps?.adminName || 'admin' });
+    return r.error ? json({ ok: false, error: r.error }, 400) : json({ ok: true, id: r.id });
+  }
+  const tc = /^\/admin\/ledger\/transfer-cost\/(\d+)\/archive$/.exec(path);
+  if (tc && method === 'POST') return await archiveTransferCost(DB, tc[1]) ? json({ ok: true }) : json({ ok: false, error: 'Not found' }, 404);
   const del = /^\/admin\/supplier-share\/(\d+)\/archive$/.exec(path);
   if (del && method === 'POST') {
     const row = await DB.prepare('UPDATE supplier_share_payments SET archived = TRUE WHERE id = ? RETURNING id').bind(Number(del[1])).first();
