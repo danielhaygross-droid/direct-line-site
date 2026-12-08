@@ -38,13 +38,12 @@
   }
   function profitChart(el, months, o) {
     chart(el, { title: o.title || 'Our profit by month', key: o.key || 'dl-ledger-profit', money: o.money, range: 12,
-      months: (months || []).map(m => ({ month: m.month, profit: m.profit, fees: m.fees, share: m.share, subscriptions: m.subscriptions, costs: m.transferCosts })),
+      months: (months || []).map(m => ({ month: m.month, profit: m.profit, fees: m.fees, share: m.share, subscriptions: m.subscriptions })),
       series: [
-        { key: 'profit', label: 'Profit', tone: 'var(--mc-blue)', note: 'Client fees + supplier share + subscriptions − transfer costs' },
+        { key: 'profit', label: 'Profit', tone: 'var(--mc-blue)', note: 'Client fees + supplier share + subscriptions' },
         { key: 'fees', label: 'Client fees', tone: 'var(--mc-gold)', note: 'Our fee on every order that isn’t cancelled, and the fee we kept on a cancelled one' },
         { key: 'share', label: 'Supplier share', tone: 'var(--mc-teal)', note: 'The supplier share on every order that isn’t cancelled' },
-        { key: 'subscriptions', label: 'Subscriptions', tone: 'var(--mc-violet)', note: 'Subscriptions on clients’ bills' },
-        { key: 'costs', label: 'Transfer costs', tone: 'var(--mc-red)', note: 'e.g. the WorldFirst fee on a supplier transfer' }] });
+        { key: 'subscriptions', label: 'Subscriptions', tone: 'var(--mc-violet)', note: 'Subscriptions on clients’ bills' }] });
   }
   root.DLLedgerUI = { paymentsHTML, supplierChart, clientChart, profitChart };
 })(typeof window !== 'undefined' ? window : globalThis);
