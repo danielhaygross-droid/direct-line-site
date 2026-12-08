@@ -101,9 +101,9 @@ try {
   // Since 6 Dec 2026 the statement counts all of Direct Line's part (fees, share, subscriptions): the amount comes from it.
   const ahead = ok(await call('/supplier/billing', 'GET', null, sup)).statement.paidAhead, aheadTxt = '\\$' + ahead.toFixed(2).replace('.', '\\.'); assert.ok(ahead > 0, 'paid ahead');
   for (const [lang, w] of [['en', 1440], ['zh', 390]]) {
-    const ctx = await session(sup, w), page = await ctx.newPage(); await page.goto(`${base}/supplier/?lang=${lang}#billing`); await page.waitForSelector('.sp-due');
-    const due = await page.locator('.sp-due').innerText(); assert.match(due, new RegExp((lang === 'en' ? 'Paid ahead · ' : '已预付 · ') + aheadTxt)); assert.ok(!/−|-\$/.test(due), 'no negative amount: ' + due);
-    await page.locator('.sp-due').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-share-ahead.png`) }); await ctx.close();
+    const ctx = await session(sup, w), page = await ctx.newPage(); await page.goto(`${base}/supplier/?lang=${lang}#billing`); await page.waitForSelector('[data-send] .sp-due');
+    const due = await page.locator('[data-send] .sp-due').innerText(); assert.match(due, new RegExp((lang === 'en' ? 'Paid ahead · ' : '已预付 · ') + aheadTxt)); assert.ok(!/−|-\$/.test(due), 'no negative amount: ' + due);
+    await page.locator('[data-send] .sp-due').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-share-ahead.png`) }); await ctx.close();
   }
   assert.deepEqual(errors, [], 'no page errors');
   console.log('PASS receipts screens: supplier makes one (EN, 中文, 1440, 390), admin sends back and sends it to the client (EN, HE), the client has it. Screens: ' + out);
