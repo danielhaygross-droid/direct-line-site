@@ -22,6 +22,7 @@
     if (S.restoreY != null) { window.scrollTo(0, S.restoreY); if (!S.restoreT) S.restoreT = setTimeout(() => { S.restoreY = null; S.restoreT = null; }, 1500); }
     bindPassword();
     if (S.page === 'calculator') mountCalculator();
+    if (S.page === 'billing') mountLedgerChart();
     if (drawer && (S.page === 'orders' || S.float)) openDrawer(drawer, S.float && S.page !== 'orders');
     else if (S.openAfter && S.page === 'orders' && S.queue?.orders.some(o => o.id === S.openAfter)) { const id = S.openAfter; S.openAfter = null; openDrawer(id); }
   }

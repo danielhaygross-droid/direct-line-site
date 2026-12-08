@@ -547,3 +547,21 @@ html[data-panels=float] .drawer:not(.open){transition:none}
 .po-row.po-new{box-shadow:inset 3px 0 0 var(--blue,#2f6fdf)}
 .po-fresh{display:flex;align-items:center;gap:8px;margin:0;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
 @media(max-width:560px){.po-find input,.po-find select{flex:1 1 100%}}
+/* The one ledger (9 Dec 2026, dist/p/ledger-ui.js): supplier payments with the months they paid, money tiles */
+.lg-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.lg-tiles>div{display:grid;grid-template-rows:1fr auto;align-items:start;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);min-width:0}
+.lg-tiles small{font-size:12.5px;color:var(--muted);font-weight:600}.lg-tiles b{font-size:20px;font-variant-numeric:tabular-nums}
+.lg-tiles .red{color:var(--red-ink,var(--red))}.lg-tiles .mint{color:var(--mint-ink,var(--mint))}
+.lg-h{margin:16px 0 8px;font-size:15px}
+.lg-sum{margin:0 0 12px;font-size:14px;color:var(--muted);line-height:1.6}.lg-sum b{font-size:18px;color:var(--text)}
+.lg-pays{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lg-pay{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.lg-pay-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.lg-pay-top .btn{margin-inline-start:auto}
+.lg-amt{font-size:17px;font-variant-numeric:tabular-nums}.lg-day{color:var(--muted);font-size:14px}
+.lg-note{font-size:14px;color:var(--muted)}
+.lg-covers{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13.5px;color:var(--muted)}
+.lg-chip{display:inline-flex;align-items:center;gap:4px;min-height:26px;padding:2px 10px;border-radius:999px;background:color-mix(in srgb,var(--mc-teal) 13%,transparent);color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.lg-left{font-size:13.5px;color:var(--muted)}.lg-left b{color:var(--text)}
+.lg-empty{margin:0;color:var(--muted);font-size:14px}
+[data-ledger-pays] .mc,[data-ledger-supplier] .mc,[data-ledger-profit] .mc,[data-share] .mc{margin:0 0 6px}
+@media(max-width:560px){.lg-tiles{grid-template-columns:1fr 1fr}.lg-tiles>div:last-child{grid-column:1/-1}.lg-tiles b{font-size:18px}}

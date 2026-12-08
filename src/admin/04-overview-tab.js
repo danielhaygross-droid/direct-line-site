@@ -30,7 +30,9 @@
     // UX pass (18 Nov 2026): "Needs your attention" sits above the summary cards, so the work comes first.
     const attn = $('[data-attn-slot]'); if (attn) attn.innerHTML = `<section class="card card-pad"><h3 class="sec-title">Needs your attention</h3>${todo.length ? `<div class="todo-list">${todo.map(({ n, text, attrs, tone }) => `<button type="button" class="todo" ${attrs} style="--tone:${tone}"><b>${n}</b><span>${esc(text)}</span>${UI.svg(P.chev)}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">All caught up. Nothing is waiting on you.</p>'}</section>`;
     box.innerHTML = `
-      <section class="card card-pad mc" data-money-chart></section>`;
+      <section class="card card-pad mc" data-money-chart></section>
+      <section class="card card-pad" data-ledger-overview><p class="muted" style="margin:0">Loading…</p></section>`;
+    loadLedgerOverview();
     // Three lines (Erwin, 5 Nov 2026): no "Unpaid orders" (the Not paid yet card explains it), no cancellation fees or refunds
     // (they are in Cancelled orders, all clients, in Clients & payments).
     // Our earnings = client fees + the supplier share on every order that isn't cancelled (16 Nov 2026; before: paid orders
@@ -43,5 +45,26 @@
       { key: 'billed', label: 'Billed', tone: 'var(--mc-gold)', note: 'What clients were billed: their orders (cancelled orders not counted) plus cancellation fees' },
       { key: 'paid', label: 'Paid', tone: 'var(--mc-teal)', note: 'Payments received from clients' },
       { key: 'earned', label: 'Our earnings', tone: 'var(--mc-blue)', note: 'Client fees on those orders, plus the supplier share on every order that isn’t cancelled' }] });
+  }
+  // The one ledger on the Overview (9 Dec 2026, server/ledger.mjs): our profit by month (admins only), what the supplier owes
+  // us vs what it paid (with its latest payments and the months each paid), and all clients' billed / paid / still owed.
+  async function loadLedgerOverview() {
+    const box = $('[data-ledger-overview]'); if (!box) return;
+    let d; try { d = await api('/admin/ledger'); } catch (ex) { box.innerHTML = `<p class="note" style="margin:0">${esc(ex.message)}</p>`; return; }
+    if (!box.isConnected) return;
+    const L = d.supplier, monthName = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString(window.DLi18n?.lang === 'he' ? 'he-IL' : 'en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+    const P = d.profit.reduce((a, m) => ({ fees: a.fees + m.fees, share: a.share + m.share, subs: a.subs + m.subscriptions, costs: a.costs + m.transferCosts, profit: a.profit + m.profit }), { fees: 0, share: 0, subs: 0, costs: 0, profit: 0 });
+    box.outerHTML = `<section class="card card-pad" data-ledger-overview data-ledger-profit><h3 class="sec-title">Our profit</h3>
+        <p class="lg-sum" data-profit-sum><b data-no-i18n>${money(P.profit)}</b> <span>all time</span> = <span data-no-i18n>${money(P.fees)}</span> <span>client fees</span> + <span data-no-i18n>${money(P.share)}</span> <span>supplier share</span> + <span data-no-i18n>${money(P.subs)}</span> <span>subscriptions</span> − <span data-no-i18n>${money(P.costs)}</span> <span>transfer costs</span></p>
+        <div class="mc" data-profit-chart></div></section>
+      <section class="card card-pad" data-ledger-supplier><h3 class="sec-title">The supplier and us</h3>
+        <div class="lg-tiles"><div><small>Owed to us, all months</small><b data-no-i18n>${money(L.all.total)}</b></div><div><small>Paid by the supplier</small><b data-no-i18n>${money(L.paidIn)}</b></div><div><small>${L.paidAhead > 0.004 ? 'Paid ahead' : 'Still to send'}</small><b data-no-i18n class="${L.paidAhead > 0.004 ? 'mint' : L.all.toSend > 0.004 ? 'red' : ''}">${money(L.paidAhead > 0.004 ? L.paidAhead : L.all.toSend)}</b></div></div>
+        <div class="mc" data-supplier-chart></div>
+        <h4 class="lg-h">Latest payments from the supplier</h4>${window.DLLedgerUI.paymentsHTML(L.payments.slice(0, 3), { money, day: fmtDay, month: monthName })}
+        ${L.payments.length > 3 ? `<button type="button" class="btn btn-sm" data-go-tab="settings">All ${L.payments.length} payments</button>` : ''}</section>
+      <section class="card card-pad mc" data-clients-ledger-chart></section>`;
+    window.DLLedgerUI.profitChart($('[data-profit-chart]'), d.profit, { money, key: 'dl-admin-ledger-profit' });
+    window.DLLedgerUI.supplierChart($('[data-supplier-chart]'), L.months, { money, key: 'dl-admin-ledger-supplier-ov' });
+    window.DLLedgerUI.clientChart($('[data-clients-ledger-chart]'), d.clients, { money, key: 'dl-admin-ledger-clients', title: 'All clients: billed, paid and still owed' });
   }
 

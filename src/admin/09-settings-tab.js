@@ -6,14 +6,20 @@
       : '<p class="note" style="margin:0">No supplier logins yet.</p>';
   }
   // What the supplier paid us for the supplier share (their own amount per paid order).
+  // Supplier share payments from the one ledger (9 Dec 2026): each payment with the months it paid (oldest first) and
+  // what was still to send after it, a month graph (owed vs paid) and the transfer costs (WorldFirst), which lower our
+  // profit only and never reach the supplier.
+  const monthName = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString(window.DLi18n?.lang === 'he' ? 'he-IL' : 'en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }); };
   function shareHTML(d) {
-    const rows = d.payments.length ? `<div class="acc-list">${d.payments.map(p => `<div><span class="who"><span><b data-no-i18n>${money(p.amount)}</b><small><span data-no-i18n>${esc(fmtDay(new Date(p.paidAt * 1000).toISOString().slice(0, 10)))}</span>${p.note ? ' · <span data-no-i18n>' + esc(p.note) + '</span>' : ''}</small></span></span><button type="button" class="btn btn-sm" data-share-remove="${p.id}" style="margin-inline-start:auto">Remove</button></div>`).join('')}</div>`
-      : '<p class="note" style="margin:0">Nothing recorded yet.</p>';
-    return `<p style="margin:0 0 10px"><span>Paid by the supplier so far:</span> <b data-no-i18n>${money(d.paid)}</b></p>${rows}`;
+    const L = d.supplier, A = L.all;
+    const tiles = `<div class="lg-tiles"><div><small>Owed to us, all months</small><b data-no-i18n>${money(A.total)}</b></div><div><small>Paid by the supplier</small><b data-no-i18n>${money(L.paidIn)}</b></div><div><small>${L.paidAhead > 0.004 ? 'Paid ahead' : 'Still to send'}</small><b data-no-i18n class="${L.paidAhead > 0.004 ? 'mint' : A.toSend > 0.004 ? 'red' : ''}">${money(L.paidAhead > 0.004 ? L.paidAhead : A.toSend)}</b></div></div>`;
+    const pays = window.DLLedgerUI.paymentsHTML(L.payments, { money, day: fmtDay, month: monthName, remove: true });
+    const costs = L.transferCosts.length ? `<ul class="lg-pays">${L.transferCosts.map(c => `<li class="lg-pay" data-ledger-cost="${c.id}"><div class="lg-pay-top"><b class="lg-amt" data-no-i18n>${money(c.amount)}</b><span class="lg-day" data-no-i18n>${esc(fmtDay(c.date))}</span><button type="button" class="btn btn-sm" data-cost-remove="${c.id}">Remove</button></div>${c.note ? `<div class="lg-note" data-no-i18n>${esc(c.note)}</div>` : ''}</li>`).join('')}</ul>` : '<p class="lg-empty">No transfer costs recorded yet.</p>';
+    return `${tiles}<div class="card-pad-0 mc" data-share-chart></div><h4 class="lg-h">Payments from the supplier</h4>${pays}<h4 class="lg-h">Transfer costs</h4><p class="muted" style="margin:0 0 8px;font-size:14px">What a transfer cost us (e.g. the $7 WorldFirst fee). Lowers our profit only; the supplier never sees it.</p>${costs}`;
   }
   async function loadShare() {
     const box = $('[data-share]'); if (!box) return;
-    try { box.innerHTML = shareHTML(await api('/admin/supplier-share')); }
+    try { const d = await api('/admin/ledger'); box.innerHTML = shareHTML(d); window.DLLedgerUI.supplierChart($('[data-share-chart]'), d.supplier.months, { money, key: 'dl-admin-ledger-supplier' }); }
     catch (ex) { box.innerHTML = `<p class="note" style="margin:0">${esc(ex.message)}</p>`; }
   }
   function bindShare() {
@@ -32,6 +38,22 @@
       if (!confirm('Remove this supplier share payment? It is kept in the records, only no longer counted.')) return;
       try { await api('/admin/supplier-share/' + r.dataset.shareRemove + '/archive', { method: 'POST' }); await loadShare(); } catch (ex) { toast(ex.message); }
     });
+    $('[data-share]').addEventListener('click', async e => {
+      const r = e.target.closest('[data-cost-remove]'); if (!r) return;
+      if (!confirm('Remove this transfer cost? It is kept in the records, only no longer counted.')) return;
+      try { await api('/admin/ledger/transfer-cost/' + r.dataset.costRemove + '/archive', { method: 'POST' }); await loadShare(); } catch (ex) { toast(ex.message); }
+    });
+    const cf = $('#cost-form');
+    if (cf) {
+      cf.date.value = f.paidAt.value; cf.amount.value = '7';
+      cf.addEventListener('submit', async e => {
+        e.preventDefault();
+        const m = $('[data-cost-msg]'), b = $('[type=submit]', cf); if (b.disabled) return; b.disabled = true; m.textContent = ''; m.className = 'form-msg full';
+        try { await api('/admin/ledger/transfer-cost', { method: 'POST', body: { amount: cf.amount.value, date: cf.date.value, note: cf.note.value } }); cf.note.value = ''; m.textContent = 'Saved. It lowers our profit on the Overview.'; m.className = 'form-msg full ok'; await loadShare(); }
+        catch (ex) { m.textContent = ex.message; m.className = 'form-msg full err'; }
+        b.disabled = false;
+      });
+    }
   }
   // The position on the right of each team login (Erwin, 15 Nov 2026: "to know who is who"); empty = the login type.
   // Only owners (Erwin, Shahar, Daniel; the main login always) add, change or remove team logins (15 Nov 2026).
@@ -113,12 +135,16 @@
         <h3 class="form-sec" style="margin-top:20px">Supplier portal link</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Open it to see and edit what the supplier sees. The supplier signs in at this address.</p>
         <div class="copy-line"><span style="flex:1">${esc(location.origin)}/supplier/</span><button type="button" class="btn btn-sm" data-copy="${esc(location.origin)}/supplier/">${ic('copy')}Copy</button></div>
         <a class="btn" style="margin-top:12px" href="/supplier/" target="_blank" rel="noopener">Open supplier portal</a></section>
-      <section class="card card-pad"><h3 class="form-sec">Supplier share payments</h3><p class="muted" style="margin:0 0 10px;font-size:14px">What the supplier paid us for their amount per order, every order except cancelled ones (set in Fees). The supplier sees the total and what is still to pay.</p>
+      <section class="card card-pad"><h3 class="form-sec">Supplier share payments</h3><p class="muted" style="margin:0 0 10px;font-size:14px">What the supplier sends us: our fees, the supplier share per order (every order except cancelled ones, set in Fees) and the subscriptions. Each payment goes to the oldest month first; the supplier sees the same list in their Billing.</p>
         <div data-share><p class="muted" style="margin:0">Loading…</p></div>
         <form id="share-form" class="form-grid" novalidate style="margin-top:12px"><label class="field"><span>Amount (USD)</span><span class="money"><input name="amount" type="number" min="0.01" step="0.01" required></span></label>
           <label class="field"><span>Paid on</span><input name="paidAt" type="date" required></label>
           <label class="field full"><span>Note <small>optional</small></span><input name="note" maxlength="300"></label>
-          <div class="field full"><button type="submit" class="btn btn-primary">Record supplier payment</button></div><p class="form-msg full" data-share-msg role="status"></p></form></section>
+          <div class="field full"><button type="submit" class="btn btn-primary">Record supplier payment</button></div><p class="form-msg full" data-share-msg role="status"></p></form>
+        <form id="cost-form" class="form-grid" novalidate style="margin-top:12px"><label class="field"><span>Transfer cost (USD)</span><span class="money"><input name="amount" type="number" min="0.01" step="0.01" required></span></label>
+          <label class="field"><span>Day</span><input name="date" type="date" required></label>
+          <label class="field full"><span>Note <small>optional</small></span><input name="note" maxlength="300" placeholder="WorldFirst"></label>
+          <div class="field full"><button type="submit" class="btn">Record transfer cost</button></div><p class="form-msg full" data-cost-msg role="status"></p></form></section>
       <section class="card card-pad"><h3 class="form-sec">Client portal link</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Clients sign in here with the username and password you give them.</p>
         <div class="copy-line"><span style="flex:1">${esc(location.origin)}/portal/</span><button type="button" class="btn btn-sm" data-copy="${esc(location.origin)}/portal/">${ic('copy')}Copy</button></div></section>
       <section class="card card-pad"><h3 class="form-sec">Storage &amp; backups</h3><div data-storage><p class="muted" style="margin:0">Loading…</p></div>

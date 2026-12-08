@@ -98,6 +98,7 @@
     g.className = 'po-gap full' + (g.textContent ? ' warn' : '');
   }
   function bindPayments() {
+    const lc = $('[data-client-ledger-chart]'); if (lc) window.DLLedgerUI.clientChart(lc, S.ledgerMonths, { money, key: 'dl-client-ledger-' + S.me.id, title: 'Billed and paid by month' });
     // "Pay now" next to the amount to pay (UX pass, 18 Nov 2026): straight to step 1 of Pay for your orders.
     $('[data-pay-jump]')?.addEventListener('click', () => { if (payTab() !== 'pay') { S.payTab = 'pay'; history.replaceState(null, '', '#/payments?tab=pay'); renderView(); }
       const el = $('#pay-flow'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.querySelector('input,button')?.focus({ preventScroll: true }); } });

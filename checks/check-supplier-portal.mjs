@@ -116,7 +116,7 @@ try {
     const ctx = await session(admin, w), page = await ctx.newPage();
     await page.goto(`${base}/test-admin.html?lang=${lang}`); let ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=settings]');
     await ui.locator('[data-tab=settings]').click(); await ui.waitForSelector('.set-tabs'); await ui.locator('[data-set-tab=team]').click();
-    await ui.waitForSelector('[data-suppliers]'); await ui.waitForSelector('[data-share] .acc-list');
+    await ui.waitForSelector('[data-suppliers]'); await ui.waitForSelector('[data-share] .lg-pays, [data-share] .lg-empty');
     assert.match(await ui.locator('[data-suppliers]').innerText(), /@sup-ada/);
     assert.match(await ui.locator('[data-admins]').innerText(), /Developer/);
     await ui.locator('[data-suppliers]').scrollIntoViewIfNeeded();

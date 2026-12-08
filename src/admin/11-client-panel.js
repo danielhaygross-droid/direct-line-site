@@ -246,9 +246,16 @@
     const st = PO.cxSettle(cancelledMoney, creditLeftC(c, cancelledMoney?.feesOwed), c.outstanding), n = cancelledMoney.count;
     return `<details class="cx-fold" data-fold="cx"${foldOpen('cx') ? ' open' : ''}><summary class="card card-pad"><h3 class="sec-title">Cancelled orders</h3><span class="cx-fold-sum"><span>${n === 1 ? '1 order' : n + ' orders'}</span> · <span>Credit left</span> <b data-no-i18n>${money(st.leftC / 100)}</b>${st.feesOpen ? ' · <span class="neg">Fees owed</span>' : ''}</span>${UI.svg('<path d="m6 9 6 6 6-6"/>')}</summary>${box}</details>`;
   }
+  // Billed / paid / still owed by month for this client, from the one ledger (9 Dec 2026, server/ledger.mjs).
+  async function mountClientLedger(id) {
+    const el = document.querySelector(`[data-client-ledger="${id}"]`); if (!el) return;
+    try { const d = await api('/admin/ledger?clientId=' + id); if (el.isConnected) window.DLLedgerUI.clientChart(el, d.clients, { money, key: 'dl-admin-ledger-client', title: 'Billed and paid by month' }); }
+    catch (ex) { el.innerHTML = `<p class="note" style="margin:0">${esc(ex.message)}</p>`; }
+  }
   function paymentsPane(c, iso) {
     const adding = S.drawer.payNew || pendingTransfer(), other = invoiceFiles.filter(f => !f.paymentId || !payments.some(p => p.id === f.paymentId));
-    return `${paySummary(c)}${cancelledFold(c)}${transferProofHTML()}
+    setTimeout(() => mountClientLedger(c.id));
+    return `${paySummary(c)}<section class="card card-pad mc" data-client-ledger="${c.id}"></section>${cancelledFold(c)}${transferProofHTML()}
       ${adding ? `<section class="card card-pad" data-pay-card><h3 class="sec-title">Record a payment</h3>${recordForm(c, iso)}</section>` : ''}
       <section class="pay-cards"><div class="pay-cards-head"><h3 class="sec-title">Payments <small>${payments.length}</small></h3>${payments.length > 1 ? sortPick('client-payments', window.DL.LIST_SORTS.payments) : ''}${adding ? '' : `<button type="button" class="btn btn-primary btn-sm" data-pay-new>${ic('plus')}Record a payment</button>`}</div>
         ${payments.length ? sortList(payments, 'client-payments', window.DL.LIST_SORTS.payments).map(p => paymentCard(c, p)).join('') : `<div class="card">${empty('No payments yet', 'Payments you record show up here and lower what the client owes.')}</div>`}</section>
