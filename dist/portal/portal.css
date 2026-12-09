@@ -175,6 +175,7 @@
 .sub-banner.due .sub-tag{background:var(--red,#c0544a)}
 .sub-banner.ok{border-color:color-mix(in srgb,var(--mint,#2e9c84) 40%,transparent);background:color-mix(in srgb,var(--mint,#2e9c84) 8%,var(--surface,#fff))}
 .sub-banner.ok .sub-tag{background:var(--mint,#2e9c84)}
+[data-theme=light] .sub-banner:not(.due):not(.ok) .sub-tag{color:#2a1d08}
 
 /* Language switch */
 .lang-btn{font-weight:700;font-size:13px;letter-spacing:.02em}

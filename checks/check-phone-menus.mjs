@@ -65,6 +65,7 @@ for (const lang of ['en', 'he']) {
     await open();
     await page.locator('.phone-bar [data-phone=more]:visible').click(); await closed('tapping More again');   // More toggles the menu shut
     await open();
+    assert.equal(await page.evaluate(() => { const t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); const d = getComputedStyle(t).display; t.remove(); return d; }), 'none', tag + ' sign-in toast hidden while the menu is open');
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.menu-scrim')).opacity), '1', tag + ' page dims behind the open menu');
     assert.equal(await page.evaluate(() => document.querySelector('.sidebar').inert), false, tag + ' open menu usable');
     await page.screenshot({ path: path.join(out, `${tag}-shell-menu-open.png`) });
