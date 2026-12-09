@@ -63,6 +63,9 @@ for (const lang of ['en', 'he']) for (const w of [390, 1440]) {
   assert.ok(Math.abs(val(nums[0]) + val(nums[1]) - val(nums[2])) < 0.005 && val(nums[2]) > 0, tag + ' fee + share = profit ' + nums);
   const txt = await ui.locator('.drawer.open').innerText();
   assert.ok(!isoOrZone(txt), tag + ' admin panel dates in one format: ' + JSON.stringify(dateHit(txt)));
+  const monthDate = /\d{1,2} [^\s\d/]{3,}'? \d{4}/, numDate = /\d{2}\/\d{2}\/\d{4}/; // HE: 27/11/2026 only, EN: 27 Nov 2026 only
+  assert.ok(lang === 'he' ? !monthDate.test(txt) && numDate.test(txt) : !numDate.test(txt) && monthDate.test(txt), tag + ' one date style: ' + JSON.stringify((txt.match(lang === 'he' ? monthDate : numDate) || [])[0]));
+  if (lang === 'he') assert.ok(!/(ordered|Added|to)/.test(await ui.locator('.drawer.open .drawer-head, .drawer.open header').first().innerText()), tag + ' panel header fully Hebrew');
   await page.screenshot({ path: path.join(out, `${tag}-admin-order-panel.png`) });
   await ctx.close();
 }
@@ -89,10 +92,12 @@ console.log('PASS Admin at 390 px: legend names and the earnings split wrap inst
 for (const lang of ['en', 'he']) {
   const tag = `${lang}-390`, ctx = await session(admin, 390), page = await ctx.newPage(); page.on('pageerror', e => errors.push(tag + ' shell ' + e.message));
   await page.goto(base + (lang === 'he' ? '/' : '/en/')); await page.waitForFunction(() => document.body.classList.contains('authenticated')); await page.waitForTimeout(800); await page.evaluate(() => document.querySelector('.nav-item[data-section=overview]').click()); await page.waitForTimeout(800);
-  const m = await page.evaluate(() => { const c = document.createElement('canvas').getContext('2d'); return { sw: document.documentElement.scrollWidth, iw: innerWidth, sel: [...document.querySelectorAll('.topbar .context-controls select')].filter(s => s.getClientRects().length).map(s => { const st = getComputedStyle(s); c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; const r = s.getBoundingClientRect(); return { need: Math.ceil(c.measureText(s.options[s.selectedIndex]?.text || '').width + parseFloat(st.paddingLeft) + 18), w: Math.round(r.width), left: r.left, right: r.right }; }) }; });
+  const m = await page.evaluate(() => { const c = document.createElement('canvas').getContext('2d'); return { sw: document.documentElement.scrollWidth, iw: innerWidth, sel: [...document.querySelectorAll('.topbar .context-controls select')].filter(s => s.getClientRects().length).map(s => { const st = getComputedStyle(s); c.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; const r = s.getBoundingClientRect(); return { need: Math.ceil(c.measureText(s.options[s.selectedIndex]?.text || '').width + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight) + 22), w: Math.round(r.width), left: r.left, right: r.right }; }) }; });
   assert.ok(m.sw <= m.iw, tag + ' no sideways scroll ' + m.sw);
   assert.ok(m.sel.length >= 2, tag + ' filters shown: ' + m.sel.length);
   for (const s of m.sel) assert.ok(s.need <= s.w && s.left >= 0 && s.right <= m.iw, tag + ' filter readable ' + JSON.stringify(s));
+  const body = await page.locator('body').innerText();
+  assert.ok(body.includes(lang === 'he' ? 'אין נתוני מכירות' : 'No sales data') && !/\$0\.00\s*·?\s*LIVE/i.test(body), tag + ' no fake $0.00 LIVE when there are orders');
   await page.screenshot({ path: path.join(out, `${tag}-store-dashboard.png`) });
   await ctx.close();
 }
