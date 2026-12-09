@@ -99,13 +99,16 @@ try {
       const textW = cv.measureText(i.placeholder).width;
       const innerW = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const nav = document.querySelector('.sp-nav');
-      return { w: i.clientWidth, placeholder: i.placeholder, textW, innerW, navClip: nav.scrollWidth > nav.clientWidth + 1 };
+      const ns = getComputedStyle(nav), faded = (ns.maskImage && ns.maskImage !== 'none') || (ns.webkitMaskImage && ns.webkitMaskImage !== 'none');
+      return { w: i.clientWidth, placeholder: i.placeholder, textW, innerW, navClip: nav.scrollWidth > nav.clientWidth + 1, navScrolls: nav.scrollWidth > nav.clientWidth + 1, faded };
     });
     assert.ok(m.w >= 160, `${tag}: search box wide enough (${m.w}px, need ≥160)`);
     assert.ok(m.textW <= m.innerW + 1, `${tag}: search placeholder "${m.placeholder}" fits (${m.textW.toFixed(0)}px text ≤ ${m.innerW.toFixed(0)}px box)`);
     // Below ~860px the top bar can't hold brand + 6 tabs + language/theme/bell/avatar, so the nav
     // scrolls sideways by design; from 900px up it must fit without cutting a label (EN "Billing").
     if (w >= 900) assert.ok(!m.navClip, `${tag}: top nav not clipped (EN "Billing" was cut to "Billi")`);
+    // Where the nav must scroll (760px EN), it carries an edge fade so there's a visible "more" hint.
+    if (m.navScrolls) assert.ok(m.faded, `${tag}: scrolling nav has an edge-fade hint`);
     await ctx.close();
   }
   console.log('PASS supplier dark mode: toggle, kept after reload, readable on Orders / Billing / Calculator (EN + 中文, 1440 + 390); search placeholder fits + top nav not clipped at 760/900/1140');
