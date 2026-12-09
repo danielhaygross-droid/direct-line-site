@@ -236,7 +236,7 @@
     const unpaidC = unpaid.reduce((n, o) => n + dueCents(o, adjustments), 0), owedC = Math.max(0, cents(balance));
     let pool = Math.max(0, unpaidC + Math.max(0, Math.round(extraOwedC || 0)) - owedC), coveredC = 0; const ids = new Set();
     for (const o of unpaid) { const d = dueCents(o, adjustments); if (d > pool) break; pool -= d; coveredC += d; ids.add(o.id); }
-    return { ids, unpaid, unpaidC, coveredC, owedC, creditC: Math.max(0, -cents(balance)), toPay: unpaid.filter(o => !ids.has(o.id)) };
+    return { ids, unpaid, unpaidC, coveredC, owedC, partC: pool, creditC: Math.max(0, -cents(balance)), toPay: unpaid.filter(o => !ids.has(o.id)) };
   }
   // Sets o.coveredByCredit on every order. balanceOf(clientId) -> the client's balance; adjustmentsOf / extraOwedOf optional.
   function markCovered(orders, balanceOf, adjustmentsOf = () => [], extraOwedOf = () => 0) {
@@ -282,7 +282,7 @@
     const noFee = v => `${T('without our fee', 'בלי העמלה שלנו')} ${m(v)}`;
     const tiles = tile(T('Paid orders', 'הזמנות ששולמו'), paidL.length, sumOf(paidL, o => cents(o.price)), sup ? noFee(sumOf(paidL, supCents)) : '', 'paid')
       + (covL.length ? tile(T('Covered by credit', 'מכוסות בזיכוי'), covL.length, cov.coveredC, sup ? noFee(sumOf(covL, supCents)) : T('nothing to send', 'אין מה לשלוח'), 'credit') : '')
-      + (cov.toPay.length || bal > 0 ? tile(T('Still to pay', 'נותר לתשלום'), cov.toPay.length, Math.max(0, bal), sup ? noFee(Math.max(0, supBal)) : '', 'owed') : '')
+      + (cov.toPay.length || bal > 0 ? tile(T('Still to pay', 'נותר לתשלום'), cov.toPay.length, Math.max(0, bal), sup ? noFee(Math.max(0, supBal)) : cov.toPay.length && cov.partC > 0 ? T(`your credit of ${m(cov.partC)} is already taken off`, `הזיכוי שלכם (${m(cov.partC)}) כבר נוכה`) : '', 'owed') : '')
       + (heldL.length ? tile(T('Waiting for final price', 'ממתינות למחיר סופי'), heldL.length, sumOf(heldL, o => cents(o.price)), T('not due yet', 'עוד לא לתשלום'), 'held') : '')
       + (noBill.length ? tile(T('No bill yet', 'עוד אין חשבון'), noBill.length, null, T('waiting for the cost', 'ממתינות לעלות')) : '')
       + (c?.count ? tile(T('Cancelled', 'בוטלו'), c.count, null, c.paidCount ? T(`${c.paidCount} were paid`, `${c.paidCount} שולמו`) : '') : '');

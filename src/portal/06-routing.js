@@ -15,9 +15,11 @@
     if (S.me?.preview && ['new', 'edit'].includes(S.route)) { location.hash = '#/home'; return; }
     document.body.classList.remove('menu-open');
     $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === S.route || (S.route === 'edit' && a.dataset.nav === 'orders')));
-    $$('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === S.route));
-    $('[data-title]').textContent = ROUTES[S.route].title;
-    $('[data-sub]').textContent = ROUTES[S.route].sub;
+    // More (phone bottom bar, 9 Dec 2026) is marked on the pages that live in the menu: stores, products, guides, terms.
+    $$('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === S.route || (a.dataset.tab === 'more' && !['home', 'orders', 'new', 'edit', 'messages', 'payments'].includes(S.route))));
+    $$('[data-title]').forEach(e => { e.textContent = ROUTES[S.route].title; });
+    $$('[data-sub]').forEach(e => { e.textContent = ROUTES[S.route].sub; });
+    $('.phone-title').hidden = S.route === 'home'; // Home opens with its own greeting
     $('.new-btn').hidden = S.route === 'new' || S.route === 'edit' || S.route === 'home';
     renderView();
     if (S.route === 'messages' && S.id) openOrder(S.id, 'chat');

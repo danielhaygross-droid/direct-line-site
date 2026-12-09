@@ -60,8 +60,8 @@ for (const lang of ['en', 'he']) {
       await page.screenshot({ path: path.join(out, `${tag}-shell.png`) }); await ctx.close(); continue;
     }
     assert.equal(await page.evaluate(() => document.querySelector('.sidebar').inert), true, tag + ' closed menu is out of the keyboard order');
-    const open = async () => { await page.locator('.mobile-menu').click(); await page.waitForTimeout(350); assert.ok(await page.evaluate(() => document.body.classList.contains('menu-open')), tag + ' menu opens'); assert.equal(await page.locator('.mobile-menu').getAttribute('aria-expanded'), 'true'); };
-    const closed = async how => { await page.waitForTimeout(350); assert.ok(!(await page.evaluate(() => document.body.classList.contains('menu-open'))), tag + ' menu closes by ' + how); assert.equal(await page.locator('.mobile-menu').getAttribute('aria-expanded'), 'false', tag + ' aria-expanded after ' + how); };
+    const open = async () => { await page.locator('.phone-bar [data-phone=more]:visible, .mobile-menu:visible').first().click(); await page.waitForTimeout(350); assert.ok(await page.evaluate(() => document.body.classList.contains('menu-open')), tag + ' menu opens'); assert.equal(await page.locator('.phone-bar [data-phone=more]:visible, .mobile-menu:visible').first().getAttribute('aria-expanded'), 'true'); };
+    const closed = async how => { await page.waitForTimeout(350); assert.ok(!(await page.evaluate(() => document.body.classList.contains('menu-open'))), tag + ' menu closes by ' + how); assert.equal(await page.locator('.phone-bar [data-phone=more]:visible, .mobile-menu:visible').first().getAttribute('aria-expanded'), 'false', tag + ' aria-expanded after ' + how); };
     await open();
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.menu-scrim')).opacity), '1', tag + ' page dims behind the open menu');
     assert.equal(await page.evaluate(() => document.querySelector('.sidebar').inert), false, tag + ' open menu usable');
@@ -113,9 +113,9 @@ console.log('PASS Admin desktop: card pickers 34 px; profit and client table hov
 // 3. Client portal menu: closed = hidden for the keyboard; tap outside closes it.
 for (const lang of ['en', 'he']) {
   const tag = `${lang}-390`, ctx = await session(client, 390), page = await ctx.newPage(); page.on('pageerror', e => errors.push(tag + ' portal ' + e.message));
-  await page.goto(`${base}/portal/?lang=${lang}#/orders`); await page.waitForSelector('.menu-btn'); await page.waitForTimeout(700);
+  await page.goto(`${base}/portal/?lang=${lang}#/orders`); await page.waitForSelector('.tabs [data-tab=more]'); await page.waitForTimeout(700);
   assert.equal(await vis(page, '.side'), 'hidden', tag + ' closed client menu hidden');
-  await page.locator('.menu-btn').click(); await page.waitForTimeout(400);
+  await page.locator('.tabs [data-tab=more]').click(); await page.waitForTimeout(400);
   assert.equal(await vis(page, '.side'), 'visible', tag + ' open client menu shows');
   await page.screenshot({ path: path.join(out, `${tag}-client-menu-open.png`) });
   const sb = await page.locator('.side').boundingBox(); await page.mouse.click(sb.x > 100 ? 20 : 370, 600); await page.waitForTimeout(400);

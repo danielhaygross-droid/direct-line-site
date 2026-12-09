@@ -106,7 +106,7 @@ try {
     page.asked = [];
     await page.mouse.click(5, 5); await page.waitForTimeout(200); assert.equal(page.asked.length, 0, 'no question after saving');
     if (who === 'client' && w === 390) {
-      await page.locator('[data-menu]').click(); assert.ok(await page.evaluate(() => document.body.classList.contains('menu-open')));
+      await page.locator('[data-menu]:visible').first().click(); assert.ok(await page.evaluate(() => document.body.classList.contains('menu-open')));
       await page.keyboard.press('Escape'); assert.equal(await page.evaluate(() => document.body.classList.contains('menu-open')), false, 'Esc closes the phone menu');
     }
     if (who === 'admin' && lang === 'en') {

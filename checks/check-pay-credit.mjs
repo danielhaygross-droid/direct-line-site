@@ -71,6 +71,8 @@ try {
     assert.equal(await f.locator('[data-pf-sum]').innerText(), '$45.00', tag + ' ticked orders before the credit');
     assert.match(await f.locator('[data-pf-credit]').innerText(), lang === 'en' ? /Ticked orders \$45\.00 minus the credit on your account -\$10\.00/ : /הזמנות שסומנו[\s\S]*פחות הזיכוי בחשבון שלך[\s\S]*-\$10\.00/, tag);
     assert.equal(moneyOf(await page.locator('[data-statement-result]').innerText()), '35.00', tag + ' "To pay" on the account statement');
+    // QA 9 Dec 2026 (P13): the Still to pay tile says the credit was already taken off, so $45 of orders vs $35 to pay adds up.
+    assert.match(await page.locator('[data-statement] .acct-tile.owed').innerText(), lang === 'en' ? /your credit of \$10\.00 is already taken off/ : /הזיכוי שלכם \(\$10\.00\) כבר נוכה/, tag + ' credit note on Still to pay');
     await f.locator('[data-pf-credit]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${tag}-pay-credit.png`) });
     // Untick B ($25): $20 - $10 credit = $10 to send.
     await f.locator(`[name=poOrder][value="${B}"]`).uncheck();

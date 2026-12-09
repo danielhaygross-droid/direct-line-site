@@ -118,4 +118,26 @@ try {
     assert.equal((await DB.prepare('SELECT status FROM supplier_receipts WHERE payment_id = ?').bind(pid3).first()).status, 'submitted', 'supplier send waits');
     await ctx.close(); console.log('PASS supplier send still waits');
   }
+  // Held for billing details (QA 9 Dec 2026, suggestion g): the waiting card says why; once the client adds them an admin can Send now.
+  {
+    const pid3 = Number((await DB.prepare("SELECT payment_id FROM supplier_receipts WHERE status = 'submitted' ORDER BY id DESC").first()).payment_id);
+    const saved = await DB.prepare('SELECT * FROM client_billing WHERE client_id = ?').bind(id).first();
+    await DB.prepare('DELETE FROM client_billing WHERE client_id = ?').bind(id).run();
+    let ctx = await session(admin, 390), page = await ctx.newPage();
+    await page.goto(`${base}/supplier/?lang=zh#receipts`); await page.locator('[data-rctab="waiting"]').first().click();
+    await page.waitForTimeout(1200);
+    const card = page.locator(`[data-rc="${pid3}"]`); await card.waitFor({ state: 'visible' });
+    assert.equal((await card.locator('[data-rc-nobill]').innerText()).trim(), '等待客户填写账单信息', 'zh: waiting for billing details');
+    assert.equal(await card.locator('[data-rc-send-now]').count(), 0, 'no Send now without billing details');
+    await page.screenshot({ path: path.join(out, 'zh-390-held-for-billing.png') }); await ctx.close();
+    ok(await call('/billing', 'PUT', { name: saved.name, address: saved.address, email: saved.email }, client));
+    ctx = await session(admin, 1440); page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.goto(`${base}/supplier/?lang=en#receipts`); await page.locator('[data-rctab="waiting"]').first().click();
+    const btn = page.locator(`[data-rc="${pid3}"] [data-rc-send-now]`); await btn.waitFor({ state: 'visible' });
+    assert.match(await btn.innerText(), /Send now/);
+    await page.waitForTimeout(3000); await btn.click();
+    await page.waitForFunction(id => !document.querySelector(`[data-rc="${id}"] [data-rc-send-now]`), pid3, { timeout: 10000 });
+    assert.equal((await DB.prepare('SELECT status FROM supplier_receipts WHERE payment_id = ?').bind(pid3).first()).status, 'approved', 'Send now sent it');
+    assert.deepEqual(errors, []); await ctx.close(); console.log('PASS held receipt: says why (中文), Send now once billing details are in');
+  }
 } finally { await browser.close(); await new Promise(r => server.close(r)); await pg.close(); }

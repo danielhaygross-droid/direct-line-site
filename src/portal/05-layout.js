@@ -14,6 +14,7 @@
       <div class="main">
         <header class="top">
           <button type="button" class="icon-btn menu-btn" data-menu aria-label="Menu">${ic('menu')}</button>
+          <a class="top-brand" href="#/home" aria-label="Home" dir="ltr" data-no-i18n><span>direct<b>↗</b>line.</span></a>
           <div class="title"><h1 data-title>Home</h1><p data-sub></p></div>
           <span class="spacer"></span>
           <div class="top-actions">
@@ -24,14 +25,16 @@
             <a class="btn btn-primary new-btn" href="#/new">${ic('plus')}New order</a>
           </div>
         </header>
+        <div class="phone-title"><h1 data-title>Home</h1><p data-sub></p></div>
         <main class="view" id="view" tabindex="-1"></main>
       </div>
       <nav class="tabs" aria-label="Quick">
         <a href="#/home" data-tab="home">${ic('home')}Home</a>
         <a href="#/orders" data-tab="orders">${ic('orders')}Orders</a>
-        <a href="#/new" data-tab="new" class="fab" aria-label="New order"><span>${ic('plus')}</span>New order</a>
+        <a href="#/new" data-tab="new" class="fab" aria-label="New order"><span>${ic('plus')}</span>${window.DLi18n?.lang === 'he' ? '<b data-no-i18n>חדשה</b>' : 'New order'}</a>
         <a href="#/messages" data-tab="messages">${ic('chat')}Messages<em data-tab-badge></em></a>
         <a href="#/payments" data-tab="payments">${ic('wallet')}Payments</a>
+        <button type="button" data-menu data-tab="more" aria-label="More">${ic('more')}More</button>
       </nav>${S.me.preview || S.me.acting ? '' : `<a class="client-support" data-client-support href="https://wa.me/972553031093" target="_blank" rel="noopener" aria-label="Contact Direct Line on WhatsApp" title="Contact Direct Line on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.6A8 8 0 0 1 8.1 18.5L4 20l1.4-4A8 8 0 1 1 20 11.6Z"/><path d="M9 8.5c.5 2 2 3.5 4 4l1-1c.4-.4.8-.2 1.1 0l1.5.7c.4.2.5.5.4.9-.4 1.2-1.5 1.9-2.7 1.7-3.6-.5-6.8-3.7-7.3-7.3-.2-1.2.5-2.3 1.7-2.7.4-.1.7 0 .9.4l.7 1.5c.2.3.4.7 0 1.1l-1.3.7Z"/></svg></a>`}`;
     const bell = $('[data-bell]');
     panel = N.panel({

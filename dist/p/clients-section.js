@@ -14,7 +14,8 @@
   function sizeFrame() {
     if (section.hidden) return;
     const top = Math.max(0, frame.getBoundingClientRect().top);
-    frame.style.height = Math.max(480, window.innerHeight - top) + 'px';
+    const bar = childDrawerOpen ? 0 : (document.querySelector('.phone-bar')?.offsetHeight || 0); // phone bottom bar (9 Dec 2026)
+    frame.style.height = Math.max(480, window.innerHeight - top - bar) + 'px';
   }
   const mark = tab => document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.clientTab === tab));
   const hashFor = tab => (tab === 'overview' ? HASH : HASH + '/' + tab);
@@ -48,11 +49,13 @@
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
     const m = e.data || {};
-    if(m.type==='dl-drawer-state'){childDrawerOpen=m.open===true;document.body.classList.toggle('client-drawer-open',childDrawerOpen&&!section.hidden);}
+    if(m.type==='dl-drawer-state'){childDrawerOpen=m.open===true;document.body.classList.toggle('client-drawer-open',childDrawerOpen&&!section.hidden);sizeFrame();}
     if (m.type === 'dl-admin-ready') { ready = true; frame.dataset.ready = 'true'; queue.forEach(x => frame.contentWindow.postMessage(x, location.origin)); queue = []; }
     if (m.type === 'dl-tab-changed' && !section.hidden && TABS.includes(m.tab)) { current = m.tab; mark(m.tab); if (location.hash !== hashFor(m.tab)) history.replaceState(null, '', hashFor(m.tab)); }
     if (m.type === 'dl-followups') { const b = document.querySelector('[data-client-badge]'); if (b) { b.textContent = m.unread > 9 ? '9+' : String(m.unread || ''); b.hidden = !m.unread; } }
   });
+  // Phone bottom bar "+ New order" (9 Dec 2026): open Client orders and its new-order form.
+  window.DLClientsNewOrder = () => { open('orders'); send({ type: 'dl-new-order' }); };
   frame.addEventListener('load',()=>{childDrawerOpen=false;document.body.classList.remove('client-drawer-open');});
   window.addEventListener('resize', sizeFrame);
   window.addEventListener('hashchange', () => { const t = tabFromHash(); if (t) open(t); else close(); });

@@ -474,7 +474,7 @@
     'Orders': '订单', 'Newest first. Type in the gold columns: each change saves by itself.': '最新的在最上面。在金色栏里填写：每次修改都会自动保存。',
     'New': '新订单', 'Bought': '已购买', 'Shipped': '已发货', 'Cancelled': '已取消', 'Not bought': '未购买', 'Cancel requested': '客户申请取消',
     'cancel requests': '个取消申请', 'cancel request': '个取消申请', 'don’t buy or ship them. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。',
-    'Show them': '查看', 'Show all': '显示全部', 'More': '更多', 'Accept': '接单', 'Accept all new': '全部接单', 'Edit details': '修改信息', 'Save': '保存', 'Cancel': '取消', 'City': '城市', 'Postal code': '邮编', 'Address line 1': '地址1', 'Address line 2': '地址2', 'State / region': '州/省', 'Change what was ordered or where it ships. Direct Line and the client see the change.': '修改商品或收货地址。Direct Line 和客户会看到。', 'Set this order back to not shipped? The client will see it as processing again.': '改回未发货？客户会看到订单回到处理中。', 'This order is already accepted.': '这个订单已接单。', 'Quantity must be a whole number from 1 to 999.': '数量请填1到999的整数。', 'Nothing to save.': '没有要保存的内容。', 'This order is not shipped.': '这个订单还没发货。', 'Filled in': '已填写', 'All': '全部', 'Period': '时间段', 'All time': '全部时间', 'This week': '本周', 'Last week': '上周', 'This month': '本月', 'Last month': '上个月', 'Custom range': '自定义日期', 'From': '从', 'To': '到', 'Order number, shop, product or tracking': '订单号、店铺、商品或运单号', 'Filters': '筛选', 'Clear filters': '清除筛选',
+    'Order, shop or tracking': '订单、店铺或物流单号', 'Show them': '查看', 'Show all': '显示全部', 'More': '更多', 'Accept': '接单', 'Accept all new': '全部接单', 'Edit details': '修改信息', 'Save': '保存', 'Cancel': '取消', 'City': '城市', 'Postal code': '邮编', 'Address line 1': '地址1', 'Address line 2': '地址2', 'State / region': '州/省', 'Change what was ordered or where it ships. Direct Line and the client see the change.': '修改商品或收货地址。Direct Line 和客户会看到。', 'Set this order back to not shipped? The client will see it as processing again.': '改回未发货？客户会看到订单回到处理中。', 'This order is already accepted.': '这个订单已接单。', 'Quantity must be a whole number from 1 to 999.': '数量请填1到999的整数。', 'Nothing to save.': '没有要保存的内容。', 'This order is not shipped.': '这个订单还没发货。', 'Filled in': '已填写', 'All': '全部', 'Period': '时间段', 'All time': '全部时间', 'This week': '本周', 'Last week': '上周', 'This month': '本月', 'Last month': '上个月', 'Custom range': '自定义日期', 'From': '从', 'To': '到', 'Order number, shop, product or tracking': '订单号、店铺、商品或运单号', 'Filters': '筛选', 'Clear filters': '清除筛选',
     'All clients': '所有客户', 'All countries': '所有国家', 'Only orders without a total cost': '只看没有总成本的订单',
     'Order': '订单号', 'Product / variation': '商品 / 款式', 'Qty': '数量', 'Ship to': '寄往', 'Total cost (USD)': '总成本（美元）', 'Cost per product (USD)': '每件商品成本（美元）',
     'Shipping status': '发货状态', 'Tracking number': '运单号', 'Courier': '快递公司', 'Delayed? + reason': '延迟？+ 原因', 'Domestic express tracking': '国内快递单号',
@@ -605,7 +605,7 @@
       ${notifyBannerHTML()}
       ${req.length ? `<div class="sp-alert"><b>${req.length} ${t(req.length === 1 ? 'cancel request' : 'cancel requests')}</b><span>${req.slice(0, 4).map(o => esc(o.ref)).join(', ')}${req.length > 4 ? '…' : ''}: ${t('don’t buy or ship them. Wait for Direct Line.')}</span><button type="button" class="btn btn-sm" data-cxreq>${t(S.onlyCancelReq ? 'Show all' : 'Show them')}</button></div>` : ''}
       <div class="sp-bar"><div class="sp-chips">${tabs}</div>
-        <div class="sp-tools">${period}<label class="sp-search"><input type="search" data-q value="${esc(S.q || '')}" placeholder="${esc(t('Order number, shop, product or tracking'))}" aria-label="${esc(t('Order number, shop, product or tracking'))}"></label>
+        <div class="sp-tools">${period}<label class="sp-search"><input type="search" data-q value="${esc(S.q || '')}" placeholder="${esc(t(innerWidth <= 700 ? 'Order, shop or tracking' : 'Order number, shop, product or tracking'))}" aria-label="${esc(t('Order number, shop, product or tracking'))}"></label>
           <button type="button" class="btn" data-filters aria-expanded="${!!S.showFilters}">${t('Filters')}${f.client || f.country || f.noCost || f.paid ? ' •' : ''}</button></div></div>
       ${S.showFilters ? `<div class="sp-filters"><select data-fl="client"><option value="">${t('All clients')}</option>${clients.map(c => `<option${f.client === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select data-fl="country"><option value="">${t('All countries')}</option>${countries.map(c => `<option${f.country === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -899,7 +899,7 @@
     'Receipts': '收据', 'To make': '待开收据', 'Sent to the client': '已发给客户',
     'Make the receipt for a client payment. Direct Line checks it and sends it to the client.': '为客户的付款开收据。Direct Line 核对后发给客户。',
     'Paid on': '付款日期', 'Paid for your part': '您的部分已付', 'Orders it paid': '这笔付款包含的订单',
-    'Note on the receipt': '收据备注', 'optional, e.g. bank reference': '选填，例如银行流水号', 'Send to Direct Line': '提交给 Direct Line', 'Send to the client': '发给客户',
+    'Note on the receipt': '收据备注', 'optional, e.g. bank reference': '选填，例如银行流水号', 'Send to Direct Line': '提交给 Direct Line', 'Send to the client': '发给客户', 'Waiting for the client’s billing details': '等待客户填写账单信息', 'Send now': '立即发送', 'The client has no billing details for receipts yet. Ask them to fill them in on their Payments page (or log in as the client and add them).': '客户还没有填写收据的账单信息。请让客户在“付款”页面填写（或以客户身份登录后填写）。',
     'Sent back by Direct Line': 'Direct Line 退回', 'Fix it and send it again.': '请修改后重新提交。', 'Send again': '重新提交',
     'Waiting for Direct Line since': '等待 Direct Line 确认，提交于', 'Sent to the client on': '已于此日期发给客户：', 'Receipt': '收据',
     'Nothing to make.': '没有需要开的收据。', 'Earlier payments that already have a receipt from Direct Line': '之前的付款，Direct Line 已经开过收据', 'Payment towards the balance': '付款计入余额', 'by': '提交人',
@@ -911,7 +911,7 @@
   function receiptCard(r) {
     const head = `<div class="sp-rctop"><div><small class="muted">${esc(r.client)} · ${t('Paid on')} ${esc(fmtDay(r.paidAt))}</small><h3>${t('Paid for your part')} <b>${money(r.yourPart)}</b></h3></div>${r.number ? `<span class="sp-tag">${esc(r.number)}</span>` : ''}</div>
       <p class="sp-rcsub">${t('Orders it paid')} (${r.orders.length})</p>${rcOrders(r)}`;
-    if (r.status === 'submitted') return `<article class="card sp-rcard" data-rc="${r.paymentId}">${head}<p class="sp-wait">${t('Waiting for Direct Line since')} ${esc(fmtDay(r.submittedAt))}${r.submittedBy ? ` · ${t('by')} ${esc(r.submittedBy)}` : ''}</p>${r.note ? `<p class="muted">${t('Note')}: ${esc(r.note)}</p>` : ''}</article>`;
+    if (r.status === 'submitted') return `<article class="card sp-rcard" data-rc="${r.paymentId}">${head}<p class="sp-wait">${t('Waiting for Direct Line since')} ${esc(fmtDay(r.submittedAt))}${r.submittedBy ? ` · ${t('by')} ${esc(r.submittedBy)}` : ''}</p>${r.note ? `<p class="muted">${t('Note')}: ${esc(r.note)}</p>` : ''}${!r.billingReady ? `<p class="muted" data-rc-nobill>${t('Waiting for the client’s billing details')}</p>` : S.view ? `<form class="sp-rcform" data-receipt="${r.paymentId}" novalidate>${formErr('rc' + r.paymentId)}<div><button type="submit" class="btn btn-primary" data-rc-send-now>${ICON.receipt} ${t('Send now')}</button></div></form>` : ''}</article>`;
     if (r.status === 'approved') return `<article class="card sp-rcard" data-rc="${r.paymentId}">${head}<p class="sp-done">✓ ${t('Sent to the client on')} ${esc(fmtDay(r.decidedAt))}</p></article>`;
     return `<article class="card sp-rcard" data-rc="${r.paymentId}">${head}
       ${r.status === 'rejected' ? `<div class="sp-back"><b>${t('Sent back by Direct Line')}:</b> ${esc(r.reason)}<br><span>${t('Fix it and send it again.')}</span></div>` : ''}
@@ -929,7 +929,7 @@
   async function sendReceipt(form) {
     const id = Number(form.dataset.receipt), b = $('[type=submit]', form);
     if (b.disabled) return; b.disabled = true; delete S.formErr['rc' + id];
-    try { const res = await api('/supplier/receipts', { method: 'POST', body: { paymentId: id, note: form.note.value } }); S.receipts = res;
+    try { const res = await api('/supplier/receipts', { method: 'POST', body: { paymentId: id, note: form.note ? form.note.value : '' } }); S.receipts = res;
       // An admin's Send goes straight to the client (7 Dec 2026); if it can't yet, the reason shows and it waits.
       toast(res.sentNow ? t('Sent to the client') : res.warning ? t(res.warning) : t('Waiting for Direct Line')); pollAlerts(); }
     catch (e) { S.formErr['rc' + id] = e.message; }
@@ -944,7 +944,7 @@
     'reminder': '条提醒', 'reminders': '条提醒',
     'The client asked to cancel this order. Can you still cancel it?': '客户申请取消这个订单。您还能取消吗？',
     'Accept cancel': '同意取消', 'Can’t cancel': '无法取消', 'Why can’t it be cancelled?': '为什么无法取消？',
-    'e.g. already bought, or already shipped': '例如：已经购买，或已经发货', 'Send to Direct Line': '发送给 Direct Line', 'Back': '返回',
+    'e.g. already bought, or already shipped': '例如：已经购买，或已经发货', 'Send to Direct Line': '提交给 Direct Line', 'Back': '返回',
     'Leave the fee empty if there is no fee.': '如果没有取消费，请留空。',
     'Cancel this order? The client is told right away.': '确定取消这个订单吗？客户会马上收到通知。',
     'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',
@@ -1025,7 +1025,7 @@
   const linkOut = l => (l ? `<a class="sp-plink" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48))}</a> <button type="button" class="btn btn-sm" data-copy="${esc(l)}">${t('Copy link')}</button>` : '');
   const pic = src => (src ? `<img class="sp-rpic" src="${esc(src)}" alt="" loading="lazy">` : '<span class="sp-rpic none"></span>');
   const subTabs = (key, list) => `<div class="sp-chips">${list.map(([k, l, n, red]) => `<button type="button" class="sp-chip" data-${key}="${k}" aria-pressed="${S[key] === k}">${t(l)} ${red && n ? `<b class="sp-badge">${n}</b>` : `<span>${n}</span>`}</button>`).join('')}</div>`;
-  const formErr = k => (S.formErr[k] ? `<p class="sp-warn">${esc(S.formErr[k])}</p>` : '');
+  const formErr = k => (S.formErr[k] ? `<p class="sp-warn">${esc(t(S.formErr[k]))}</p>` : '');
 
   // Quotes
   function quoteForm(p) {

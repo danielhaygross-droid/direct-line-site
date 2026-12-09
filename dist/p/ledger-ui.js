@@ -11,7 +11,7 @@
   function paymentsHTML(payments, o) {
     // Admin pages translate on screen; text joined with a ':' would not match, so translate here (9 Dec 2026, update-tester).
     const he = !o.t && root.DLi18n && root.DLi18n.lang === 'he', t = o.t || (he ? root.DLi18n.tr : id);
-    const day = he ? (iso => iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('he-IL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '') : o.day;
+    const day = he && root.DL && root.DL.isoDay ? (iso => iso ? root.DL.isoDay(iso) : '') : o.day; // Hebrew dates are dd/mm/yyyy everywhere (9 Dec 2026)
     if (!payments || !payments.length) return `<p class="lg-empty">${esc(t('No payment recorded yet.'))}</p>`;
     return `<ul class="lg-pays">${payments.map(p => `<li class="lg-pay" data-ledger-pay="${p.id}">
       <div class="lg-pay-top"><b class="lg-amt" data-no-i18n>${esc(o.money(p.amount))}</b><span class="lg-day" data-no-i18n>${esc(day(p.date))}</span>${o.remove ? `<button type="button" class="btn btn-sm" data-share-remove="${p.id}">${esc(t('Remove'))}</button>` : ''}</div>
