@@ -63,6 +63,8 @@ for (const lang of ['en', 'he']) {
     const open = async () => { await page.locator('.phone-bar [data-phone=more]:visible, .mobile-menu:visible').first().click(); await page.waitForTimeout(350); assert.ok(await page.evaluate(() => document.body.classList.contains('menu-open')), tag + ' menu opens'); assert.equal(await page.locator('.phone-bar [data-phone=more]:visible, .mobile-menu:visible').first().getAttribute('aria-expanded'), 'true'); };
     const closed = async how => { await page.waitForTimeout(350); assert.ok(!(await page.evaluate(() => document.body.classList.contains('menu-open'))), tag + ' menu closes by ' + how); assert.equal(await page.locator('.phone-bar [data-phone=more]:visible, .mobile-menu:visible').first().getAttribute('aria-expanded'), 'false', tag + ' aria-expanded after ' + how); };
     await open();
+    await page.locator('.phone-bar [data-phone=more]:visible').click(); await closed('tapping More again');   // More toggles the menu shut
+    await open();
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.menu-scrim')).opacity), '1', tag + ' page dims behind the open menu');
     assert.equal(await page.evaluate(() => document.querySelector('.sidebar').inert), false, tag + ' open menu usable');
     await page.screenshot({ path: path.join(out, `${tag}-shell-menu-open.png`) });
