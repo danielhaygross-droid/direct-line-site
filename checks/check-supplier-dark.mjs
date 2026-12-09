@@ -86,7 +86,9 @@ try {
   //    the input's own font — placeholder text does not count toward scrollWidth, so a width check
   //    alone misses a clipped placeholder like "Order number, shop, pro…" / "订单、");
   //  - the top nav must not overflow its own box (EN "Billing" was cut to "Billi" at ~1114 px).
-  for (const lang of ['en', 'zh']) for (const w of [760, 900, 1140]) {
+  const PH = { en: 'Order, shop or tracking', zh: '订单、店铺或物流单号' };
+  const ARIA = { en: 'Order number, shop, product or tracking', zh: '订单号、店铺、商品或运单号' };
+  for (const lang of ['en', 'zh']) for (const w of [390, 760, 900, 1140, 1440]) {
     const tag = `${lang}-${w}`;
     const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, reducedMotion: 'reduce' });
     await ctx.addCookies([{ name: sup.split('=')[0], value: decodeURIComponent(sup.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' }]);
@@ -99,13 +101,19 @@ try {
       const textW = cv.measureText(i.placeholder).width;
       const innerW = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const nav = document.querySelector('.sp-nav');
-      return { w: i.clientWidth, placeholder: i.placeholder, textW, innerW, navClip: nav.scrollWidth > nav.clientWidth + 1 };
+      const ns = getComputedStyle(nav), faded = (ns.maskImage && ns.maskImage !== 'none') || (ns.webkitMaskImage && ns.webkitMaskImage !== 'none');
+      return { w: i.clientWidth, placeholder: i.placeholder, aria: i.getAttribute('aria-label'), textW, innerW, navScrolls: nav.scrollWidth > nav.clientWidth + 1, faded };
     });
+    // Placeholder is always the short string (so a resize/rotate can't bring back a clipped long one); the full text lives in aria-label.
+    assert.equal(m.placeholder, PH[lang], `${tag}: short placeholder`);
+    assert.equal(m.aria, ARIA[lang], `${tag}: full aria-label kept`);
     assert.ok(m.w >= 160, `${tag}: search box wide enough (${m.w}px, need ≥160)`);
     assert.ok(m.textW <= m.innerW + 1, `${tag}: search placeholder "${m.placeholder}" fits (${m.textW.toFixed(0)}px text ≤ ${m.innerW.toFixed(0)}px box)`);
     // Below ~860px the top bar can't hold brand + 6 tabs + language/theme/bell/avatar, so the nav
     // scrolls sideways by design; from 900px up it must fit without cutting a label (EN "Billing").
-    if (w >= 900) assert.ok(!m.navClip, `${tag}: top nav not clipped (EN "Billing" was cut to "Billi")`);
+    if (w >= 900) assert.ok(!m.navScrolls, `${tag}: top nav not clipped (EN "Billing" was cut to "Billi")`);
+    // EN at 760px is the width where the nav genuinely overflows: it MUST scroll AND carry the edge-fade hint.
+    if (lang === 'en' && w === 760) { assert.ok(m.navScrolls, `${tag}: nav scrolls at 760`); assert.ok(m.faded, `${tag}: scrolling nav has an edge-fade hint`); }
     await ctx.close();
   }
   console.log('PASS supplier dark mode: toggle, kept after reload, readable on Orders / Billing / Calculator (EN + 中文, 1440 + 390); search placeholder fits + top nav not clipped at 760/900/1140');
