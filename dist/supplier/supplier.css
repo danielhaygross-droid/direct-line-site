@@ -153,8 +153,9 @@ a.sp-add:hover u{color:var(--gold-2)}
 .sp-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);color:var(--text);font:600 14px/1 inherit;cursor:pointer}
 .sp-chip span{color:var(--muted);font-weight:500}
 .sp-chip[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:var(--on-navy)}.sp-chip[aria-pressed=true] span{color:#aab4be}
-.sp-tools{display:flex;gap:8px;flex:1;justify-content:flex-end;min-width:260px}
-.sp-search{flex:1;max-width:360px}.sp-search input{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--line-field);border-radius:11px;background:var(--surface);color:var(--text);font:inherit}
+.sp-tools{display:flex;gap:8px;flex:1;justify-content:flex-end;min-width:260px;flex-wrap:wrap}
+.sp-tools .period-pick{min-width:0}.sp-tools .period-pick>select{max-width:220px}
+.sp-search{flex:1 1 220px;min-width:200px;max-width:360px}.sp-search input{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--line-field);border-radius:11px;background:var(--surface);color:var(--text);font:inherit}
 .sp-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px}
 .sp-filters select{min-height:44px;padding:0 10px;border:1px solid var(--line-field);border-radius:10px;background:var(--surface);color:var(--text);font:inherit}
 .sp-qcard{padding:0;overflow:hidden}

@@ -81,5 +81,19 @@ try {
     assert.deepEqual(errors, [], `${tag}: no page errors`);
     await ctx.close();
   }
-  console.log('PASS supplier dark mode: toggle, kept after reload, readable on Orders / Billing / Calculator (EN + 中文, 1440 + 390)');
+  // Orders toolbar: the search box must stay wide enough to read at the mid widths where the
+  // period select, search and filter button share one row (regression: it was crushed to ~90px,
+  // clipping the placeholder to "Order, stor…"). Check EN + 中文 at 760 and 900 px.
+  for (const lang of ['en', 'zh']) for (const w of [760, 900]) {
+    const tag = `${lang}-${w}`;
+    const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, reducedMotion: 'reduce' });
+    await ctx.addCookies([{ name: sup.split('=')[0], value: decodeURIComponent(sup.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' }]);
+    const page = await ctx.newPage();
+    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-search input');
+    const m = await page.evaluate(() => { const i = document.querySelector('.sp-search input'); return { w: i.clientWidth, clipped: i.scrollWidth > i.clientWidth + 1 }; });
+    assert.ok(m.w >= 160, `${tag}: search box wide enough (${m.w}px, need ≥160)`);
+    assert.ok(!m.clipped, `${tag}: search placeholder not clipped`);
+    await ctx.close();
+  }
+  console.log('PASS supplier dark mode: toggle, kept after reload, readable on Orders / Billing / Calculator (EN + 中文, 1440 + 390); search box stays readable at 760/900');
 } finally { await browser.close(); server.close(); }
