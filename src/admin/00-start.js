@@ -45,6 +45,11 @@
     billed: ['Billed: high to low', bySort.num(c => c.billed, true)],
     login: ['Last sign-in', bySort.num(c => c.lastLogin, true)],
   };
+  // Our profit on one order (Daniel, 26 Nov 2026), same rule as the Our earnings card: our fee + the supplier share on an order that
+  // isn't cancelled; a cancelled order only counts the fee we keep (keepFee yes, or auto when it was paid). Used by the order list and panel.
+  const supplierShareC = () => Math.round(Number(S.ov?.settings?.supplier_bonus_per_order ?? 1) * 100);
+  const orderProfitParts = o => { const fee = Math.round(Number(o.commission || 0) * 100), live = o.status !== 'cancelled'; const keep = live || (fee > 0 && (o.keepFee === 'yes' || (o.keepFee !== 'no' && o.paymentId))); const share = live ? supplierShareC() : 0; return { fee: keep ? fee / 100 : 0, share: share / 100, total: ((keep ? fee : 0) + share) / 100 }; };
+  const orderProfit = o => orderProfitParts(o).total;
   const S = { picked: new Set(), ov: null, orders: [], archivedOrders: [], tab: 'overview', filter: null, q: '', client: '', ordersPeriod: window.DLPeriod.fresh(), cq: '', drawer: null, products:[], pqOpen: {}, pqFilter: 'all', clOpen: {}, claims:[], claimFilter:'all', stores:[], period:'month', from:'', to:'' };
   const embedded = window.top !== window.self;
   const tell = m => { if (embedded) parent.postMessage(m, location.origin); };
@@ -66,7 +71,7 @@
   };
   const ic = n => UI.svg(P[n]);
   const place = d => (d ? countryName(d) : '—');
-  const fullDate = sec => window.DL.displayTime(sec);
+  const fullDate = sec => window.DL.shortTime(sec); // one date format everywhere (10 Dec 2026); exact time + zone: window.DL.displayTime
   const orderName = o => o.orderRef || 'Order #' + o.id;
   const clientOf = id => S.ov?.clients.find(c => c.id === Number(id));
   const clientName = id => clientOf(id)?.name || 'Client';

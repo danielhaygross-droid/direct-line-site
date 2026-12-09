@@ -57,7 +57,7 @@
     const s = new Intl.DateTimeFormat('en-GB', { timeZone: displayTimeZone(), day: he ? '2-digit' : 'numeric', month: he ? '2-digit' : 'short', year: 'numeric', ...t }).format(new Date(Number(sec) * 1000));
     return he ? '\u2066' + s.replace(',', '') + '\u2069' : s;
   };
-  const date = s => (s ? new Date(s * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
+  const date = s => (s ? shortTime(s, false) : ''); // same format as everywhere else (10 Dec 2026)
   const trackingUrl = n => 'https://t.17track.net/en#nums=' + encodeURIComponent(n);
   // A product link pasted without https:// ("www.etsy.com/listing/…") is completed. Same rule as productLinks() on the server.
   // address-lines:start

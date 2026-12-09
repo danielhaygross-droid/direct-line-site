@@ -37,10 +37,6 @@
     const showN = listShown('orders', [S.filter, S.q, S.client, S.ordersPeriod.k, S.ordersPeriod.from, S.ordersPeriod.to].join('|')), seen = rows.slice(0, showN);
     const shown = new Set(seen.map(o => o.id)); for (const id of [...S.picked]) if (!shown.has(id)) S.picked.delete(id);
     const archivedView = S.filter === 'archived', allOn = seen.length > 0 && seen.every(o => S.picked.has(o.id));
-    // Our profit on one order (Daniel, 26 Nov 2026), same rule as the Our earnings card: our fee + the supplier share on an order that
-    // isn't cancelled; a cancelled order only counts the fee we keep (keepFee yes, or auto when it was paid).
-    const shareC = Math.round(Number(S.ov?.settings?.supplier_bonus_per_order ?? 1) * 100), feeC = o => Math.round(Number(o.commission || 0) * 100);
-    const orderProfit = o => (o.status !== 'cancelled' ? feeC(o) + shareC : feeC(o) > 0 && (o.keepFee === 'yes' || (o.keepFee !== 'no' && o.paymentId)) ? feeC(o) : 0) / 100;
     $('[data-list]').innerHTML = rows.length ? `${bulkBar(archivedView, allOn)}<div class="table-wrap"><table class="tbl stack"><thead><tr><th class="pick"></th><th>Client</th><th>Order</th><th>Destination</th><th class="num">Total</th><th class="num">Profit</th><th>Status</th><th>Messages</th><th class="hide-sm"></th></tr></thead><tbody>
       ${seen.map(o => `<tr class="click${o.unreadMessages || newUpdates(o).length ? ' is-new' : ''}${S.picked.has(o.id) ? ' picked' : ''}" data-open-order="${o.id}" tabindex="0">
         <td class="pick"><input type="checkbox" data-pick="${o.id}" aria-label="Select ${esc(orderName(o))}"${S.picked.has(o.id) ? ' checked' : ''}></td>
