@@ -12,7 +12,7 @@
       .map(c => ({ kind: 'client', id: c.id, title: c.name, sub: (S.stores || []).filter(s => s.clientId === c.id).map(s => s.name).join(' · ') }));
     const products = (S.products || []).filter(p => hit(p.name, p.variant, p.clientName)).slice(0, 4)
       .map(p => ({ kind: 'product', id: p.id, title: productName(p), sub: [p.clientName, p.variant].filter(Boolean).join(' · ') }));
-    const pays = GS.payQ === t ? GS.pay.map(p => ({ kind: 'payment', id: p.id, clientId: p.clientId, title: money(p.amount), sub: [clientName(p.clientId), p.method, p.note, new Date(p.paidAt).toLocaleDateString()].filter(Boolean).join(' · ') })) : [];
+    const pays = GS.payQ === t ? GS.pay.map(p => ({ kind: 'payment', id: p.id, clientId: p.clientId, title: money(p.amount), sub: [clientName(p.clientId), p.method, p.note, window.DL.isoDay(p.paidAt)].filter(Boolean).join(' · ') })) : [];
     return [...orders, ...clients, ...products, ...pays];
   }
   const GS_GROUP = { order: 'Orders', client: 'Clients', product: 'Products', payment: 'Payments' };

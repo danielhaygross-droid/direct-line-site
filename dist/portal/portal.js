@@ -46,6 +46,7 @@
     calc: '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
     logout: '<path d="M15 4h4v16h-4M10 16l-4-4 4-4M6 12h10"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
@@ -325,6 +326,7 @@
       <div class="main">
         <header class="top">
           <button type="button" class="icon-btn menu-btn" data-menu aria-label="Menu">${ic('menu')}</button>
+          <a class="top-brand" href="#/home" aria-label="Home" dir="ltr" data-no-i18n><span>direct<b>↗</b>line.</span></a>
           <div class="title"><h1 data-title>Home</h1><p data-sub></p></div>
           <span class="spacer"></span>
           <div class="top-actions">
@@ -335,14 +337,16 @@
             <a class="btn btn-primary new-btn" href="#/new">${ic('plus')}New order</a>
           </div>
         </header>
+        <div class="phone-title"><h1 data-title>Home</h1><p data-sub></p></div>
         <main class="view" id="view" tabindex="-1"></main>
       </div>
       <nav class="tabs" aria-label="Quick">
         <a href="#/home" data-tab="home">${ic('home')}Home</a>
         <a href="#/orders" data-tab="orders">${ic('orders')}Orders</a>
-        <a href="#/new" data-tab="new" class="fab" aria-label="New order"><span>${ic('plus')}</span>New order</a>
+        <a href="#/new" data-tab="new" class="fab" aria-label="New order"><span>${ic('plus')}</span>${window.DLi18n?.lang === 'he' ? '<b data-no-i18n>חדשה</b>' : 'New order'}</a>
         <a href="#/messages" data-tab="messages">${ic('chat')}Messages<em data-tab-badge></em></a>
         <a href="#/payments" data-tab="payments">${ic('wallet')}Payments</a>
+        <button type="button" data-menu data-tab="more" aria-label="More">${ic('more')}More</button>
       </nav>${S.me.preview || S.me.acting ? '' : `<a class="client-support" data-client-support href="https://wa.me/972553031093" target="_blank" rel="noopener" aria-label="Contact Direct Line on WhatsApp" title="Contact Direct Line on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.6A8 8 0 0 1 8.1 18.5L4 20l1.4-4A8 8 0 1 1 20 11.6Z"/><path d="M9 8.5c.5 2 2 3.5 4 4l1-1c.4-.4.8-.2 1.1 0l1.5.7c.4.2.5.5.4.9-.4 1.2-1.5 1.9-2.7 1.7-3.6-.5-6.8-3.7-7.3-7.3-.2-1.2.5-2.3 1.7-2.7.4-.1.7 0 .9.4l.7 1.5c.2.3.4.7 0 1.1l-1.3.7Z"/></svg></a>`}`;
     const bell = $('[data-bell]');
     panel = N.panel({
@@ -390,9 +394,11 @@
     if (S.me?.preview && ['new', 'edit'].includes(S.route)) { location.hash = '#/home'; return; }
     document.body.classList.remove('menu-open');
     $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === S.route || (S.route === 'edit' && a.dataset.nav === 'orders')));
-    $$('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === S.route));
-    $('[data-title]').textContent = ROUTES[S.route].title;
-    $('[data-sub]').textContent = ROUTES[S.route].sub;
+    // More (phone bottom bar, 9 Dec 2026) is marked on the pages that live in the menu: stores, products, guides, terms.
+    $$('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === S.route || (a.dataset.tab === 'more' && !['home', 'orders', 'new', 'edit', 'messages', 'payments'].includes(S.route))));
+    $$('[data-title]').forEach(e => { e.textContent = ROUTES[S.route].title; });
+    $$('[data-sub]').forEach(e => { e.textContent = ROUTES[S.route].sub; });
+    $('.phone-title').hidden = S.route === 'home'; // Home opens with its own greeting
     $('.new-btn').hidden = S.route === 'new' || S.route === 'edit' || S.route === 'home';
     renderView();
     if (S.route === 'messages' && S.id) openOrder(S.id, 'chat');

@@ -7,7 +7,7 @@
     'reminder': '条提醒', 'reminders': '条提醒',
     'The client asked to cancel this order. Can you still cancel it?': '客户申请取消这个订单。您还能取消吗？',
     'Accept cancel': '同意取消', 'Can’t cancel': '无法取消', 'Why can’t it be cancelled?': '为什么无法取消？',
-    'e.g. already bought, or already shipped': '例如：已经购买，或已经发货', 'Send to Direct Line': '发送给 Direct Line', 'Back': '返回',
+    'e.g. already bought, or already shipped': '例如：已经购买，或已经发货', 'Send to Direct Line': '提交给 Direct Line', 'Back': '返回',
     'Leave the fee empty if there is no fee.': '如果没有取消费，请留空。',
     'Cancel this order? The client is told right away.': '确定取消这个订单吗？客户会马上收到通知。',
     'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',

@@ -468,7 +468,7 @@
   function periodName(p) {
     if (p === 'all') return '';
     if (/^\d{4}-\d{2}$/.test(p)) return window.DLClientStoreUI.monthName(p);
-    const r = window.DLEarnings.periodRange(p), d = s => new Date(s + 'T12:00:00Z').toLocaleDateString(document.documentElement.lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const r = window.DLEarnings.periodRange(p), d = s => window.DL.isoDay(s);
     return r ? (r.from === r.to ? d(r.from) : `${d(r.from)} – ${d(r.to)}`) : '';
   }
   function periodPicker(key, label, p, months) {
@@ -873,7 +873,7 @@
   }
 
   // ---------- subscription (first month free, then monthly) ----------
-  const fmtDay = iso => (iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
+  const fmtDay = iso => (iso ? window.DL.isoDay(iso) : '—');
   const shekels = n => (Number(n) % 1 ? Number(n).toFixed(2) : String(Number(n))) + ' ₪';
   function subPill(sub) {
     if (!sub || !sub.status) return '<span class="dim" style="font-size:13px">Not set</span>';
@@ -2010,7 +2010,7 @@
       .map(c => ({ kind: 'client', id: c.id, title: c.name, sub: (S.stores || []).filter(s => s.clientId === c.id).map(s => s.name).join(' · ') }));
     const products = (S.products || []).filter(p => hit(p.name, p.variant, p.clientName)).slice(0, 4)
       .map(p => ({ kind: 'product', id: p.id, title: productName(p), sub: [p.clientName, p.variant].filter(Boolean).join(' · ') }));
-    const pays = GS.payQ === t ? GS.pay.map(p => ({ kind: 'payment', id: p.id, clientId: p.clientId, title: money(p.amount), sub: [clientName(p.clientId), p.method, p.note, new Date(p.paidAt).toLocaleDateString()].filter(Boolean).join(' · ') })) : [];
+    const pays = GS.payQ === t ? GS.pay.map(p => ({ kind: 'payment', id: p.id, clientId: p.clientId, title: money(p.amount), sub: [clientName(p.clientId), p.method, p.note, window.DL.isoDay(p.paidAt)].filter(Boolean).join(' · ') })) : [];
     return [...orders, ...clients, ...products, ...pays];
   }
   const GS_GROUP = { order: 'Orders', client: 'Clients', product: 'Products', payment: 'Payments' };
@@ -2454,6 +2454,7 @@
     const m = e.data || {};
     if (m.type === 'dl-open-client' && clientOf(m.id)) openClient(m.id, m.tab === 'payments' ? 'payments' : 'orders');
     if (m.type === 'dl-add-admin') openAddAccount('admin');
+    if (m.type === 'dl-new-order') { if (S.tab !== 'orders') { S.tab = 'orders'; if (S.ov) renderTab(); } openOrderForm(null, ''); }
     if (m.type === 'dl-set-tab' && ['overview', 'orders', 'clients', 'claims', 'products', 'settings'].includes(m.tab) && m.tab !== S.tab) { S.tab = m.tab; if (S.ov) renderTab(); }
     if(m.type==='dl-open-products'){S.tab='products';loadAll().then(renderTab);return;}
     if (m.type === 'dl-open-order') {

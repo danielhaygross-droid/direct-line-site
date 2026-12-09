@@ -1,5 +1,5 @@
   // ---------- subscription (first month free, then monthly) ----------
-  const fmtDay = iso => (iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
+  const fmtDay = iso => (iso ? window.DL.isoDay(iso) : '—');
   const shekels = n => (Number(n) % 1 ? Number(n).toFixed(2) : String(Number(n))) + ' ₪';
   function subPill(sub) {
     if (!sub || !sub.status) return '<span class="dim" style="font-size:13px">Not set</span>';

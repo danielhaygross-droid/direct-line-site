@@ -46,7 +46,7 @@
   function periodName(p) {
     if (p === 'all') return '';
     if (/^\d{4}-\d{2}$/.test(p)) return window.DLClientStoreUI.monthName(p);
-    const r = window.DLEarnings.periodRange(p), d = s => new Date(s + 'T12:00:00Z').toLocaleDateString(document.documentElement.lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const r = window.DLEarnings.periodRange(p), d = s => window.DL.isoDay(s);
     return r ? (r.from === r.to ? d(r.from) : `${d(r.from)} – ${d(r.to)}`) : '';
   }
   function periodPicker(key, label, p, months) {

@@ -395,6 +395,7 @@
     const m = e.data || {};
     if (m.type === 'dl-open-client' && clientOf(m.id)) openClient(m.id, m.tab === 'payments' ? 'payments' : 'orders');
     if (m.type === 'dl-add-admin') openAddAccount('admin');
+    if (m.type === 'dl-new-order') { if (S.tab !== 'orders') { S.tab = 'orders'; if (S.ov) renderTab(); } openOrderForm(null, ''); }
     if (m.type === 'dl-set-tab' && ['overview', 'orders', 'clients', 'claims', 'products', 'settings'].includes(m.tab) && m.tab !== S.tab) { S.tab = m.tab; if (S.ov) renderTab(); }
     if(m.type==='dl-open-products'){S.tab='products';loadAll().then(renderTab);return;}
     if (m.type === 'dl-open-order') {

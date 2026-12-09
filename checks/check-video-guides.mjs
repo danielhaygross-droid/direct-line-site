@@ -59,7 +59,7 @@ for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
   await card.scrollIntoViewIfNeeded(); await card.screenshot({ path: path.join(out, `home-card-${lang}-${w}.png`) });
   const cb = await card.locator('[data-guide-home-close]').boundingBox(); assert.ok(cb.width >= (w < 600 ? 44 : 36), 'close button big enough to tap');
   // The menu has the new item; the guides page has 7 videos in this language, none loaded yet.
-  if (w < 600) await page.locator('.menu-button, [data-menu], .burger').first().click().catch(() => {});
+  if (w < 600) await page.locator('.menu-button:visible, [data-menu]:visible, .burger:visible').first().click().catch(() => {});
   assert.equal(await page.locator('[data-nav="guides"]').count(), 1, 'nav item');
   await page.goto(`${base}/portal/?lang=${lang}#/guides`); await page.waitForSelector('[data-guides] [data-guide-play]');
   const v = await page.evaluate(() => ({ n: document.querySelectorAll('[data-guides] [data-guide-play]').length, srcs: [...document.querySelectorAll('[data-guides] [data-guide-play]')].map(x => x.dataset.guidePlay), posters: [...document.querySelectorAll('[data-guides] [data-guide-play] img')].map(x => x.getAttribute('src')), videos: document.querySelectorAll('[data-guides] video').length, sideways: document.documentElement.scrollWidth > innerWidth + 1, h3: [...document.querySelectorAll('[data-guides] h3')].map(h => h.innerText) }));

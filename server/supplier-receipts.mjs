@@ -143,10 +143,11 @@ export async function supplierReceipts(DB, deps) {
   let earlier = 0;
   for (const u of await deps.clientsFor(DB)) {
     const c = await deps.clientBilling(DB, u, await deps.clientSummary(DB, u.id, settings), { detail: true });
+    const billingReady = !!(await getBilling(DB, Number(c.id ?? u.id)));
     for (const p of c.payments || []) {
       const r = recs.get(p.id);
       if (!r && uploaded.has(p.id)) { earlier++; continue; }
-      out.push({ paymentId: p.id, clientId: c.id, client: c.name, paidAt: p.paidAt, yourPart: p.yourPart, orders: p.orders,
+      out.push({ paymentId: p.id, clientId: c.id, client: c.name, billingReady, paidAt: p.paidAt, yourPart: p.yourPart, orders: p.orders,
         status: STATUS(r), number: r ? receiptNumber(r) : '', note: r?.note || '', reason: r?.status === 'rejected' ? r.reason : '', submittedBy: r?.submitted_by || '', submittedAt: r ? Number(r.submitted_at) : null, decidedAt: r?.decided_at ? Number(r.decided_at) : null });
     }
   }
@@ -176,7 +177,9 @@ export async function routeReceipts(request, path, ctx, me, deps) {
   if (path === '/supplier/receipts' && method === 'GET') return json({ ok: true, ...(await supplierReceipts(DB, deps)) });
   if (path === '/supplier/receipts' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
-    const r = await submitReceipt(DB, me, body);
+    // An admin can send a receipt that is already waiting (e.g. held until the client added billing details, QA 9 Dec 2026).
+    const waiting = deps.admin && await DB.prepare("SELECT id FROM supplier_receipts WHERE payment_id = ? AND status = 'submitted' AND NOT archived").bind(Number(body.paymentId)).first();
+    const r = waiting ? { ok: true } : await submitReceipt(DB, me, body);
     if (!r.ok) return json({ ok: false, error: r.error }, r.status);
     // An admin pressing Send in the supplier portal sends it straight to the client (Erwin, 7 Dec 2026: he sent Yehuda's
     // receipt from the supplier portal and it sat waiting for an admin, i.e. for himself). If it can't go yet (no billing
