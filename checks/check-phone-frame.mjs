@@ -40,7 +40,7 @@ const session = async (cookie, width) => { const ctx = await browser.newContext(
 
 
 // ---- check body: one phone frame (9 Dec 2026) ----
-const { admin, client } = await seed();
+const { admin, client, id } = await seed();
 const ok = r => { assert.ok(r.status === 200, JSON.stringify(r.data)); return r.data; };
 const photo = { filename: 'p.png', data: 'data:image/png;base64,' + (await readFile(new URL('./fixtures/en-1440-light-agreement.png', import.meta.url))).toString('base64') };
 const store = ok(await call('/client-stores', 'GET', null, client)).stores[0];
@@ -151,6 +151,28 @@ for (const lang of ['en', 'he']) {
   assert.ok(dk.tabs === 'none' && dk.brand === 'none' && dk.pt === 'none' && dk.title !== 'none', lang + '-1440 client desktop unchanged ' + JSON.stringify(dk));
   await d.close();
 }
+// Admin preview (?as=) hides the + New order FAB, so the bottom bar has 5 items, not 6: no empty cell on the right.
+for (const lang of ['en', 'he']) {
+  const tag = `${lang}-390-preview`, ctx = await session(admin, 390), page = await ctx.newPage(); page.on('pageerror', e => errors.push(tag + ' ' + e.message));
+  await page.goto(`${base}/portal/?as=${id}&lang=${lang}#/home`); await page.waitForSelector('.preview-bar'); await page.waitForSelector('.tabs [data-tab=home]'); await page.waitForTimeout(700);
+  const pv = await page.evaluate(() => {
+    const bar = document.querySelector('.tabs'), br = bar.getBoundingClientRect();
+    const tabs = [...bar.querySelectorAll('[data-tab]')].filter(t => getComputedStyle(t).display !== 'none');
+    const fab = document.querySelector('.tabs .fab'), fabShown = fab && getComputedStyle(fab).display !== 'none';
+    const rects = tabs.map(t => t.getBoundingClientRect());
+    const cols = getComputedStyle(bar).gridTemplateColumns.split(' ').length;
+    // direction-agnostic: the tabs must span the whole bar, no empty track on either side
+    const gapL = Math.round(Math.min(...rects.map(r => r.left)) - br.left), gapR = Math.round(br.right - Math.max(...rects.map(r => r.right)));
+    return { fabShown, cols, visible: tabs.length, gapL, gapR };
+  });
+  assert.ok(!pv.fabShown, tag + ': + New order hidden in preview');
+  assert.equal(pv.cols, 5, tag + ': bottom bar has 5 columns in preview, got ' + pv.cols);
+  assert.equal(pv.visible, 5, tag + ': 5 tabs shown in preview');
+  assert.ok(pv.gapL <= 12 && pv.gapR <= 12, tag + ': tabs span the bar, no empty cell (gaps ' + pv.gapL + '/' + pv.gapR + 'px)');
+  await page.screenshot({ path: path.join(out, `${tag}.png`) });
+  await ctx.close();
+}
+console.log('PASS Client portal preview (?as=) at 390: no empty cell — bottom bar is 5 columns with the + New order FAB hidden (EN/HE)');
 console.log('PASS Client portal at 390: logo top bar without ☰, big heading, bottom bar Home · Orders · + New order · Messages · Payments · More; More opens the menu; desktop unchanged (EN/HE)');
 
 // 4. Supplier Orders search hint fits at 390 (QA 9 Dec 2026, P8), EN and 中文.
