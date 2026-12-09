@@ -81,19 +81,32 @@ try {
     assert.deepEqual(errors, [], `${tag}: no page errors`);
     await ctx.close();
   }
-  // Orders toolbar: the search box must stay wide enough to read at the mid widths where the
-  // period select, search and filter button share one row (regression: it was crushed to ~90px,
-  // clipping the placeholder to "Order, stor…"). Check EN + 中文 at 760 and 900 px.
-  for (const lang of ['en', 'zh']) for (const w of [760, 900]) {
+  // Orders toolbar + top nav at desktop / tablet / small-laptop widths (9 Dec 2026 live QA):
+  //  - the search box must be wide enough AND its placeholder text must actually fit (measured with
+  //    the input's own font — placeholder text does not count toward scrollWidth, so a width check
+  //    alone misses a clipped placeholder like "Order number, shop, pro…" / "订单、");
+  //  - the top nav must not overflow its own box (EN "Billing" was cut to "Billi" at ~1114 px).
+  for (const lang of ['en', 'zh']) for (const w of [760, 900, 1140]) {
     const tag = `${lang}-${w}`;
     const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, reducedMotion: 'reduce' });
     await ctx.addCookies([{ name: sup.split('=')[0], value: decodeURIComponent(sup.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' }]);
     const page = await ctx.newPage();
     await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-search input');
-    const m = await page.evaluate(() => { const i = document.querySelector('.sp-search input'); return { w: i.clientWidth, clipped: i.scrollWidth > i.clientWidth + 1 }; });
+    const m = await page.evaluate(() => {
+      const i = document.querySelector('.sp-search input'), cs = getComputedStyle(i);
+      const cv = document.createElement('canvas').getContext('2d');
+      cv.font = cs.font && cs.font !== '' ? cs.font : `${cs.fontSize} ${cs.fontFamily}`;
+      const textW = cv.measureText(i.placeholder).width;
+      const innerW = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const nav = document.querySelector('.sp-nav');
+      return { w: i.clientWidth, placeholder: i.placeholder, textW, innerW, navClip: nav.scrollWidth > nav.clientWidth + 1 };
+    });
     assert.ok(m.w >= 160, `${tag}: search box wide enough (${m.w}px, need ≥160)`);
-    assert.ok(!m.clipped, `${tag}: search placeholder not clipped`);
+    assert.ok(m.textW <= m.innerW + 1, `${tag}: search placeholder "${m.placeholder}" fits (${m.textW.toFixed(0)}px text ≤ ${m.innerW.toFixed(0)}px box)`);
+    // Below ~860px the top bar can't hold brand + 6 tabs + language/theme/bell/avatar, so the nav
+    // scrolls sideways by design; from 900px up it must fit without cutting a label (EN "Billing").
+    if (w >= 900) assert.ok(!m.navClip, `${tag}: top nav not clipped (EN "Billing" was cut to "Billi")`);
     await ctx.close();
   }
-  console.log('PASS supplier dark mode: toggle, kept after reload, readable on Orders / Billing / Calculator (EN + 中文, 1440 + 390); search box stays readable at 760/900');
+  console.log('PASS supplier dark mode: toggle, kept after reload, readable on Orders / Billing / Calculator (EN + 中文, 1440 + 390); search placeholder fits + top nav not clipped at 760/900/1140');
 } finally { await browser.close(); server.close(); }

@@ -154,7 +154,7 @@ a.sp-add:hover u{color:var(--gold-2)}
 .sp-chip span{color:var(--muted);font-weight:500}
 .sp-chip[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:var(--on-navy)}.sp-chip[aria-pressed=true] span{color:#aab4be}
 .sp-tools{display:flex;gap:8px;flex:1;justify-content:flex-end;min-width:260px;flex-wrap:wrap}
-.sp-tools .period-pick{min-width:0}.sp-tools .period-pick>select{max-width:220px}
+.sp-tools .period-pick{min-width:0}.sp-tools .period-pick>select{max-width:220px;min-height:44px}
 .sp-search{flex:1 1 220px;min-width:200px;max-width:360px}.sp-search input{width:100%;min-height:44px;padding:0 14px;border:1px solid var(--line-field);border-radius:11px;background:var(--surface);color:var(--text);font:inherit}
 .sp-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px}
 .sp-filters select{min-height:44px;padding:0 10px;border:1px solid var(--line-field);border-radius:10px;background:var(--surface);color:var(--text);font:inherit}
@@ -382,6 +382,6 @@ dialog.sp-dw::backdrop{background:rgba(0,0,0,.45)}
 .sp-mini.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .sp-send-tbl td small.sp-phone-only{display:none}
 @media(max-width:699px){.sp-mini.three{grid-template-columns:1fr}.sp-send-tbl th:nth-child(n+2):nth-child(-n+5),.sp-send-tbl td:nth-child(n+2):nth-child(-n+5){display:none}.sp-send-tbl td small.sp-phone-only{display:block;font-size:12px;font-weight:400;color:var(--muted);white-space:normal}.sp-send-tbl th,.sp-send-tbl td{padding-inline:6px}}
-/* Tablets and small laptops (9 Dec 2026 live QA: 761-1060 px scrolled sideways, language/bell/avatar off screen): the top bar never grows wider than the screen. */
+/* Tablets and small laptops (9 Dec 2026 live QA: 761-1180 px scrolled sideways, language/bell/avatar off screen, EN "Billing" clipped): the top bar never grows wider than the screen, and the tabs go compact (icon over label) through the whole band so the longer EN labels all fit. */
 @media(min-width:701px) and (max-width:1180px){.sp-top{min-width:0}.sp-home,.sp-right{flex:none}.sp-nav{min-width:0;overflow-x:auto;scrollbar-width:none}.sp-nav::-webkit-scrollbar{display:none}.sp-tab{flex:none;white-space:nowrap}}
-@media(min-width:701px) and (max-width:1060px){.sp-top{gap:10px;padding-inline:16px}.sp-tab{flex-direction:column;justify-content:center;gap:2px;min-height:48px;padding:4px 8px;font-size:12px;line-height:1.2}.sp-tab .sp-badge{position:absolute;top:2px;inset-inline-end:2px}.sp-right{gap:8px}}
+@media(min-width:701px) and (max-width:1180px){.sp-top{gap:10px;padding-inline:16px}.sp-tab{flex-direction:column;justify-content:center;gap:2px;min-height:48px;padding:4px 8px;font-size:12px;line-height:1.2}.sp-tab .sp-badge{position:absolute;top:2px;inset-inline-end:2px}.sp-right{gap:8px}}
