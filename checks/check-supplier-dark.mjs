@@ -50,6 +50,15 @@ try {
     const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     await page.goto(`${base}/supplier/?lang=${lang}`); await page.waitForSelector('.sp-chips');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light', `${tag}: starts light`);
+    const ava = () => page.evaluate(() => {
+      const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const rgba = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = '#000'; cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+      const over = (f, b) => [0, 1, 2].map(i => f[i] * f[3] + b[i] * (1 - f[3])).concat(1);
+      const lum = c => { const v = c.slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+      const e = document.querySelector('.sp-ava'), cs = getComputedStyle(e), bg = over(rgba(cs.backgroundColor), rgba(getComputedStyle(document.body).backgroundColor)), fg = over(rgba(cs.color), bg);
+      const l1 = lum(fg), l2 = lum(bg); return { color: cs.color, bg: cs.backgroundColor, r: (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05) };
+    });
+    { const a = await ava(); assert.ok(a.r >= 4.5, `${tag}: light avatar initial ${a.color} on ${a.bg} (${a.r.toFixed(2)})`); }
     const btn = page.locator('.sp-top [data-theme-toggle]');
     assert.equal(await btn.count(), 1, `${tag}: one light / dark button in the top bar`);
     const box = await btn.boundingBox(); assert.ok(box.width >= 40 && box.height >= 40, `${tag}: button big enough to tap: ${box.width}x${box.height}`);
@@ -57,6 +66,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', `${tag}: dark after a click`);
     await page.reload(); await page.waitForSelector('.sp-chips');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', `${tag}: still dark after a reload`);
+    { const a = await ava(); assert.ok(a.r >= 4.5, `${tag}: dark avatar initial ${a.color} on ${a.bg} (${a.r.toFixed(2)})`); }
     for (const [hash, name] of [['#orders', 'orders'], ['#billing', 'billing'], ['#calculator', 'calculator']]) {
       await page.goto(`${base}/supplier/?lang=${lang}${hash}`); await page.waitForTimeout(700);
       const c = await page.evaluate(() => { const bg = getComputedStyle(document.body).backgroundColor, main = document.querySelector('#sp-main') || document.body;
