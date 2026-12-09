@@ -20,7 +20,7 @@ h2{font-size:17px;font-weight:700}
 .sp-me{position:relative}
 .sp-me summary{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;list-style:none}
 .sp-me summary::-webkit-details-marker{display:none}
-.sp-ava{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,var(--gold) 22%,var(--surface));color:var(--gold-2);font-weight:700}
+.sp-ava{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,var(--gold) 22%,var(--surface));color:#7a5e2c;font-weight:700}[data-theme=dark] .sp-ava{color:var(--gold)}
 .sp-who{display:grid;line-height:1.2}.sp-who small{color:var(--muted);font-size:12px}
 .sp-menu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);display:grid;min-width:190px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .sp-menu a,.sp-menu button{display:flex;align-items:center;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:start;text-decoration:none;cursor:pointer}
