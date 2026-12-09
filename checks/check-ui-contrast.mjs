@@ -65,6 +65,8 @@ const measure = () => {
   const surf = rgba(css.getPropertyValue('--surface'));
   r.focus = Math.min(ratio(rgba(css.getPropertyValue('--focus')), page), ratio(rgba(css.getPropertyValue('--focus')), surf));
   r.field = ratio(over(rgba(css.getPropertyValue('--line-field')), surf), surf);
+  // --gold-2 is used for small gold text/links; it must clear AA on the page and on cards.
+  { const g2 = rgba(css.getPropertyValue('--gold-2')); r.gold2token = Math.min(ratio(g2, page), ratio(g2, surf)); }
   const gold = rgba(css.getPropertyValue('--gold'));
   const t = document.createElement('button'); t.className = 'btn btn-primary'; t.textContent = 'x'; document.body.append(t);
   r.primary = ratio(rgba(getComputedStyle(t).color), gold); t.remove();
@@ -93,6 +95,7 @@ try {
     for (const [k, v] of m.pills) if (v < 4.5) problems.push(`${tag} pill ${k} ${v}:1`);
     if (m.focus < 3) problems.push(`${tag} focus ring ${m.focus}:1`);
     if (m.field < 3) problems.push(`${tag} field border ${m.field}:1`);
+    if (theme === 'light' && m.gold2token < 4.5) problems.push(`${tag} --gold-2 text ${m.gold2token}:1`);
     if (m.primary < 4.5) problems.push(`${tag} gold button text ${m.primary}:1`);
     assert.ok(m.badges.length >= 1, 'unread badge shown');
     for (const [k, v] of m.badges) if (v < 4.5) problems.push(`${tag} badge ${k} ${v}:1`);
