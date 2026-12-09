@@ -45,6 +45,11 @@
     billed: ['Billed: high to low', bySort.num(c => c.billed, true)],
     login: ['Last sign-in', bySort.num(c => c.lastLogin, true)],
   };
+  // Our profit on one order (Daniel, 26 Nov 2026), same rule as the Our earnings card: our fee + the supplier share on an order that
+  // isn't cancelled; a cancelled order only counts the fee we keep (keepFee yes, or auto when it was paid). Used by the order list and panel.
+  const supplierShareC = () => Math.round(Number(S.ov?.settings?.supplier_bonus_per_order ?? 1) * 100);
+  const orderProfitParts = o => { const fee = Math.round(Number(o.commission || 0) * 100), live = o.status !== 'cancelled'; const keep = live || (fee > 0 && (o.keepFee === 'yes' || (o.keepFee !== 'no' && o.paymentId))); const share = live ? supplierShareC() : 0; return { fee: keep ? fee / 100 : 0, share: share / 100, total: ((keep ? fee : 0) + share) / 100 }; };
+  const orderProfit = o => orderProfitParts(o).total;
   const S = { picked: new Set(), ov: null, orders: [], archivedOrders: [], tab: 'overview', filter: null, q: '', client: '', ordersPeriod: window.DLPeriod.fresh(), cq: '', drawer: null, products:[], pqOpen: {}, pqFilter: 'all', clOpen: {}, claims:[], claimFilter:'all', stores:[], period:'month', from:'', to:'' };
   const embedded = window.top !== window.self;
   const tell = m => { if (embedded) parent.postMessage(m, location.origin); };
@@ -66,7 +71,7 @@
   };
   const ic = n => UI.svg(P[n]);
   const place = d => (d ? countryName(d) : '—');
-  const fullDate = sec => window.DL.displayTime(sec);
+  const fullDate = sec => window.DL.shortTime(sec); // one date format everywhere (10 Dec 2026); exact time + zone: window.DL.displayTime
   const orderName = o => o.orderRef || 'Order #' + o.id;
   const clientOf = id => S.ov?.clients.find(c => c.id === Number(id));
   const clientName = id => clientOf(id)?.name || 'Client';
@@ -772,7 +777,7 @@
     const box = $('[data-overview]'); if (!box) return;
     const todo = todoRows();
     // UX pass (18 Nov 2026): "Needs your attention" sits above the summary cards, so the work comes first.
-    const attn = $('[data-attn-slot]'); if (attn) attn.innerHTML = `<section class="card card-pad"><h3 class="sec-title">Needs your attention</h3>${todo.length ? `<div class="todo-list">${todo.map(({ n, text, attrs, tone }) => `<button type="button" class="todo" ${attrs} style="--tone:${tone}"><b>${n}</b><span>${esc(text)}</span>${UI.svg(P.chev)}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">All caught up. Nothing is waiting on you.</p>'}</section>`;
+    const attn = $('[data-attn-slot]'); if (attn) attn.innerHTML = `<section class="card card-pad"><h3 class="sec-title">Needs your attention</h3>${todo.length ? `<div class="todo-list">${todo.map(({ n, text, attrs, tone }) => `<button type="button" class="todo" ${attrs} style="--tone:${tone}"><b>${n}</b><span>${esc(text)}</span>${UI.svg(P.chev)}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">All caught up. Nothing is waiting for you.</p>'}</section>`;
     box.innerHTML = `
       <section class="card card-pad mc" data-money-chart></section>
       <section class="card card-pad" data-ledger-overview><p class="muted" style="margin:0">Loading…</p></section>`;
@@ -851,10 +856,6 @@
     const showN = listShown('orders', [S.filter, S.q, S.client, S.ordersPeriod.k, S.ordersPeriod.from, S.ordersPeriod.to].join('|')), seen = rows.slice(0, showN);
     const shown = new Set(seen.map(o => o.id)); for (const id of [...S.picked]) if (!shown.has(id)) S.picked.delete(id);
     const archivedView = S.filter === 'archived', allOn = seen.length > 0 && seen.every(o => S.picked.has(o.id));
-    // Our profit on one order (Daniel, 26 Nov 2026), same rule as the Our earnings card: our fee + the supplier share on an order that
-    // isn't cancelled; a cancelled order only counts the fee we keep (keepFee yes, or auto when it was paid).
-    const shareC = Math.round(Number(S.ov?.settings?.supplier_bonus_per_order ?? 1) * 100), feeC = o => Math.round(Number(o.commission || 0) * 100);
-    const orderProfit = o => (o.status !== 'cancelled' ? feeC(o) + shareC : feeC(o) > 0 && (o.keepFee === 'yes' || (o.keepFee !== 'no' && o.paymentId)) ? feeC(o) : 0) / 100;
     $('[data-list]').innerHTML = rows.length ? `${bulkBar(archivedView, allOn)}<div class="table-wrap"><table class="tbl stack"><thead><tr><th class="pick"></th><th>Client</th><th>Order</th><th>Destination</th><th class="num">Total</th><th class="num">Profit</th><th>Status</th><th>Messages</th><th class="hide-sm"></th></tr></thead><tbody>
       ${seen.map(o => `<tr class="click${o.unreadMessages || newUpdates(o).length ? ' is-new' : ''}${S.picked.has(o.id) ? ' picked' : ''}" data-open-order="${o.id}" tabindex="0">
         <td class="pick"><input type="checkbox" data-pick="${o.id}" aria-label="Select ${esc(orderName(o))}"${S.picked.has(o.id) ? ' checked' : ''}></td>
@@ -1346,7 +1347,7 @@
   }
   function fillOrder(o, soft) {
     const d = UI.getDrawer();
-    d.head.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2>${esc(orderName(o))}</h2>${UI.pill(o.status)}${UI.delayTag(o)}</div><p>${esc(clientName(o.clientId))} · ordered ${esc(o.orderDate || fullDate(o.createdAt))} · to ${esc(place(o.destination))}</p><p><span>Added</span> ${esc(fullDate(o.createdAt))}</p>`;
+    d.head.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2>${esc(orderName(o))}</h2>${UI.pill(o.status)}${UI.delayTag(o)}</div><p><bdi>${esc(clientName(o.clientId))}</bdi> · <span>ordered</span> ${esc(o.orderDate ? window.DL.isoDay(o.orderDate) : fullDate(o.createdAt))} · <span>to ${esc(place(o.destination))}</span></p><p><span>Added</span> ${esc(fullDate(o.createdAt))}</p>`;
     const info = $('[data-d-info]', d.body); if (!info) return;
     if (soft && $('[name=invoiceFile]',info)?.files.length) return;
     if (soft && info.contains(document.activeElement) && document.activeElement.matches('input')) return;
@@ -1372,7 +1373,7 @@
       ${o.quotedUnitPrice!=null ? `<section class="card card-pad"><span>Fixed unit quote</span> <b>${money(o.quotedUnitPrice)}</b> × ${o.quantity} = <b>${money(o.price)}</b></section>` : billHTML(o)}
       ${foldCard('op-details', 'Details', `<span data-no-i18n>${esc(o.buyerName || '')}</span>${o.destination ? ` · <span>${esc(place(o.destination))}</span>` : ''}`, `<dl class="kv">
         <div><dt>Client</dt><dd><button type="button" class="back" style="margin:0" data-open-client="${o.clientId}">${esc(clientName(o.clientId))}</button></dd></div><div><dt>Order number</dt><dd>${esc(o.orderRef) || '—'}${o.source === 'etsy-csv' ? ' <span class="st" style="--tone:var(--blue);text-transform:none">From Etsy file</span>' : ''}</dd></div>
-        <div><dt>Order date</dt><dd>${esc(o.orderDate) || fullDate(o.createdAt)}</dd></div><div><dt>Customer paid</dt><dd>${customerPaid(o)}</dd></div>
+        <div><dt>Order date</dt><dd>${esc(window.DL.isoDay(o.orderDate)) || fullDate(o.createdAt)}</dd></div><div><dt>Customer paid</dt><dd>${customerPaid(o)}</dd></div>
         ${o.itemTitle ? `<div class="full"><dt>Product</dt><dd>${esc(o.itemTitle)}</dd></div>` : ''}<div><dt>Quantity</dt><dd>${esc(o.quantity || 1)}</dd></div><div><dt>SKU / listing ID</dt><dd>${esc(o.sku) || '—'}</dd></div>
         ${o.variant ? `<div class="full"><dt>Variation / personalization</dt><dd style="white-space:pre-line">${esc(o.variant)}</dd></div>` : ''}
         ${o.competitorPrice ? `<div class="full"><dt>Competitor price <small>from the client</small></dt><dd data-no-i18n><bdi>${esc(o.competitorPrice)}</bdi></dd></div>` : ''}
@@ -1394,7 +1395,7 @@
         <div class="total"><span>Client pays</span><span>${money(o.price)}</span></div>
         <div><span>Payment</span><span>${o.paymentId ? `<span class="pay-tag paid">Paid</span> <small class="dim" data-no-i18n>${esc(window.DLPayOrders.day(o.paidAt))}</small>` : window.DLPayOrders.state(o) === 'held' ? '<span class="pay-tag held">On hold</span> <small class="dim">not on the bill yet</small>' : window.DLPayOrders.state(o) === 'unpaid' ? (o.coveredByCredit ? '<span class="pay-tag credit">Covered by credit</span>' : '<span class="pay-tag unpaid">Not paid</span>') : '<span class="dim">No bill yet</span>'}</span></div>${o.priceSource === 'saved' ? '<p class="note" style="margin:6px 0 0">Priced automatically from an earlier order of this client (same store, product, variation, country and quantity). The supplier can change the total cost in the sheet.</p>' : ''}
         <div><span>Customer paid client</span><span>${customerPaid(o)}</span></div><div><span>Client’s profit</span><span class="${o.profit != null && o.profit > 0 ? 'pos' : o.profit != null && o.profit < 0 ? 'neg' : ''}">${needsCost(o) ? 'Pending costs' : o.profit == null ? ((o.currency || 'USD') !== 'USD' && o.earned != null ? '<span class="dim">Not in USD</span>' : '<span class="dim">Needs the Etsy earnings</span>') : money(o.profit)}</span></div></div>
-        <div class="split"><div><small>Fee on this order</small><b>${money(o.commission)}</b></div><div><small>We earn</small><b class="pos">${money(o.ourShare)}</b></div></div></section>
+        ${(p => `<div class="split"><div><small>Fee on this order</small><b>${money(p.fee)}</b></div><div><small>From the supplier</small><b>${money(p.share)}</b></div><div><small>Profit</small><b class="pos" data-order-profit>${money(p.total)}</b></div></div>`)(orderProfitParts(o))}</section>
       ${UI.activity(events)}`; // history last: what needs doing comes first (Erwin, 7 Nov 2026)
     bindBill(o);
     d.foot.innerHTML = `<button type="button" class="btn" data-edit-order="${o.id}">${ic('edit')}Edit order</button><button type="button" class="btn" data-open-client="${o.clientId}">Open client</button><button type="button" class="btn btn-danger" data-archive-order="${o.id}">Archive order</button>`;

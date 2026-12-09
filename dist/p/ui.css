@@ -567,3 +567,5 @@ html[data-panels=float] .drawer:not(.open){transition:none}
 @media(max-width:560px){.lg-tiles{grid-template-columns:1fr 1fr}.lg-tiles>div:last-child{grid-column:1/-1}.lg-tiles b{font-size:18px}}
 /* A closed side panel is hidden (9 Dec 2026, QA P1/P2): its shadow no longer shows as a grey strip at the phone's edge and the keyboard no longer lands in it. Hidden only after the slide-out ends. */
 .drawer:not(.open){content-visibility:hidden;box-shadow:none;transition:transform .28s var(--ease),content-visibility 0s linear .28s allow-discrete,box-shadow 0s linear .28s}
+/* 10 Dec 2026 live QA: chart legend names wrap on phones instead of being cut ("Owed to Direct Li…"). */
+@media(max-width:560px){.mc-key-top span{white-space:normal;overflow:visible;text-overflow:clip}}

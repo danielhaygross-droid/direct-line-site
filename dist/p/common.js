@@ -57,7 +57,8 @@
     const s = new Intl.DateTimeFormat('en-GB', { timeZone: displayTimeZone(), day: he ? '2-digit' : 'numeric', month: he ? '2-digit' : 'short', year: 'numeric', ...t }).format(new Date(Number(sec) * 1000));
     return he ? '\u2066' + s.replace(',', '') + '\u2069' : s;
   };
-  const date = s => (s ? new Date(s * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
+  const isoDay = iso => { if (typeof iso === 'number') return shortTime(iso, false); const k = String(iso || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(k) ? shortTime(Date.parse(k + 'T12:00:00Z') / 1000, false) : String(iso || ''); };
+  const date = s => (s ? shortTime(s, false) : ''); // same format as everywhere else (10 Dec 2026)
   const trackingUrl = n => 'https://t.17track.net/en#nums=' + encodeURIComponent(n);
   // A product link pasted without https:// ("www.etsy.com/listing/…") is completed. Same rule as productLinks() on the server.
   // address-lines:start
@@ -529,5 +530,5 @@
   const idle = () => Date.now() - lastActive > 10 * 60 * 1000;
   // Products saved without a name (9 Dec 2026): "Product #12" / "מוצר #12" instead of an empty name.
   const productName = p => (p && (p.name || p.productName)) || ((/^he/.test(document.documentElement.lang || '') ? 'מוצר' : 'Product') + ' #' + (p ? (p.productId || p.id) : ''));
-  window.DL = { productName, idle, shortTime, sortPick, sortList, setSort, sortKey, bySort, LIST_SORTS, openPhoto, closePhoto, addressLines, setRates, shrinkImage, photoUrl, productMedia, visibleArea, toast, openThread, RATES, COUNTRIES, MORE_COUNTRIES, OTHER, countryName, destinationPicker, hasRate, CATEGORIES, quote, money, esc, date, displayTime, displayTimeZone, timeZoneNote, trackingUrl, fullLink, api, logout, renderLogin, mountCalculator, countryOptions, categoryOptions, $, $$ };
+  window.DL = { productName, idle, shortTime, isoDay, sortPick, sortList, setSort, sortKey, bySort, LIST_SORTS, openPhoto, closePhoto, addressLines, setRates, shrinkImage, photoUrl, productMedia, visibleArea, toast, openThread, RATES, COUNTRIES, MORE_COUNTRIES, OTHER, countryName, destinationPicker, hasRate, CATEGORIES, quote, money, esc, date, displayTime, displayTimeZone, timeZoneNote, trackingUrl, fullLink, api, logout, renderLogin, mountCalculator, countryOptions, categoryOptions, $, $$ };
 })();

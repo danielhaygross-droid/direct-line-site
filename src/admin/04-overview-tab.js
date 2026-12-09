@@ -28,7 +28,7 @@
     const box = $('[data-overview]'); if (!box) return;
     const todo = todoRows();
     // UX pass (18 Nov 2026): "Needs your attention" sits above the summary cards, so the work comes first.
-    const attn = $('[data-attn-slot]'); if (attn) attn.innerHTML = `<section class="card card-pad"><h3 class="sec-title">Needs your attention</h3>${todo.length ? `<div class="todo-list">${todo.map(({ n, text, attrs, tone }) => `<button type="button" class="todo" ${attrs} style="--tone:${tone}"><b>${n}</b><span>${esc(text)}</span>${UI.svg(P.chev)}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">All caught up. Nothing is waiting on you.</p>'}</section>`;
+    const attn = $('[data-attn-slot]'); if (attn) attn.innerHTML = `<section class="card card-pad"><h3 class="sec-title">Needs your attention</h3>${todo.length ? `<div class="todo-list">${todo.map(({ n, text, attrs, tone }) => `<button type="button" class="todo" ${attrs} style="--tone:${tone}"><b>${n}</b><span>${esc(text)}</span>${UI.svg(P.chev)}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">All caught up. Nothing is waiting for you.</p>'}</section>`;
     box.innerHTML = `
       <section class="card card-pad mc" data-money-chart></section>
       <section class="card card-pad" data-ledger-overview><p class="muted" style="margin:0">Loading…</p></section>`;

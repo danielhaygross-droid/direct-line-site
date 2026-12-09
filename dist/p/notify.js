@@ -23,9 +23,9 @@
     const d = new Date(ms), zone=he() ? 'Asia/Jerusalem' : Intl.DateTimeFormat().resolvedOptions().timeZone;
     const dayKey=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
     const yesterday=new Date(dayKey.format(new Date())+'T12:00:00Z');yesterday.setUTCDate(yesterday.getUTCDate()-1);
-    const time = d.toLocaleTimeString(he() ? 'he-IL' : 'en-US', { timeZone:zone,hour: 'numeric', minute: '2-digit' });
+    const time = d.toLocaleTimeString(he() ? 'he-IL' : 'en-GB', { timeZone:zone,hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     if (dayKey.format(d) === yesterday.toISOString().slice(0,10)) return L('Yesterday', 'אתמול') + ' ' + time;
-    return d.toLocaleDateString(he() ? 'he-IL' : 'en-US', { timeZone:zone,month: 'short', day: 'numeric' }) + ', ' + time;
+    return window.DL?.shortTime ? window.DL.shortTime(ms / 1000) : d.toLocaleDateString(he() ? 'he-IL' : 'en-GB', { timeZone:zone,month: 'short', day: 'numeric' }) + ', ' + time;
   }
 
   const ICONS = {

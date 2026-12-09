@@ -355,3 +355,6 @@ dialog.cxw::backdrop{background:rgba(17,27,39,.45)}
 @media(max-width:560px){.kpis .kpi-cell>.stat-go{padding-bottom:64px}.kpi-period select{height:44px;font-size:14px}.kpi-period{inset-inline-start:10px;bottom:10px;max-width:calc(100% - 20px)}.kpi-dates label{flex:1 1 130px}.kpi-dates input{width:100%}.kpi-dates-act{flex-basis:100%}.kpi-dates-act .btn{flex:1}}
 /* Supplier receipt waiting, on the client's payment card (7 Dec 2026) */
 .rc-wait{display:grid;gap:8px;width:100%;padding:10px 12px;border:1px solid color-mix(in srgb,var(--violet,#7c5cff) 35%,transparent);border-radius:var(--radius-sm,8px);background:color-mix(in srgb,var(--violet,#7c5cff) 7%,transparent)}.rc-wait .rc-actions{display:flex;flex-wrap:wrap;gap:6px}
+/* 10 Dec 2026 live QA: small text on the dark Our earnings card was grey on black; the earnings split wraps on phones instead of being cut ("…subscriptio") and pushing the Clients table sideways. */
+.stat.hero :is(em:not(.stat-note),em:not(.stat-note) span,.earn-split,.earn-split *){color:rgba(243,239,230,.82)!important}
+@media(max-width:560px){.earn-split{white-space:normal;overflow-wrap:anywhere}.tbl.stack td{min-width:0;overflow-wrap:anywhere}}
