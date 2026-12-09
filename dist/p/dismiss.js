@@ -72,7 +72,7 @@
   // Dashboard side menu on phones: a press outside it closes it.
   document.addEventListener('pointerdown', e => {
     if (!document.body.classList.contains('menu-open')) return;
-    if (e.target.closest('.sidebar, .side, .mobile-menu, [data-menu], .scrim')) return;
+    if (e.target.closest('.sidebar, .side, .mobile-menu, .phone-bar, [data-menu], .scrim')) return;
     document.body.classList.remove('menu-open');
     document.querySelector('.mobile-menu')?.setAttribute('aria-expanded', 'false');
   }, true);
