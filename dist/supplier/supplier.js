@@ -562,7 +562,7 @@
   const acceptBtn = o => (o.status === 'pending' ? ` <button type="button" class="btn btn-sm btn-primary sp-accept" data-accept="${o.id}">${t('Accept')}</button>` : '');
   const orderHead = o => `<span class="sp-oh1"><button type="button" class="sp-ref" data-open="${o.id}">${esc(o.ref)}${ICON.next}</button>${o.status === 'pending' ? acceptBtn(o) : isNew(o) ? ` <span class="sp-tag gold">${t('New')}</span>` : ''}</span>${paidTag(o)}
     <small>${esc(o.client)}${o.shop ? ' · ' + esc(o.shop) : ''} · <span class="nw">${esc(fmtDay(o.createdAt))}</span></small>${savedLine(o)}`;
-  const cancelNote = o => (S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span><p class="sp-warn">${t('don’t buy or ship them. Wait for Direct Line.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
+  const cancelNote = o => (S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t('don’t buy or ship them. Wait for Direct Line.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
   function rowHTML(o) {
     const cx = S.tab === 'cancelled';
     return `<tr data-row="${o.id}" class="${o.cancelRequested ? 'cxreq' : ''}${isNew(o) ? ' isnew' : ''}">

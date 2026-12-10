@@ -111,6 +111,9 @@ try {
       await page.keyboard.press('Escape').catch(() => {}); await page.evaluate(() => document.querySelector('[data-close]')?.click());
       await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${B.id}"]`).click();
       await page.waitForSelector('#sp-drawer .sp-cxl-reply'); assert.match(await page.locator('.sp-cxl-reply').innerText(), /Already shipped/);
+      // 10 Dec 2026: the list row says it was answered, so 35 requests at once are not answered twice.
+      assert.match(await page.locator(`[data-row="${B.id}"] [data-cxl-replied]`).first().innerText(), lang === 'zh' ? /无法取消/ : /can’t be cancelled/, 'row shows the reply');
+      assert.equal(await page.locator(`[data-row="${C.id}"] [data-cxl-replied]`).count(), 0, 'unanswered row has no reply tag');
       await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-replied.png`) });
     }
     await ctx.close();
@@ -133,6 +136,11 @@ try {
       await ui.locator('[data-tab=orders]').click(); await ui.locator('[data-filter=cancellation_requested]').click(); await ui.locator(`[data-open-order="${B.id}"]`).click();
       await ui.waitForSelector('.cancel-no'); assert.match(await ui.locator('.cancel-no').innerText(), /Supplier can’t cancel: Already shipped/);
       await ui.locator('.cancel-no').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-order-cant-cancel.png`) });
+      // 10 Dec 2026: the approve window shows the supplier's refusal too.
+      await ui.locator(`[data-cancel-window="${B.id}"]`).click(); await ui.waitForSelector('[data-cxw-refused]');
+      assert.match(await ui.locator('[data-cxw-refused]').innerText(), /Supplier can’t cancel: Already shipped/, 'cancel window shows the refusal');
+      await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-cancel-window-refused.png`) });
+      await ui.locator('[data-cw-close]').first().click(); await ui.waitForSelector('[data-cxw-refused]', { state: 'detached' });
       await ui.locator('.cancel-row [data-remind-supplier]').click(); await ui.waitForSelector('dialog.srw [data-sr-list] ul, dialog.srw [data-sr-list] p');
       assert.equal(await ui.locator('dialog.srw [name=orders]').inputValue(), 'CX-200', 'order number filled in');
       await ui.locator('dialog.srw textarea').fill('Please tell us when you can cancel this one.');
