@@ -562,7 +562,7 @@
   const acceptBtn = o => (o.status === 'pending' ? ` <button type="button" class="btn btn-sm btn-primary sp-accept" data-accept="${o.id}">${t('Accept')}</button>` : '');
   const orderHead = o => `<span class="sp-oh1"><button type="button" class="sp-ref" data-open="${o.id}">${esc(o.ref)}${ICON.next}</button>${o.status === 'pending' ? acceptBtn(o) : isNew(o) ? ` <span class="sp-tag gold">${t('New')}</span>` : ''}</span>${paidTag(o)}
     <small>${esc(o.client)}${o.shop ? ' · ' + esc(o.shop) : ''} · <span class="nw">${esc(fmtDay(o.createdAt))}</span></small>${savedLine(o)}`;
-  const cancelNote = o => (S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span><p class="sp-warn">${t('don’t buy or ship them. Wait for Direct Line.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
+  const cancelNote = o => (S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t('don’t buy or ship them. Wait for Direct Line.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
   function rowHTML(o) {
     const cx = S.tab === 'cancelled';
     return `<tr data-row="${o.id}" class="${o.cancelRequested ? 'cxreq' : ''}${isNew(o) ? ' isnew' : ''}">
@@ -946,6 +946,7 @@
     'Accept cancel': '同意取消', 'Can’t cancel': '无法取消', 'Why can’t it be cancelled?': '为什么无法取消？',
     'e.g. already bought, or already shipped': '例如：已经购买，或已经发货', 'Send to Direct Line': '提交给 Direct Line', 'Back': '返回',
     'Leave the fee empty if there is no fee.': '如果没有取消费，请留空。',
+    'Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.': '请尽量降低取消费：只收取您已经支付且无法退回的费用。这对我们的客户帮助很大。',
     'Cancel this order? The client is told right away.': '确定取消这个订单吗？客户会马上收到通知。',
     'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',
     'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。',
@@ -975,6 +976,7 @@
         <p class="sp-err" data-cxl-msg role="alert"></p>
         <div class="sp-btnrow"><button type="button" class="btn btn-primary" data-cxl-no="${o.id}">${t('Send to Direct Line')}</button><button type="button" class="btn" data-cxl-back>${t('Back')}</button></div>`
       : `<label class="sp-f sp-cxl-fee"><span>${t('Cancellation fee (USD)')}</span><span class="sp-money"><span>$</span><input data-cxl-fee inputmode="decimal" maxlength="7" value="${esc(o.cells.cancelFee || '')}" placeholder="0.00"></span></label>
+        <p class="sp-cxl-low" data-cxl-low>${t('Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.')}</p>
         <p class="muted sp-cxl-hint">${t('Leave the fee empty if there is no fee.')}</p>
         <p class="sp-err" data-cxl-msg role="alert"></p>
         <div class="sp-btnrow"><button type="button" class="btn btn-primary" data-cxl-ok="${o.id}">${t('Accept cancel')}</button>${r ? '' : `<button type="button" class="btn" data-cxl-open-no="${o.id}">${t('Can’t cancel')}</button>`}</div>`}</section>`;

@@ -38,7 +38,7 @@ const htmls = walk('dist').filter((f) => f.endsWith('.html') && readFileSync(f, 
 
 // The `?v=` token a given HTML text uses for a given asset basename, or null if it doesn't load it with ?v=.
 const vFor = (text, assetBase) => {
-  const re = new RegExp(assetBase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\?v=([^"\'&\\s>]+)');
+  const re = new RegExp('(?:^|["\'/=\\s])' + assetBase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\?v=([^"\'&\\s>]+)');
   const m = re.exec(text);
   return m ? m[1] : null;
 };

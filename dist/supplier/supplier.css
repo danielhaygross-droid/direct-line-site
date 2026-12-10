@@ -372,7 +372,7 @@ dialog.sp-dw::backdrop{background:rgba(0,0,0,.45)}
 .sp-rem-orders .sp-chip:hover{border-color:var(--gold-2)}
 .sp-bitem.k-reminder small{color:var(--red-ink)}
 .sp-cxl{display:grid;gap:10px}.sp-cxl .sp-alert{margin:0}
-.sp-cxl-fee{max-width:220px}.sp-cxl input{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line-field);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:14px}.sp-cxl input:focus,.sp-cxl textarea:focus{outline:0;border-color:var(--focus);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 18%,transparent)}.sp-cxl-hint{margin:-4px 0 0;font-size:13px}
+.sp-cxl-fee{max-width:220px}.sp-cxl input{width:100%;min-height:40px;padding:0 10px;border:1px solid var(--line-field);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:14px}.sp-cxl input:focus,.sp-cxl textarea:focus{outline:0;border-color:var(--focus);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 18%,transparent)}.sp-cxl-hint{margin:-4px 0 0;font-size:13px}.sp-cxl-low{margin:0;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--gold) 12%,transparent);font-size:13px;line-height:1.45}
 .sp-cxl textarea{width:100%;min-height:64px;font:inherit;padding:8px 10px;border:1px solid var(--line-field);border-radius:10px;background:var(--surface);color:var(--text);resize:vertical}
 .sp-cxl-reply{margin:0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--gold-2) 10%,var(--surface));font-size:14px}
 .sp-cxl-reply small{color:var(--muted)}
