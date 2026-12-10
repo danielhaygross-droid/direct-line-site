@@ -1366,13 +1366,17 @@ export async function applySupplierRow(DB, order, cells, t = Math.floor(Date.now
     if (courier !== norm(order.courier)) { await DB.prepare('UPDATE client_orders SET courier=?, updated_at=? WHERE id=?').bind(courier.slice(0, 60) || null, t, order.id).run(); done.push(courier ? 'courier' : 'courier cleared'); }
     await DB.prepare('UPDATE client_orders SET sheet_courier=? WHERE id=?').bind(courier, order.id).run();
   }
-  if (shipped !== norm(order.sheet_shipped)) {
+  {
+    // The supplier's "Shipped" is applied whenever the order is still to ship, even if sheet_shipped already
+    // remembers "Shipped" (orders left Processing with sheet_shipped=Shipped by the Nov 2026 migration stayed
+    // stuck because the poll skipped the row as "unchanged"; now a standing "Shipped" heals itself). Ada, 10 Dec 2026.
+    const changed = shipped !== norm(order.sheet_shipped);
     if (isShipped(shipped)) {
       const current = await DB.prepare('SELECT * FROM client_orders WHERE id=?').bind(order.id).first();
       if (['pending', 'processing'].includes(current.status)) { await changeStatus(DB, current, 'status', { status: 'shipped' }, true); done.push('shipped'); }
-      else if (!['shipped', 'delivered'].includes(current.status)) skipped.push('not shipped: order is ' + current.status);
+      else if (changed && !['shipped', 'delivered'].includes(current.status)) skipped.push('not shipped: order is ' + current.status);
     }
-    await DB.prepare('UPDATE client_orders SET sheet_shipped=? WHERE id=?').bind(shipped, order.id).run();
+    if (changed) await DB.prepare('UPDATE client_orders SET sheet_shipped=? WHERE id=?').bind(shipped, order.id).run();
   }
   // Possibly delayed (T) + reason (U): the client is told when it is set, when the reason changes and when it is cleared.
   if (cells.delayed !== undefined) {
@@ -1402,7 +1406,7 @@ export async function applySupplierRow(DB, order, cells, t = Math.floor(Date.now
 const SEEN_KEY = 'dl-supplier-sheet-seen', FULL_EVERY = 3 * 3600;
 // Part of the fingerprint: changed when an update has one-time work in the sheet (e.g. the cost revision colours,
 // 3 Nov 2026), so the first minute after it is live runs a full check instead of waiting up to 3 hours.
-const SHEET_WORK = 'row-fix-2'; // layout 22 (blank / broken rows removed, every order rewritten, 8 Nov 2026)
+const SHEET_WORK = 'ship-heal-1'; // 10 Dec 2026: full check at once so orders stuck with a standing "Shipped" heal (was 'row-fix-2', layout 22)
 // What the website reads from each supplier tab: P-V, the order id, AH-AI and B (the row check).
 const supplierRanges = tab => [`${tab}!${L(C.COST)}${FIRST_ROW}:${L(C.REASON)}`, `${tab}!${L(C.ID)}${FIRST_ROW}:${L(C.ID)}`, `${tab}!${L(C.DOM)}${FIRST_ROW}:${L(C.FEE)}`, `${tab}!B${FIRST_ROW}:B`];
 export async function supplierSheetFingerprint(env, fetchImpl = fetch, tabs = [WQ_NEW]) {
@@ -1506,7 +1510,7 @@ async function pollNow(DB, env, { waitUntil, fetchImpl }, t, result) {
     const seen = new Map();
     for (let i = 0; i < rows.length; i += 200) {
       const ids = rows.slice(i, i + 200).map(r => r.orderId);
-      const found = (await DB.prepare(`SELECT id, order_ref, sheet_ref, sheet_cost, sheet_tracking, sheet_courier, sheet_shipped, sheet_delayed, sheet_delay_reason, sheet_cancel_fee, domestic_tracking, item_costs, client_id FROM client_orders WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || [];
+      const found = (await DB.prepare(`SELECT id, order_ref, sheet_ref, sheet_cost, sheet_tracking, sheet_courier, sheet_shipped, sheet_delayed, sheet_delay_reason, sheet_cancel_fee, domestic_tracking, item_costs, client_id, status FROM client_orders WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || [];
       for (const f of found) seen.set(Number(f.id), f);
     }
     // Out-of-line rows: their supplier cells belong to another order, so nothing is applied from them.
@@ -1529,7 +1533,9 @@ async function pollNow(DB, env, { waitUntil, fetchImpl }, t, result) {
     }
     for (const r of rows) {
       const s = seen.get(r.orderId);
-      if (!s || (cellText(r.cost) === norm(s.sheet_cost) && cellText(r.tracking) === norm(s.sheet_tracking) && cellText(r.courier) === norm(s.sheet_courier) && cellText(r.shipped) === norm(s.sheet_shipped)
+      // A standing "Shipped" on an order still to ship is never "unchanged" (see applySupplierRow).
+      const needsShip = !!s && isShipped(r.shipped) && ['pending', 'processing'].includes(s.status);
+      if (!s || (!needsShip && cellText(r.cost) === norm(s.sheet_cost) && cellText(r.tracking) === norm(s.sheet_tracking) && cellText(r.courier) === norm(s.sheet_courier) && cellText(r.shipped) === norm(s.sheet_shipped)
         && cellText(r.delayed) === norm(s.sheet_delayed) && cellText(r.reason).slice(0, 300) === norm(s.sheet_delay_reason) && cellText(r.cancelFee) === norm(s.sheet_cancel_fee))) continue;
       const order = await DB.prepare('SELECT * FROM client_orders WHERE id=?').bind(r.orderId).first();
       if (!order) continue;
