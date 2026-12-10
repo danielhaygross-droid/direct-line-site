@@ -893,6 +893,16 @@ console.log('PASS out-of-line rows (sorted without the hidden columns): not read
   assert.deepEqual(where(H.id), [SHIPPED_TAB, FIRST_ROW - 1], 'and the row moves to the Shipped tab');
   later(); await cron(); assert.equal((await events(H.id, 'status')).filter(e => e.detail === 'shipped').length, 1, 'shipped only once');
   console.log('PASS a standing "Shipped" on a Processing order heals on the next full check');
+  // Not for cancelled orders: never shipped, reported once, not every minute.
+  const Q = await mk('Q-CANCEL-SHIP'); await settle();
+  assert.equal((await call('/orders/' + Q.id, 'PUT', { status: 'cancelled', fee: 0 }, admin)).status, 200); await settle();
+  supplierTypes(Q.id, P, SHIPPED);
+  later(); const q1 = await cron(); later(); const q2 = await cron();
+  assert.equal((await order(Q.id)).status, 'cancelled', 'a cancelled order is not shipped');
+  assert.equal((await events(Q.id, 'status')).filter(e => e.detail === 'shipped').length, 0);
+  const told = rr => (rr.skipped || []).some(s => s.orderId === Q.id && /not shipped/.test(s.why.join()));
+  assert.ok(told(q1) && !told(q2), 'reported once, not every check');
+  console.log('PASS a standing "Shipped" on a cancelled order is not applied and is reported once');
 }
 
 // Cron needs the secret.
