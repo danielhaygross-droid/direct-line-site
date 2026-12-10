@@ -138,6 +138,28 @@ try {
   assert.match(st2, /Covered by credit 2 \$24\.00 nothing to send Still to pay 1 \$36\.00/, 'the oldest two stay covered; the new order is still to pay');
   assert.equal(await page.locator('[data-pay-tab=pay] .pay-tab-n').innerText(), '1', 'the Pay tab counts the one order still to pay');
   await page.screenshot({ path: path.join(out, 'en-1440-portal-to-pay.png') });
+  // Hebrew: the brand "Direct Line" must be directionally isolated in the money card so it does not jump to the wrong
+  // end of the RTL sentence (Erwin live QA, 9 Dec 2026). The i18n value wraps it in U+2068…U+2069 (FSI…PDI).
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 950 });
+    await page.goto(`${base}/portal/?lang=he#/home`); await page.reload(); await page.waitForSelector('[data-money-now]'); await page.waitForTimeout(400);
+    const note = page.locator('[data-money-now] .hero em');
+    const heHome = await note.evaluate(el => el.textContent);
+    assert.match(heHome, /נא להעביר את הסכום הזה ל-⁨Direct Line⁩/, `he-${width} Home money card: "Direct Line" isolated (U+2068…U+2069) so it stays at the end of the RTL sentence`);
+    // Visible position: in the RTL sentence the Latin brand must sit to the LEFT of the "ל-" that precedes it,
+    // i.e. at the end of the line — not jump to the right. Measure the two runs' on-screen rects.
+    const pos = await note.evaluate(el => {
+      const t = el.firstChild; // single translated text node (brand is isolated with format chars, not an element)
+      const txt = t.textContent;
+      const rect = (start, len) => { const r = document.createRange(); r.setStart(t, start); r.setEnd(t, start + len); return r.getBoundingClientRect(); };
+      const brand = rect(txt.indexOf('Direct Line'), 'Direct Line'.length);
+      const lamed = rect(txt.indexOf('ל-'), 2);
+      return { brandLeft: brand.left, lamedLeft: lamed.left };
+    });
+    assert.ok(pos.brandLeft < pos.lamedLeft - 20, `he-${width} "Direct Line" sits left of "ל-" (end of the RTL sentence), not jumped to the other end — brandLeft ${pos.brandLeft} vs lamedLeft ${pos.lamedLeft}`);
+    await page.screenshot({ path: path.join(out, `he-${width}-portal-home-brand.png`) });
+  }
+  await page.setViewportSize({ width: 1440, height: 950 });
   await page.goto(`${base}/portal/?lang=en#/orders`); await page.reload(); await page.waitForSelector('[data-orders-list]'); await page.waitForTimeout(500);
   assert.equal(await page.locator('[data-orders-list] .pay-tag.unpaid').count(), 1, 'one order says Not paid');
   assert.equal(await page.locator('[data-orders-list] .pay-tag.credit').count(), 2, 'two still say Covered by credit');
