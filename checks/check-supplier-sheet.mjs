@@ -824,6 +824,15 @@ for (const t of TABS()) assert.equal(sheets.get(t).filter?.endColumnIndex, 36, t
   assert.equal(Number((await order(P3.id)).supplier_cost), 40, 'portal only: a cost typed in the sheet is not read');
   assert.equal(cell(P3.id, N), 40, 'and the sheet shows the website value again');
   later(); assert.deepEqual((await cron()).restored, [], 'nothing left to put back');
+  // Ada, 10 Dec 2026: in backup mode an order left Processing with "Shipped" + tracking remembered is shipped by the check.
+  const HB = await mk('H-BACKUP-SHIP'); await settle();
+  await DB.prepare("UPDATE client_orders SET status='processing', sheet_shipped=?, sheet_tracking='HB-1', tracking_number='HB-1' WHERE id=?").bind(SHIPPED, HB.id).run();
+  later(); const hb = await cron();
+  assert.ok((hb.healedShipped || []).includes(HB.id), 'healed in backup mode: ' + JSON.stringify(hb.healedShipped));
+  assert.equal((await order(HB.id)).status, 'shipped');
+  later(); assert.ok(!((await cron()).healedShipped || []).includes(HB.id), 'healed once');
+  assert.equal((await events(HB.id, 'status')).filter(e => e.detail === 'shipped').length, 1);
+  console.log('PASS backup mode: an order stuck Processing with a remembered "Shipped" is shipped once');
   await put3('cost', '41'); assert.equal(cell(P3.id, N), 41, 'portal edits still reach the backup sheet');
   assert.equal((await call('/admin/supplier-sheet/portal-only', 'POST', { on: false }, admin)).status, 200);
   assert.deepEqual(locks(), [], 'switched back: unlocked'); for (const t of lockedTabs) assert.doesNotMatch(note(t), /READ-ONLY/, t + ': usual note back');
