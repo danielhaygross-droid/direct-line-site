@@ -876,6 +876,25 @@ assert.equal(gm2[aRow][1], aB, 'the website does not rewrite an out-of-line row'
 assert.ok(wrong, 'A’s row is out of line after the narrow sort'); assert.notEqual((await order(A.id)).sheet_sync_status, 'synced', 'its sync is held back (retried later)');
 console.log('PASS out-of-line rows (sorted without the hidden columns): not read, not rewritten, reported');
 
+// ---------- a standing "Shipped" heals (Ada, 10 Dec 2026) ----------
+// Live: ~34 orders stayed Processing although the supplier had set "Shipped", because the website already remembered
+// sheet_shipped='Shipped' and the poll skipped the row as unchanged. The next full check must ship them.
+{
+  const H = await mk('H-STUCK-SHIP'); await settle();
+  assert.equal((await call('/orders/' + H.id, 'PUT', { status: 'processing' }, admin)).status, 200); await settle();
+  supplierTypes(H.id, O, 'HEAL-TRACK-1'); supplierTypes(H.id, P, SHIPPED);
+  // The stuck state: every supplier cell already "seen", but the status never followed.
+  await DB.prepare("UPDATE client_orders SET sheet_shipped=?, sheet_tracking=?, tracking_number=? WHERE id=?").bind(SHIPPED, 'HEAL-TRACK-1', 'HEAL-TRACK-1', H.id).run();
+  assert.equal((await order(H.id)).status, 'processing');
+  later(); const hr = await cron(); await settle();
+  assert.equal(hr.ok, true, JSON.stringify(hr));
+  assert.equal((await order(H.id)).status, 'shipped', 'a standing Shipped on a Processing order is applied');
+  assert.equal((await events(H.id, 'status')).at(-1).detail, 'shipped', 'the client sees it shipped');
+  assert.deepEqual(where(H.id), [SHIPPED_TAB, FIRST_ROW - 1], 'and the row moves to the Shipped tab');
+  later(); await cron(); assert.equal((await events(H.id, 'status')).filter(e => e.detail === 'shipped').length, 1, 'shipped only once');
+  console.log('PASS a standing "Shipped" on a Processing order heals on the next full check');
+}
+
 // Cron needs the secret.
 assert.equal((await route(new Request('http://x/api/cron/supplier-sheet'), { db: DB, env })).status, 401);
 console.log('PASS cron refuses calls without the secret');
