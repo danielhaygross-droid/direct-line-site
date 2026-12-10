@@ -19,12 +19,18 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history so the guardrails can diff this branch against main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
+      # Guardrails: a changed built file must get its ?v= bumped, and no real emails/secrets/money leak into this
+      # public repo. Both only diff this branch against main; see scripts/check-version-bumps.mjs + check-public-repo-safe.mjs.
+      - name: Guardrails (version bumps + public-repo safety)
+        run: npm run guards
 
   # The behaviour checks in 4 groups side by side, balanced by run time (17 Nov 2026: in one line they took ~25 minutes).
   checks:

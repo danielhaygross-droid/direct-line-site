@@ -4,7 +4,7 @@ Read this first in every new session, then just continue. No need to ask Erwin t
 **Keep it current:** after every task that ships (or stops halfway), rewrite sections 2, 4, 5 and 6 below.
 Lives in the repo root, so local and cloud sessions both see it; update it in the same PR as the work. How to work: `CLAUDE.md` (repo root). Older history: `docs/handoff/HISTORY.md` (cleaned copy of Erwin's notes), `git log`, PR descriptions. Working rules: `docs/handoff/RULES.md`. Agents: `.claude/agents/`.
 
-Last updated: 10 Dec 2026 — added section 0 (standing rules) and the reusable end-of-day report generator (`../reports/build-work-report.py`).
+Last updated: 10 Dec 2026 — section 0 (standing rules), the reusable end-of-day report generator (`../reports/build-work-report.py`), and CI guardrails for `?v=` bumps + public-repo leaks (`npm run guards`).
 
 ---
 
@@ -14,7 +14,7 @@ These are the rules sessions keep missing. Fuller detail is in `CLAUDE.md` and t
 - **QA on the LIVE site in a real browser** (Claude in Chrome, signed in for `?as=` preview), not only headless seeded checks — they miss real bugs and design issues (Erwin, firm).
 - **A check must assert the visible result** (the actual text / label / position / state), never just "the page opened" — a check that can't fail on the real bug is worthless.
 - **Every portal or landing PR:** run the `update-tester` agent before merging; merge only on **ALL PASS** *and* CI green (unit + checks 1/4–4/4 + Vercel). Never `gh pr merge --auto`.
-- **Bump `?v=`** in the HTML for every changed JS/CSS; add Hebrew for new client-facing text (`dist/p/i18n.js`).
+- **Bump `?v=`** in the HTML for every changed JS/CSS; add Hebrew for new client-facing text (`dist/p/i18n.js`). CI enforces this: `npm run guards` (also run it locally before a PR) fails the build if a changed built file keeps its old `?v=`, or if a real email / secret / money figure leaks into this public repo (`scripts/check-version-bumps.mjs` + `scripts/check-public-repo-safe.mjs`; false alarms go in `scripts/public-repo-allow.txt`).
 - **graphify first** for code questions; refresh after every merge (`graphify update . && graphify cluster-only . --no-label`).
 - **End-of-day report** = run `../reports/build-work-report.py` (illustrated EN + HE PDFs + WhatsApp text, WITH screenshots). Copy `../reports/work-report-template.json`, edit it for the day, run it. **Do NOT use the plain `daily-report` skill — it produces the wrong, screenshot-less format.**
 - **Ship the whole pipeline:** branch from `origin/main` → `node scripts/build-screens.mjs` → run the changed check → PR → CI → `update-tester` → merge → confirm live `?v=` by curl → update this file (sections 2, 4, 5, 6) + `../CONTINUE_HERE.md` + `../reports/eod-notes-<date>.md`, in the same PR.

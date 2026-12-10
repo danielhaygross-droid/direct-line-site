@@ -1,0 +1,8 @@
+# Allow-list for check-public-repo-safe.mjs (the public-repo leak guard).
+# A newly added line that would otherwise be flagged is allowed if it CONTAINS any entry below.
+# One entry per line; # starts a comment. Add an entry (with a short why) to unblock a false alarm.
+#
+# Test/sample domains and the commit attribution address are always allowed by the script itself
+# (example.com/.org/.net/.test, *.example, localhost, noreply@anthropic.com) — no need to list them.
+
+# --- exceptions added over time ---
