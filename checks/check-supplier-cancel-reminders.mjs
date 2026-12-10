@@ -119,6 +119,33 @@ try {
     }
     await ctx.close();
   }
+
+  // ---- 2b. "Cancel requests" is a real tab (Erwin, 11 Dec 2026: the old Show them / Show all switch was confusing) ----
+  for (const [lang, w] of [['en', 1440], ['zh', 1440], ['en', 390], ['zh', 390]]) {
+    const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('cxtab-' + lang + w + ': ' + e.message));
+    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-alert [data-cxreq]');
+    const alert = await page.locator('.sp-alert').innerText();
+    assert.match(alert, lang === 'zh' ? /2\s*个取消申请[\s\S]*逐个打开订单/ : /2 cancel requests[\s\S]*Open each one to accept the cancel/, 'banner says what to do');
+    assert.doesNotMatch(alert, /Wait for Direct Line/, 'banner no longer says wait');
+    const tab = page.locator('[data-tab="cxreq"]');
+    assert.match(await tab.innerText(), lang === 'zh' ? /取消申请\s*2/ : /Cancel requests\s*2/, 'tab with count');
+    assert.equal(await tab.getAttribute('aria-pressed'), 'false');
+    await page.locator('.sp-alert [data-cxreq]').click(); await page.waitForTimeout(200);
+    assert.equal(await page.locator('[data-tab="cxreq"]').getAttribute('aria-pressed'), 'true', 'tab is on');
+    assert.equal(await page.locator('[data-tab="new"]').getAttribute('aria-pressed'), 'false', 'other tabs off');
+    assert.equal(await page.locator('.sp-alert [data-cxreq]').count(), 0, 'no button while on the tab');
+    const rows = await page.locator('[data-row]:visible').evaluateAll(els => els.map(e => Number(e.dataset.row)));
+    assert.deepEqual(rows.sort(), [B.id, C.id].sort(), 'only the open requests');
+    assert.match(await page.locator(`[data-row="${C.id}"]:visible .sp-warn`).innerText(), lang === 'zh' ? /请打开订单回复/ : /Open the order to answer/, 'unanswered row: open to answer');
+    assert.match(await page.locator(`[data-row="${B.id}"]:visible .sp-warn`).innerText(), lang === 'zh' ? /请等 Direct Line/ : /Wait for Direct Line/, 'answered row: wait');
+    if (w === 1440) assert.match(await page.locator('.sp-q thead').innerText(), lang === 'zh' ? /取消费/ : /Cancellation fee/i, 'fee column on the tab');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+    await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-cxreq-tab.png`) });
+    await page.locator('[data-tab="all"]').click(); await page.waitForTimeout(200);
+    assert.equal(await page.locator('[data-tab="cxreq"]').getAttribute('aria-pressed'), 'false', 'back to All');
+    assert.equal(await page.locator('.sp-alert [data-cxreq]').count(), 1, 'button back');
+    await ctx.close(); console.log('PASS cancel requests tab', lang, w);
+  }
   const a1 = await order(A.id);
   assert.equal(a1.status, 'cancelled', 'accepted -> cancelled'); assert.equal(a1.supplierCancelFee, 4.5);
   const adj = ok(await call('/me', 'GET', null, client)); // client billed the fee as "Cancellation fee" from Direct Line

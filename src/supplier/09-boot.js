@@ -72,10 +72,10 @@
     const rct = e.target.closest('[data-rctab]'); if (rct) { S.rcTab = rct.dataset.rctab; rerenderOrders(); return; }
     const qe = e.target.closest('[data-qedit]'); if (qe) { S.qEdit.add(Number(qe.dataset.qedit)); rerenderOrders(); return; }
     const av = e.target.closest('[data-avail]'); if (av) { const [pid, v] = av.dataset.avail.split(':'); S.qAvail[pid] = v === '1'; rerenderOrders(); return; }
-    const tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.onlyCancelReq = false; S.pinned.clear(); S.limit = 50; rerenderOrders(); return; }
-    if (e.target.closest('[data-cxreq]')) { S.onlyCancelReq = !S.onlyCancelReq; rerenderOrders(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.pinned.clear(); S.limit = 50; rerenderOrders(); return; }
+    if (e.target.closest('[data-cxreq]')) { S.tab = 'cxreq'; S.pinned.clear(); S.limit = 50; rerenderOrders(); return; }
     if (e.target.closest('[data-filters]')) { S.showFilters = !S.showFilters; rerenderOrders(); return; }
-    if (e.target.closest('[data-clear]')) { S.q = ''; S.f = {}; S.onlyCancelReq = false; S.period = window.DLPeriod.fresh(); rerenderOrders(); return; }
+    if (e.target.closest('[data-clear]')) { S.q = ''; S.f = {}; S.period = window.DLPeriod.fresh(); rerenderOrders(); return; }
     if (e.target.closest('[data-more]')) { S.limit += 50; rerenderOrders(); return; }
     if (e.target.closest('[data-export-orders]')) { exportOrders(); return; }
     const op = e.target.closest('[data-open]'); if (op) { openDrawer(Number(op.dataset.open)); return; }
