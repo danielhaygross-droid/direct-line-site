@@ -36,8 +36,11 @@ await DB.prepare('UPDATE client_orders SET supplier_cancel_fee=5 WHERE id=?').bi
 ok(await call('/orders/' + B.id + '/request-cancellation', 'POST', { reason: 'Store suspended' }, client)); ok(await call('/orders/' + B.id + '/approve-cancellation', 'POST', {}, admin));
 ok(await call('/admin/refunds', 'POST', { clientId: id, amount: 10, date: '2026-10-27', method: 'Bank transfer' }, admin));
 ok(await call('/admin/settings', 'POST', { subscription_usd: '8' }, admin));
-const today = new Date().toISOString().slice(0, 10), day = n => new Date(Date.parse(today + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
-ok(await call('/admin/users/' + id, 'POST', { subStatus: 'bill', trialStart: day(31), trialEnd: day(1) }, admin));
+// Fixed trial dates (not relative to today): the subscription always bills from 5 Dec 2026, so its ledger charge lands
+// on 5 Dec — in December, before the last supplier payment (8 Dec). Relative dates (trialEnd = yesterday) made the
+// charge drift to a December day after the 8th once the date rolled past 8 Dec, which the month-based cross-check on
+// "left after the last payment" below could not see, so the check failed by one subscription ($8) every day after.
+ok(await call('/admin/users/' + id, 'POST', { subStatus: 'bill', trialStart: '2026-11-05', trialEnd: '2026-12-05' }, admin));
 // Client two: one order, paid, then a payment archived (must drop out of every total).
 const made = ok(await call('/admin/users', 'POST', { username: 'ledgertwo', name: 'Second Client', password: 'clientpass123', role: 'client' }, admin));
 const two = { id: made.id, client: (await call('/login', 'POST', { username: 'ledgertwo', password: 'clientpass123' })).cookie };
