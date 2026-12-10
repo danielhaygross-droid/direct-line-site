@@ -96,6 +96,7 @@ try {
     await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${id}"]`).click();
     await page.waitForSelector('#sp-drawer .sp-cxl [data-cxl-ok]');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+    assert.match(await page.locator('[data-cxl-low]').innerText(), lang === 'zh' ? /尽量降低取消费/ : /as low as possible/, 'asks to keep the fee low');
     await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-cancel-box.png`) });
     if (act) {
       await page.locator('[data-cxl-fee]').fill('4.50'); await page.locator('[data-cxl-ok]').click();
