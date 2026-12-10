@@ -473,7 +473,7 @@
   Object.assign(ZH, {
     'Orders': '订单', 'Newest first. Type in the gold columns: each change saves by itself.': '最新的在最上面。在金色栏里填写：每次修改都会自动保存。',
     'New': '新订单', 'Bought': '已购买', 'Shipped': '已发货', 'Cancelled': '已取消', 'Not bought': '未购买', 'Cancel requested': '客户申请取消',
-    'cancel requests': '个取消申请', 'cancel request': '个取消申请', 'don’t buy or ship them. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。',
+    'cancel requests': '个取消申请', 'cancel request': '个取消申请', 'don’t buy or ship them. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。', 'Cancel requests': '取消申请', 'Open them': '查看', 'Don’t buy or ship them. Open each one to accept the cancel or say why it can’t be cancelled.': '不要购买或发货。请逐个打开订单，同意取消或说明无法取消的原因。', 'Don’t buy or ship it. Open the order to answer.': '不要购买或发货。请打开订单回复。', 'Don’t buy or ship it. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。',
     'Order, shop or tracking': '订单、店铺或物流单号', 'Show them': '查看', 'Show all': '显示全部', 'More': '更多', 'Accept': '接单', 'Accept all new': '全部接单', 'Edit details': '修改信息', 'Save': '保存', 'Cancel': '取消', 'City': '城市', 'Postal code': '邮编', 'Address line 1': '地址1', 'Address line 2': '地址2', 'State / region': '州/省', 'Change what was ordered or where it ships. Direct Line and the client see the change.': '修改商品或收货地址。Direct Line 和客户会看到。', 'Set this order back to not shipped? The client will see it as processing again.': '改回未发货？客户会看到订单回到处理中。', 'This order is already accepted.': '这个订单已接单。', 'Quantity must be a whole number from 1 to 999.': '数量请填1到999的整数。', 'Nothing to save.': '没有要保存的内容。', 'This order is not shipped.': '这个订单还没发货。', 'Filled in': '已填写', 'All': '全部', 'Period': '时间段', 'All time': '全部时间', 'This week': '本周', 'Last week': '上周', 'This month': '本月', 'Last month': '上个月', 'Custom range': '自定义日期', 'From': '从', 'To': '到', 'Order number, shop, product or tracking': '订单号、店铺、商品或运单号', 'Filters': '筛选', 'Clear filters': '清除筛选',
     'All clients': '所有客户', 'All countries': '所有国家', 'Only orders without a total cost': '只看没有总成本的订单',
     'Order': '订单号', 'Product / variation': '商品 / 款式', 'Qty': '数量', 'Ship to': '寄往', 'Total cost (USD)': '总成本（美元）', 'Cost per product (USD)': '每件商品成本（美元）',
@@ -511,9 +511,9 @@
   function visibleOrders() {
     const q = (S.q || '').trim().toLowerCase(), f = S.f || {};
     return (S.queue?.orders || []).filter(o => {
-      if (S.onlyCancelReq) return o.cancelRequested;
-      if (S.tab !== 'all' && !(o.tab === S.tab || S.pinned.has(o.id) && S.pinnedTab === S.tab)) return false;
-      if (!window.DLPeriod.match(o.createdAt, S.period)) return false;
+      if (S.tab === 'cxreq') { if (!o.cancelRequested) return false; } // every open cancel request, any date
+      else if (S.tab !== 'all' && !(o.tab === S.tab || S.pinned.has(o.id) && S.pinnedTab === S.tab)) return false;
+      if (S.tab !== 'cxreq' && !window.DLPeriod.match(o.createdAt, S.period)) return false;
       if (q && !searchText(o).includes(q)) return false;
       if (f.client && o.client !== f.client) return false;
       if (f.country && o.country !== f.country) return false;
@@ -562,9 +562,9 @@
   const acceptBtn = o => (o.status === 'pending' ? ` <button type="button" class="btn btn-sm btn-primary sp-accept" data-accept="${o.id}">${t('Accept')}</button>` : '');
   const orderHead = o => `<span class="sp-oh1"><button type="button" class="sp-ref" data-open="${o.id}">${esc(o.ref)}${ICON.next}</button>${o.status === 'pending' ? acceptBtn(o) : isNew(o) ? ` <span class="sp-tag gold">${t('New')}</span>` : ''}</span>${paidTag(o)}
     <small>${esc(o.client)}${o.shop ? ' · ' + esc(o.shop) : ''} · <span class="nw">${esc(fmtDay(o.createdAt))}</span></small>${savedLine(o)}`;
-  const cancelNote = o => (S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t('don’t buy or ship them. Wait for Direct Line.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
+  const cancelNote = o => (S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t(o.cancelReply ? 'Don’t buy or ship it. Wait for Direct Line.' : 'Don’t buy or ship it. Open the order to answer.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
   function rowHTML(o) {
-    const cx = S.tab === 'cancelled';
+    const cx = S.tab === 'cancelled' || S.tab === 'cxreq';
     return `<tr data-row="${o.id}" class="${o.cancelRequested ? 'cxreq' : ''}${isNew(o) ? ' isnew' : ''}">
       <td class="ord">${orderHead(o)}</td>
       <td class="prod"><div class="sp-prod">${thumb(o)}<span><b>${esc(prodText(o.product) || '—')}</b>${cancelNote(o)}</span></div></td>
@@ -577,7 +577,7 @@
   // dot when something is filled in there. What is open stays open while she types (S.moreOpen).
   const moreFilled = o => !!(o.cells.itemCosts || o.cells.domestic || (o.cells.delayed && o.cells.delayed !== 'On time'));
   function cardHTML(o) {
-    const cx = S.tab === 'cancelled' || (S.tab === 'all' && o.status === 'cancelled'), st = shipState(o), f = (label, box) => `<label class="sp-f"><span>${label}</span>${box}</label>`;
+    const cx = S.tab === 'cancelled' || S.tab === 'cxreq' || (S.tab === 'all' && o.status === 'cancelled'), st = shipState(o), f = (label, box) => `<label class="sp-f"><span>${label}</span>${box}</label>`;
     return `<article class="sp-ocard${o.cancelRequested ? ' cxreq' : ''}" data-row="${o.id}">
       <div class="sp-ocard-h"><div>${orderHead(o)}</div><span class="sp-pill ${o.status === 'cancelled' ? 'red' : st}">${t(o.status === 'cancelled' ? 'Cancelled' : SHIP_OPTS.find(x => x[0] === st)[1])}</span></div>
       <div class="sp-prod">${thumb(o)}<span><b>${esc(prodText(o.product) || '—')}</b><small class="sp-qty">${t('Qty')} ${o.qty} · ${t('Ship to')} ${esc(o.country)}</small>${cancelNote(o)}</span></div>
@@ -591,19 +591,20 @@
     const Q = S.queue; if (!Q) return S.error || `<p class="sp-empty">${t('Loading…')}</p>`;
     const req = Q.orders.filter(o => o.cancelRequested), list = visibleOrders(), shown = list.slice(0, S.limit), f = S.f || {};
     const clients = [...new Set(Q.orders.map(o => o.client))].sort(), countries = [...new Set(Q.orders.map(o => o.country).filter(Boolean))].sort();
-    const filtered = !!(S.q || f.client || f.country || f.noCost || f.paid || S.onlyCancelReq || S.period.k !== 'all');
+    const filtered = !!(S.q || f.client || f.country || f.noCost || f.paid || S.period.k !== 'all');
     const period = window.DLPeriod.html(S.period, Q.orders.map(o => o.createdAt), { t, locale: lang === 'zh' ? 'zh-CN' : 'en-GB' });
     // "All" (Erwin, 19 Nov 2026: "there is no all in the supplier portal"): every order, newest first; New stays the start tab.
     const tabs = [['all', 'All'], ['new', 'New'], ['bought', 'Bought'], ['shipped', 'Shipped'], ['cancelled', 'Cancelled']].map(([k, l]) => {
       const n = tabCount(k), extra = k === 'new' ? Q.orders.filter(o => isNew(o) && window.DLPeriod.match(o.createdAt, S.period)).length : k === 'cancelled' ? 0 : 0;
-      return `<button type="button" class="sp-chip" data-tab="${k}" aria-pressed="${S.tab === k && !S.onlyCancelReq}">${t(l)} ${extra && extra === n ? `<b class="sp-badge">${n}</b>` : `<span>${n}</span>${extra ? `<b class="sp-badge">${extra}</b>` : ''}`}</button>`; }).join('');
-    const cx = S.tab === 'cancelled';
+      return `<button type="button" class="sp-chip" data-tab="${k}" aria-pressed="${S.tab === k}">${t(l)} ${extra && extra === n ? `<b class="sp-badge">${n}</b>` : `<span>${n}</span>${extra ? `<b class="sp-badge">${extra}</b>` : ''}`}</button>`; }).join('')
+      + (req.length || S.tab === 'cxreq' ? `<button type="button" class="sp-chip cxtab" data-tab="cxreq" aria-pressed="${S.tab === 'cxreq'}">${t('Cancel requests')} <b class="sp-badge">${req.length}</b></button>` : '');
+    const cx = S.tab === 'cancelled' || S.tab === 'cxreq';
     const head = `<tr><th>${t('Order')}</th><th>${t('Product / variation')}</th><th class="num">${t('Qty')}</th><th>${t('Ship to')}</th><th class="g">${t('Total cost (USD)')}</th><th class="g">${t('Cost per product (USD)')}</th>
       ${cx ? `<th class="g">${t('Cancellation fee (USD)')}</th><th class="g">${t('Tracking number')}</th>` : `<th class="g">${t('Shipping status')}</th><th class="g">${t('Tracking number')}</th><th class="g">${t('Courier')}</th><th class="g">${t('Delayed? + reason')}</th>`}<th class="g">${t('Domestic express tracking')}</th></tr>`;
     return `<div class="sp-head"><div><h1>${t('Orders')}</h1><p class="sp-intro">${t('Newest first. Type in the gold columns: each change saves by itself.')}</p></div>
         <div class="sp-head-a">${Q.orders.some(o => o.status === 'pending') ? `<button type="button" class="btn btn-primary" data-accept-all>${t('Accept all new')} (${Q.orders.filter(o => o.status === 'pending').length})</button>` : ''}<button type="button" class="btn" data-export-orders>${t('Export to Excel')}</button></div></div>
       ${notifyBannerHTML()}
-      ${req.length ? `<div class="sp-alert"><b>${req.length} ${t(req.length === 1 ? 'cancel request' : 'cancel requests')}</b><span>${req.slice(0, 4).map(o => esc(o.ref)).join(', ')}${req.length > 4 ? '…' : ''}: ${t('don’t buy or ship them. Wait for Direct Line.')}</span><button type="button" class="btn btn-sm" data-cxreq>${t(S.onlyCancelReq ? 'Show all' : 'Show them')}</button></div>` : ''}
+      ${req.length ? `<div class="sp-alert"><b>${req.length} ${t(req.length === 1 ? 'cancel request' : 'cancel requests')}</b><span>${req.slice(0, 4).map(o => esc(o.ref)).join(', ')}${req.length > 4 ? '…' : ''}: ${t('Don’t buy or ship them. Open each one to accept the cancel or say why it can’t be cancelled.')}</span>${S.tab === 'cxreq' ? '' : `<button type="button" class="btn btn-sm" data-cxreq>${t('Open them')}</button>`}</div>` : ''}
       <div class="sp-bar"><div class="sp-chips">${tabs}</div>
         <div class="sp-tools">${period}<label class="sp-search"><input type="search" data-q value="${esc(S.q || '')}" placeholder="${esc(t('Order, shop or tracking'))}" aria-label="${esc(t('Order number, shop, product or tracking'))}"></label>
           <button type="button" class="btn" data-filters aria-expanded="${!!S.showFilters}">${t('Filters')}${f.client || f.country || f.noCost || f.paid ? ' •' : ''}</button></div></div>
@@ -885,7 +886,7 @@
     if (location.hash !== '#' + page) location.hash = page;
   }
   async function seeNew() {
-    S.page = 'orders'; S.tab = 'new'; S.onlyCancelReq = false;
+    S.page = 'orders'; S.tab = 'new';
     if (location.hash !== '#orders') location.hash = 'orders'; else render();
     if (S.view) return;
     try { await api('/supplier/alerts/seen', { method: 'POST' }); S.alerts = { ...(S.alerts || {}), newOrders: 0 }; } catch (e) { /* later */ }
@@ -1182,10 +1183,10 @@
     const rct = e.target.closest('[data-rctab]'); if (rct) { S.rcTab = rct.dataset.rctab; rerenderOrders(); return; }
     const qe = e.target.closest('[data-qedit]'); if (qe) { S.qEdit.add(Number(qe.dataset.qedit)); rerenderOrders(); return; }
     const av = e.target.closest('[data-avail]'); if (av) { const [pid, v] = av.dataset.avail.split(':'); S.qAvail[pid] = v === '1'; rerenderOrders(); return; }
-    const tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.onlyCancelReq = false; S.pinned.clear(); S.limit = 50; rerenderOrders(); return; }
-    if (e.target.closest('[data-cxreq]')) { S.onlyCancelReq = !S.onlyCancelReq; rerenderOrders(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.pinned.clear(); S.limit = 50; rerenderOrders(); return; }
+    if (e.target.closest('[data-cxreq]')) { S.tab = 'cxreq'; S.pinned.clear(); S.limit = 50; rerenderOrders(); return; }
     if (e.target.closest('[data-filters]')) { S.showFilters = !S.showFilters; rerenderOrders(); return; }
-    if (e.target.closest('[data-clear]')) { S.q = ''; S.f = {}; S.onlyCancelReq = false; S.period = window.DLPeriod.fresh(); rerenderOrders(); return; }
+    if (e.target.closest('[data-clear]')) { S.q = ''; S.f = {}; S.period = window.DLPeriod.fresh(); rerenderOrders(); return; }
     if (e.target.closest('[data-more]')) { S.limit += 50; rerenderOrders(); return; }
     if (e.target.closest('[data-export-orders]')) { exportOrders(); return; }
     const op = e.target.closest('[data-open]'); if (op) { openDrawer(Number(op.dataset.open)); return; }
