@@ -1530,6 +1530,14 @@ async function pollNow(DB, env, { waitUntil, fetchImpl }, t, result) {
         && same(r.delayed, s.sheet_delayed) && cellText(r.reason).slice(0, 300) === norm(s.sheet_delay_reason) && same(r.cancelFee, s.sheet_cancel_fee) && norm(r.domestic) === norm(s.domestic_tracking) && same(r.itemCosts, s.item_costs)); });
       for (const r of off.slice(0, 5)) { await writeSupplierCells(DB, env, r.orderId, fetchImpl); result.restored.push(r.orderId); }
       rows = [];
+      // Ada, 10 Dec 2026: orders the supplier marked Shipped (website remembers "Shipped" + tracking) but left Processing,
+      // because a "Shipped" already remembered was not applied before. Healed here too, as backup mode reads no sheet.
+      result.healedShipped = [];
+      const stuck = (await DB.prepare("SELECT * FROM client_orders WHERE status IN ('pending','processing') AND sheet_shipped=? AND COALESCE(tracking_number,'')<>'' AND NOT archived ORDER BY id LIMIT 50").bind(SHIPPED).all()).results || [];
+      for (const o of stuck) {
+        try { await changeStatus(DB, o, 'status', { status: 'shipped' }, true); await DB.prepare("UPDATE client_orders SET sheet_sync_status='waiting' WHERE id=?").bind(o.id).run(); result.healedShipped.push(o.id); }
+        catch (e) { console.error('Shipped heal failed for order ' + o.id, e); }
+      }
     }
     for (const r of rows) {
       const s = seen.get(r.orderId);
