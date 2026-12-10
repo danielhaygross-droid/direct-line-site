@@ -1,0 +1,8 @@
+# Hebrew-bidi guard allow-list (scripts/check-hebrew-bidi.mjs).
+# A Hebrew string must not END in a run of 2+ Latin words without a directional isolate
+# (U+2068…U+2069), or it can reorder to the wrong end of the RTL sentence.
+# If a specific multi-word Latin tail is intentional and must stay un-isolated, put the exact
+# tail text here, one per line (the text that follows the last Hebrew character). Prefer fixing
+# the string with an isolate over adding it here.
+#
+# (none)
