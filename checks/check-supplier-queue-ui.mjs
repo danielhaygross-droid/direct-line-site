@@ -38,7 +38,7 @@ const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.data)); return r.
 const photo = { filename: 'p.png', data: 'data:image/png;base64,' + (await readFile(new URL('./fixtures/en-1440-light-agreement.png', import.meta.url))).toString('base64') };
 const FEE = 0.37;
 const { admin, client, id } = await seed();
-ok(await call('/admin/users/' + id, 'POST', { commissionPerOrder: FEE, name: 'Juniper & Co.' }, admin));
+ok(await call('/admin/users/' + id, 'POST', { commissionPerOrder: FEE, name: 'Juniper & Co. Handmade' }, admin));
 const store = ok(await call('/client-stores', 'GET', null, client)).stores[0];
 const mk = async (ref, extra = {}) => ok(await call('/orders', 'POST', { storeId: store.id, orderRef: ref, itemTitle: 'Wool felt slippers', variant: 'EU 41 / Chestnut', buyerName: 'Jane Buyer', buyerPhone: '+1 555 0100', address1: '1 Sample St', city: 'Austin', region: 'TX', postalCode: '78701', destination: 'US', etsyUrl: 'https://example.com/' + ref, notes: 'Please wrap each pair separately.', giftMessage: 'Happy birthday!', photos: [photo], ...extra }, client)).order.id;
 const ids = [];
@@ -162,6 +162,11 @@ try {
   }
   { const ctx = await session(sup, 1440), page = await ctx.newPage(); await page.goto(`${base}/supplier/?lang=zh#orders`); await page.waitForSelector('[data-paid] >> visible=true');
     assert.match(await page.locator('[data-paid]').first().innerText(), /还没有账单|未付款|已付款/); await ctx.close(); }
+  // Wide screens (11 Dec 2026): the client · shop · date line stays on one line, and every column still fits.
+  { const ctx = await session(sup, 1920), page = await ctx.newPage(); await page.goto(`${base}/supplier/?lang=en`); await page.waitForSelector('.sp-q td.ord small');
+    const r = await page.evaluate(() => ({ lines: [...document.querySelectorAll('.sp-q tbody tr:not(.cxreq) td.ord small')].map(s => Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight))), fits: (q => q.scrollWidth <= q.clientWidth + 1)(document.querySelector('.sp-qwrap')) }));
+    assert.ok(r.lines.length && r.lines.every(n => n === 1), 'client line on one line at 1920: ' + r.lines); assert.ok(r.fits, 'no sideways scroll at 1920');
+    await page.screenshot({ path: path.join(out, 'en-1920-orders.png') }); await ctx.close(); }
   console.log('PASS client paid tag on every order and a Client paid filter (EN, 中文, 1440, 390)');
   console.log('PASS work queue screens (EN, 中文, 1440, 390): tabs, cancel request banner, typing saves + Enter jumps, duplicate warning, Bought stays in view, export, drawer, cancelled tab; no fee on screen');
 } finally { await browser.close(); server.close(); }

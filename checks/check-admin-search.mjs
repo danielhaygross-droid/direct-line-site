@@ -72,7 +72,7 @@ try {
     await ui.waitForSelector(`[data-pq="${prod}"][open]`); assert.ok(await ui.locator(`[data-pq="${prod}"]`).isVisible(), tag + ': product opened');
     await input.fill('wise nov'); assert.ok(await ui.waitForSelector('.gs-group:has-text("' + (lang === 'en' ? 'Payments' : 'תשלומים') + '")').catch(() => null), tag + ': payment group');
     assert.match(await ui.locator('[data-gs-list]').innerText(), /123\.45/, tag + ': payment found by note');
-    await input.fill('nothing-like-this'); await ui.waitForTimeout(500);
+    await input.fill('nothing-like-this'); await ui.waitForFunction(() => !/Searching|מחפש/.test(document.querySelector('[data-gs-list]')?.innerText || 'Searching'), null, { timeout: 8000 }).catch(() => {}); // wait for the answer, not a fixed time (CI was slow once and read "Searching…")
     assert.match(await ui.locator('[data-gs-list]').innerText(), lang === 'en' ? /Nothing found/ : /לא נמצא/, tag + ': empty message');
     await page.keyboard.press('Escape'); assert.equal(await ui.locator('[data-gs-list]').isHidden(), true, tag + ': Escape closes');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
