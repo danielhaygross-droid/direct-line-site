@@ -73,7 +73,7 @@ const measure = () => {
   r.primary = ratio(rgba(getComputedStyle(t).color), gold); t.remove();
   // 11 Dec 2026 live QA: search-box hint text, green/red money numbers on cream cards, the gold step numbers on Home.
   r.ph = [...document.querySelectorAll('input[placeholder]')].filter(e => e.getClientRects().length).map(e => { const b = bgOf(e); return [e.placeholder.slice(0, 16), ratio(over(rgba(getComputedStyle(e, '::placeholder').color), b), b)]; });
-  { const card = document.createElement('div'); card.style.background = 'var(--surface-2)'; card.innerHTML = '<b class=pos>$3.00</b><b class=neg>-$3.00</b>'; document.body.append(card);
+  { const card = document.createElement('div'); card.style.background = 'var(--surface-2)'; card.innerHTML = '<b class=pos>$3.00</b><b class=neg>-$3.00</b><b class=tag style="color:var(--red-ink);background:color-mix(in srgb,var(--red) 16%,transparent)">Not paid</b>'; document.body.append(card);
     r.money = [...card.children].map(e => [e.className, ratio(rgba(getComputedStyle(e).color), bgOf(e))]); card.remove(); }
   r.steps = [...document.querySelectorAll('[class~="tw:bg-gold"]')].filter(e => e.getClientRects().length && e.textContent.trim()).map(e => [e.textContent.trim(), ratio(rgba(getComputedStyle(e).color), bgOf(e))]);
   r.badges = [...document.querySelectorAll('.badge-new, .icon-btn .count')].filter(e => e.getClientRects().length).map(e => [e.className, ratio(rgba(getComputedStyle(e).color), bgOf(e))]);
@@ -137,6 +137,14 @@ try {
         for (const [k, h] of s.targets) if (h < 44) problems.push(`${tag} ${r} tap target ${k} ${h}px`);
       }
     }
+    await ctx.close();
+  }
+  // The sign-in page (dist/index.html + dist/en/index.html, styles.css): its hint text in light and dark.
+  for (const [lang, url] of [['he', '/'], ['en', '/en/']]) for (const theme of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 900 } }), page = await ctx.newPage();
+    await page.goto(base + url); await page.waitForSelector('#login-form input'); await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await page.waitForTimeout(200);
+    const ph = await page.evaluate(measure).then(m => m.ph); assert.ok(ph.length >= 2, `sign-in ${lang}: hint text shown`);
+    for (const [k, v] of ph) if (v < 4.5) problems.push(`sign-in ${lang} ${theme} hint text "${k}" ${v}:1`);
     await ctx.close();
   }
   for (const p of problems) console.log('FAIL', p);
