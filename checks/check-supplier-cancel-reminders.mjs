@@ -181,6 +181,9 @@ try {
     await ui.locator('[data-tab=orders]').click(); await ui.locator('[data-filter=cancelled]').first().click(); await ui.locator(`[data-open-order="${A.id}"]`).first().click();
     const line = ui.locator('.act-supplier', { hasText: 'seller won’t refund' }).first(); await line.waitFor();
     assert.match(await line.innerText(), lang === 'he' ? /סיבה[\s\S]*seller won’t refund/ : /Reason[\s\S]*seller won’t refund/, 'admin history shows the fee reason');
+    // 11 Dec 2026: the cancel decision row is translated too (was 'cancellation' / 'Cancellation approved' in Hebrew).
+    const dec = await ui.locator('.order-activity li', { hasText: lang === 'he' ? 'הביטול אושר' : 'Cancellation approved' }).first().innerText();
+    assert.match(dec, lang === 'he' ? /בקשת ביטול[\s\S]*הביטול אושר/ : /Cancellation request[\s\S]*Cancellation approved/, 'cancel decision row labelled + translated');
     await line.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-fee-why.png`) });
     await ctx.close();
   }
