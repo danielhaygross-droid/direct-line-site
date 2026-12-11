@@ -147,7 +147,7 @@ a.sp-add:hover u{color:var(--gold-2)}
 .sp-bell summary .sp-badge{position:absolute;top:-6px;inset-inline-end:-6px}
 .sp-menu-h{margin:6px 12px 4px;font-weight:600}
 .sp-alert{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0;padding:12px 16px;border:1px solid color-mix(in srgb,var(--red) 35%,transparent);border-radius:12px;background:color-mix(in srgb,var(--red) 9%,var(--surface));color:var(--red-ink)}
-.sp-alert span{flex:1;color:var(--text)}.sp-alert .btn{margin-inline-start:auto}
+.sp-alert span{flex:1;color:var(--text)}.sp-alert-refs{font-style:normal}.sp-alert .btn{margin-inline-start:auto}
 .sp-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .sp-chips{display:flex;gap:8px;flex-wrap:wrap}
 .sp-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface);color:var(--text);font:600 14px/1 inherit;cursor:pointer}
@@ -258,7 +258,7 @@ select.sp-suggest{color:var(--dim);font-style:italic}
   .sp-qcards{padding:8px}.sp-fgrid{gap:10px}
   .sp-drawer{width:100vw}.sp-dhead,.sp-dbody,.sp-dfoot{padding-inline:14px}
   .sp-dfoot{flex-wrap:wrap}.sp-dfoot .sp-saved{flex:1 1 100%}
-  .sp-alert{padding:10px 12px}
+  .sp-alert{padding:10px 12px}.sp-alert-refs{display:none}
 }
 .sp-card>.btn,.sp-gallery>.btn{justify-self:start}
 /* ---------- phase 3: quotes and price requests ---------- */
