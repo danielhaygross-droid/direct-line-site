@@ -165,6 +165,26 @@ try {
   assert.equal(ok(await call('/supplier/orders', 'GET', null, sup)).orders.find(o => o.id === A.id).cancelFeeWhy, 'Already bought, the seller won’t refund');
   assert.ok(!JSON.stringify(ok(await call('/orders/' + A.id + '/messages', 'GET', null, client))).includes('seller won'), 'client never sees the fee reason');
   assert.ok(!JSON.stringify(ok(await call('/orders', 'GET', null, client))).includes('seller won'), 'client order list has no fee reason');
+  // On screen: the supplier sees the reason under the fee in the Cancelled tab; admins in the order history (EN + HE).
+  for (const [lang, w] of [['en', 1440], ['zh', 390]]) {
+    const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('feewhy-' + lang + w + ': ' + e.message));
+    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('[data-tab="cancelled"]');
+    await page.locator('[data-tab="cancelled"]').click(); await page.waitForSelector(`[data-row="${A.id}"]:visible [data-fee-why]`);
+    assert.match(await page.locator(`[data-row="${A.id}"]:visible [data-fee-why]`).innerText(), lang === 'zh' ? /取消费原因：[\s\S]*seller won’t refund/ : /Reason for the fee:[\s\S]*seller won’t refund/, 'Cancelled tab shows the fee reason');
+    await page.locator(`[data-row="${A.id}"]:visible [data-fee-why]`).scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-fee-why.png`) });
+    await ctx.close();
+  }
+  for (const [lang, w] of [['en', 1440], ['he', 390]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 950 }, reducedMotion: 'reduce' }); await ctx.addCookies([{ ...cookieOf(admin), name: 'dl_session' }]);
+    const page = await ctx.newPage(); page.on('pageerror', e => errors.push('ad-feewhy-' + lang + w + ': ' + e.message));
+    await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=orders]');
+    await ui.locator('[data-tab=orders]').click(); await ui.locator('[data-filter=cancelled]').first().click(); await ui.locator(`[data-open-order="${A.id}"]`).first().click();
+    const line = ui.locator('.act-supplier', { hasText: 'seller won’t refund' }).first(); await line.waitFor();
+    assert.match(await line.innerText(), lang === 'he' ? /סיבה[\s\S]*seller won’t refund/ : /Reason[\s\S]*seller won’t refund/, 'admin history shows the fee reason');
+    await line.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-fee-why.png`) });
+    await ctx.close();
+  }
+  console.log('PASS fee reason on screen (supplier Cancelled tab, admin history)');
   const adj = ok(await call('/me', 'GET', null, client)); // client billed the fee as "Cancellation fee" from Direct Line
   const hist = ok(await call('/orders/' + A.id + '/messages', 'GET', null, client));
   assert.ok(!/Ada|supplier/i.test(JSON.stringify(hist.events || [])), 'client history has no supplier');
