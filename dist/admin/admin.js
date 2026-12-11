@@ -756,10 +756,8 @@
     const noTrack = os.filter(o => o.status === 'processing' && !o.trackingNumber), noCost = os.filter(needsCost), revs = os.filter(o => ['open', 'offered'].includes(o.revision?.status)), revProducts = (S.products || []).filter(p => ['open', 'offered'].includes(p.revision?.status));
     const trialSoon = cl.filter(c => c.subscription?.status === 'trial' && c.subscription.trialDaysLeft !== null && c.subscription.trialDaysLeft >= 0 && c.subscription.trialDaysLeft <= 7);
     const rcs = typeof rcWaiting === 'function' ? rcWaiting() : [];
-    const leads = Array(Number(S.ov.newLeads || 0)).fill(0);
     const subDue = cl.filter(c => (c.subscription?.status === 'trial' && c.subscription.trialEnded) || c.subscription?.status === 'overdue');
     return [
-      [leads, `${n(leads, 'website message')} to answer`, 'data-leads-scroll', 'var(--gold)', 'job:leads'],
       [cxReq, `${n(cxReq, 'order')} with a cancel request`, 'data-go-filter="cancellation_requested"', 'var(--red)', 'job:cancelreq'],
       [pending, `${n(pending, 'order')} waiting to be processed`, 'data-go-filter="pending"', 'var(--orange)', 'job:pending'],
       [follow, `${n(follow, 'order')} with unread client messages`, 'data-go-filter="followups"', 'var(--red)', 'job:followups'],
@@ -781,11 +779,9 @@
     // UX pass (18 Nov 2026): "Needs your attention" sits above the summary cards, so the work comes first.
     renderOverviewAttn(todo);
     box.innerHTML = `
-      <section class="card card-pad" data-leads hidden></section>
       <section class="card card-pad mc" data-money-chart></section>
       <section class="card card-pad" data-ledger-overview><p class="muted" style="margin:0">Loading…</p></section>`;
     loadLedgerOverview();
-    loadLeads();
     // Three lines (Erwin, 5 Nov 2026): no "Unpaid orders" (the Not paid yet card explains it), no cancellation fees or refunds
     // (they are in Cancelled orders, all clients, in Clients & payments).
     // Our earnings = client fees + the supplier share on every order that isn't cancelled (16 Nov 2026; before: paid orders
@@ -799,33 +795,7 @@
       { key: 'paid', label: 'Paid', tone: 'var(--mc-teal)', note: 'Payments received from clients' },
       { key: 'earned', label: 'Our earnings', tone: 'var(--mc-blue)', note: 'Client fees on those orders, plus the supplier share on every order that isn’t cancelled' }] });
   }
-  // Website messages (11 Dec 2026): what visitors sent with the contact form on direct-line-supply.com. New ones first;
-  // "Mark answered" after replying by WhatsApp or email. The card hides until the first message ever arrives.
-  async function loadLeads() {
-    const box = $('[data-leads]'); if (!box) return;
-    let d; try { d = await api('/admin/leads'); } catch (ex) { return; }
-    if (!box.isConnected) return;
-    S.leads = d.leads || [];
-    renderLeads();
-  }
-  function renderLeads() {
-    const box = $('[data-leads]'); if (!box) return;
-    const list = S.leads || [];
-    box.hidden = !list.length;
-    const fresh = list.filter(l => !l.handledAt), shown = [...fresh, ...list.filter(l => l.handledAt).slice(0, 5)];
-    const when = s => new Date(s * 1000).toLocaleString(window.DLi18n?.lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    // One-click reply (11 Dec 2026): WhatsApp or email with a greeting already written in the visitor's language.
-    const greet = l => l.lang === 'en' ? `Hi ${l.name}, this is Direct Line. Thanks for your message on our website.` : `היי ${l.name}, כאן Direct Line. תודה על ההודעה שהשארת באתר.`;
-    const isPhone = c => /^[+\d][\d\s()-]{6,}$/.test(c);
-    const reply = l => isPhone(l.contact) ? `<a class="btn btn-sm" href="https://wa.me/${esc(l.contact.replace(/\D/g, ''))}?text=${encodeURIComponent(greet(l))}" target="_blank" rel="noopener">Reply on WhatsApp</a>`
-      : /@/.test(l.contact) ? `<a class="btn btn-sm" href="mailto:${esc(l.contact)}?subject=${encodeURIComponent('Direct Line')}&body=${encodeURIComponent(greet(l))}">Reply by email</a>` : '';
-    const link = c => /^[+\d][\d\s()-]{6,}$/.test(c) ? `<a href="https://wa.me/${esc(c.replace(/\D/g, ''))}" target="_blank" rel="noopener" dir="ltr" data-no-i18n>${esc(c)}</a>` : /@/.test(c) ? `<a href="mailto:${esc(c)}" dir="ltr" data-no-i18n>${esc(c)}</a>` : `<span dir="ltr" data-no-i18n>${esc(c)}</span>`;
-    box.innerHTML = `<h3 class="sec-title">Website messages</h3><p class="muted lead-sub">${fresh.length ? `<span>${fresh.length === 1 ? '1 new message' : fresh.length + ' new messages'}</span> ·` : '<span>No new messages.</span>'} <span>From the contact form on direct-line-supply.com.</span></p>
-      <div class="lead-list">${shown.map(l => `<article class="lead${l.handledAt ? ' done' : ''}" data-lead="${l.id}"><div class="lead-top"><b dir="auto" data-no-i18n>${esc(l.name)}</b>${link(l.contact)}<span class="dim lead-when" data-no-i18n>${when(l.at)} · ${l.lang === 'en' ? 'EN' : 'HE'}</span></div>
-        ${l.store ? `<p class="lead-store" dir="auto" data-no-i18n>${esc(l.store)}</p>` : ''}${l.message ? `<p class="lead-msg" dir="auto" data-no-i18n>${esc(l.message)}</p>` : ''}
-        <div class="lead-act">${l.handledAt ? `<span class="dim"><span>Answered</span> <span data-no-i18n>· ${esc(l.handledBy)}</span></span><button type="button" class="btn btn-sm btn-ghost" data-lead-mark="${l.id}" data-handled="0">Mark as new</button>` : `${reply(l)}<button type="button" class="btn btn-sm btn-ghost" data-lead-mark="${l.id}" data-handled="1">Mark answered</button>`}</div></article>`).join('')}</div>`;
-  }
-  // "Needs your attention" alone, so marking a website message answered updates it without redrawing the charts.
+  // "Needs your attention" alone, so it can be redrawn without the charts.
   function renderOverviewAttn(todo = todoRows()) {
     const attn = $('[data-attn-slot]'); if (attn) attn.innerHTML = `<section class="card card-pad"><h3 class="sec-title">Needs your attention</h3>${todo.length ? `<div class="todo-list">${todo.map(({ n, text, attrs, tone }) => `<button type="button" class="todo" ${attrs} style="--tone:${tone}"><b>${n}</b><span>${esc(text)}</span>${UI.svg(P.chev)}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">All caught up. Nothing is waiting for you.</p>'}</section>`;
   }
@@ -2233,10 +2203,6 @@
   // Clicks inside the side panel (it lives outside #app), plus copy buttons anywhere.
   document.addEventListener('click', async e => {
     const t = e.target, d = UI.getDrawer();
-    // Website messages card (04-overview-tab.js).
-    if (t.closest('[data-leads-scroll]')) { $('[data-leads]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    const lm = t.closest('[data-lead-mark]');
-    if (lm) { lm.disabled = true; try { const r = await api('/admin/leads/' + lm.dataset.leadMark, { method: 'POST', body: { handled: lm.dataset.handled === '1' } }); S.leads = (S.leads || []).map(l => l.id === r.lead.id ? r.lead : l); S.ov.newLeads = S.leads.filter(l => !l.handledAt).length; renderLeads(); renderOverviewAttn(); } catch (ex) { lm.disabled = false; } return; }
     // Receipts from the supplier: send to the client, or send back with a reason.
     const rcA = t.closest('[data-rc-approve]'); if (rcA) { rcA.disabled = true; await receiptAction('/admin/receipts/' + rcA.dataset.rcApprove + '/approve', null, 'Sent to the client. They see it under Payments.'); return; }
     const rcR = t.closest('[data-rc-reject]'); if (rcR && rcR.closest('[data-rc-wait]')) { S.rcReject = Number(rcR.dataset.rcReject); fillClient(clientOf(S.drawer.id), false); $('[data-rc-wait] [data-rc-reject-form] input')?.focus(); return; }
@@ -2501,7 +2467,6 @@
     if (m.type === 'dl-add-admin') openAddAccount('admin');
     if (m.type === 'dl-new-order') { if (S.tab !== 'orders') { S.tab = 'orders'; if (S.ov) renderTab(); } openOrderForm(null, ''); }
     if (m.type === 'dl-set-tab' && ['overview', 'orders', 'clients', 'claims', 'products', 'settings'].includes(m.tab) && m.tab !== S.tab) { S.tab = m.tab; if (S.ov) renderTab(); }
-    if (m.type === 'dl-open-leads') { const go = () => $('[data-leads]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (S.tab !== 'overview') { S.tab = 'overview'; if (S.ov) renderTab(); } setTimeout(go, 400); return; }
     if(m.type==='dl-open-products'){S.tab='products';loadAll().then(renderTab);return;}
     if (m.type === 'dl-open-order') {
       const go = () => { if (S.orders.some(o => o.id === m.id)) openOrder(m.id, m.focus); };

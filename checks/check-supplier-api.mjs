@@ -116,4 +116,7 @@ assert.equal((await call('/me', 'GET', null, pw.cookie)).status, 200);
 ok(await call('/admin/users/' + supId, 'POST', { active: false }, admin));
 assert.equal((await call('/me', 'GET', null, pw.cookie)).status, 401, 'a disabled supplier is signed out');
 assert.equal((await call('/login', 'POST', { username: 'sup-ada', password: 'newsupplierpass' })).status, 401);
-console.log('PASS supplier password change ends old sessions; a disabled login can no longer sign in');
+// The website contact form and its admin box were removed (11 Dec 2026): the old public address stays closed.
+const gone = await route(new Request('http://localhost/api/leads', { method: 'POST', headers: { origin: 'https://direct-line-supply.com', 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Visitor', contact: 'v@example.com' }) }), { db: DB, env });
+assert.equal(gone.status, 404, 'POST /api/leads is gone');
+console.log('PASS supplier password change ends old sessions; a disabled login can no longer sign in; the removed contact form address is 404');
