@@ -80,6 +80,9 @@ try {
     assert.ok(text.includes('Dana Cohen') && text.includes('Etsy: Dana Gifts') && text.includes('Can you help?') && text.includes('mark@example.com'), tag + ': name, store, message, contact shown');
     assert.equal(await card.locator('a[href^="https://wa.me/972501234567"]').count(), 1, tag + ': phone opens WhatsApp');
     assert.equal(await card.locator('a[href="mailto:mark@example.com"]').count(), 1, tag + ': email opens mail');
+    // Phone and email read left to right in Hebrew too (update-tester, 11 Dec: the phone showed reversed).
+    assert.equal(await card.locator('a[href^="https://wa.me/"]').getAttribute('dir'), 'ltr', tag + ': phone ltr');
+    assert.equal(await card.locator('.lead-msg').first().getAttribute('dir'), 'auto', tag + ': message keeps its own direction');
     const attn = ui.locator('[data-attn-slot] [data-leads-scroll]');
     assert.match(await attn.innerText(), lang === 'en' ? /2\s*website messages to answer/ : /2\s*הודעות מהאתר לענות עליהן/, tag + ': attention row');
     assert.match(await card.locator('h3').innerText(), lang === 'en' ? /Website messages/i : /הודעות מהאתר/, tag + ': card title translated');
