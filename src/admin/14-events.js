@@ -133,10 +133,6 @@
   // Clicks inside the side panel (it lives outside #app), plus copy buttons anywhere.
   document.addEventListener('click', async e => {
     const t = e.target, d = UI.getDrawer();
-    // Website messages card (04-overview-tab.js).
-    if (t.closest('[data-leads-scroll]')) { $('[data-leads]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    const lm = t.closest('[data-lead-mark]');
-    if (lm) { lm.disabled = true; try { const r = await api('/admin/leads/' + lm.dataset.leadMark, { method: 'POST', body: { handled: lm.dataset.handled === '1' } }); S.leads = (S.leads || []).map(l => l.id === r.lead.id ? r.lead : l); S.ov.newLeads = S.leads.filter(l => !l.handledAt).length; renderLeads(); renderOverviewAttn(); } catch (ex) { lm.disabled = false; } return; }
     // Receipts from the supplier: send to the client, or send back with a reason.
     const rcA = t.closest('[data-rc-approve]'); if (rcA) { rcA.disabled = true; await receiptAction('/admin/receipts/' + rcA.dataset.rcApprove + '/approve', null, 'Sent to the client. They see it under Payments.'); return; }
     const rcR = t.closest('[data-rc-reject]'); if (rcR && rcR.closest('[data-rc-wait]')) { S.rcReject = Number(rcR.dataset.rcReject); fillClient(clientOf(S.drawer.id), false); $('[data-rc-wait] [data-rc-reject-form] input')?.focus(); return; }
@@ -401,7 +397,6 @@
     if (m.type === 'dl-add-admin') openAddAccount('admin');
     if (m.type === 'dl-new-order') { if (S.tab !== 'orders') { S.tab = 'orders'; if (S.ov) renderTab(); } openOrderForm(null, ''); }
     if (m.type === 'dl-set-tab' && ['overview', 'orders', 'clients', 'claims', 'products', 'settings'].includes(m.tab) && m.tab !== S.tab) { S.tab = m.tab; if (S.ov) renderTab(); }
-    if (m.type === 'dl-open-leads') { const go = () => $('[data-leads]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (S.tab !== 'overview') { S.tab = 'overview'; if (S.ov) renderTab(); } setTimeout(go, 400); return; }
     if(m.type==='dl-open-products'){S.tab='products';loadAll().then(renderTab);return;}
     if (m.type === 'dl-open-order') {
       const go = () => { if (S.orders.some(o => o.id === m.id)) openOrder(m.id, m.focus); };

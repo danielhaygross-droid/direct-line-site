@@ -34,7 +34,6 @@ import { CLAIM_SCHEMA, claims, submitClaim, decideClaim, claimEligibility } from
 import { SUPPLIER_SCHEMA, LEDGER_SCHEMA, supplierSession, routeSupplier, routeSupplierAdmin } from './supplier-portal.mjs';
 import { clientLedgerMonths } from './ledger.mjs';
 import { PAY_REMINDER_SCHEMA, clientReminder, reminderBellRows, sendReminder, remindersFor } from './pay-reminders.mjs';
-import { LEAD_SCHEMA, listLeads, newLeadInfo, markLead } from './leads.mjs';
 import { SUPPLIER_REMINDER_SCHEMA, routeAdminSupplierReminders } from './supplier-reminders.mjs';
 import { RECEIPT_SCHEMA, routeReceiptsAdmin, ISSUER, ISSUER_DETAILS } from './supplier-receipts.mjs';
 
@@ -243,7 +242,7 @@ SCHEMA.push(`CREATE TABLE IF NOT EXISTS payment_edits (
   id SERIAL PRIMARY KEY, payment_id INTEGER NOT NULL REFERENCES client_payments(id), field TEXT NOT NULL,
   old_value TEXT NOT NULL DEFAULT '', new_value TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)`);
 // Which orders each payment is for (payment-orders.mjs).
-SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REVISION_SCHEMA, ...HOLD_SCHEMA, ...PAY_REMINDER_SCHEMA, ...SUPPLIER_REMINDER_SCHEMA, ...LEAD_SCHEMA);
+SCHEMA.push(...PAYMENT_ORDER_SCHEMA, ...BILLING_SCHEMA, ...REFUND_SCHEMA, ...REVISION_SCHEMA, ...HOLD_SCHEMA, ...PAY_REMINDER_SCHEMA, ...SUPPLIER_REMINDER_SCHEMA);
 // Supplier logins (supplier portal phase 1, 14 Nov 2026): the role list gets 'supplier'.
 SCHEMA.push('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check',
   "ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin','client','supplier'))", ...SUPPLIER_SCHEMA);
@@ -1238,15 +1237,6 @@ async function routePortal(request, url, ctx, meta) {
   { const r = await routeSupplierAdmin(request, path, ctx, { adminName: who.name || who.username || 'admin' }); if (r) return r; }
   if (path.startsWith('/admin/supplier-reminders')) { const r = await routeAdminSupplierReminders(request, path, ctx, who); if (r) return r; }
   // Pay reminders (4 Dec 2026): admins see who sent which reminder and send one (optional note) from the client panel.
-  // Website contact form messages (server/leads.mjs, 11 Dec 2026).
-  if (path === '/admin/leads' && method === 'GET') return json({ ok: true, leads: await listLeads(DB) });
-  const leadMark = /^\/admin\/leads\/(\d+)$/.exec(path);
-  if (leadMark && method === 'POST') {
-    const body = await request.json().catch(() => ({}));
-    const a = who.adminId ? await DB.prepare('SELECT display_name, username FROM users WHERE id = ?').bind(who.adminId).first() : null;
-    const lead = await markLead(DB, leadMark[1], body.handled !== false, a?.display_name || a?.username || 'Admin');
-    return lead ? json({ ok: true, lead }) : json({ ok: false, error: 'Not found' }, 404);
-  }
   if (path === '/admin/pay-reminders' && method === 'GET') return json({ ok: true, reminders: await remindersFor(DB, Number(url.searchParams.get('clientId'))) });
   if (path === '/admin/pay-reminders' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
@@ -1363,7 +1353,7 @@ async function routePortal(request, url, ctx, meta) {
     const cancelled = await cancelledTotals(DB, clients), months = await moneyMonths(DB);
     // Supplier receipts waiting for an admin (bell to-do, 7 Dec 2026).
     const receipts = (((await DB.prepare("SELECT r.id, r.client_id, u.display_name FROM supplier_receipts r JOIN users u ON u.id = r.client_id WHERE r.status = 'submitted' AND NOT r.archived ORDER BY r.id").all()).results) || []).map(r => ({ id: Number(r.id), clientId: Number(r.client_id), client: r.display_name, status: 'submitted' }));
-    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, receipts, ...await newLeadInfo(DB), rates: await shippingRatesForAdmin(DB), shipping: await shippingCatalog(DB, { admin: true }), googleSheets: { configured: googleSheetsConfigured(env) } });
+    return json({ ok: true, settings, termsPolicy, totals, clients, admins, suppliers, me, archived, cancelled, months, receipts, rates: await shippingRatesForAdmin(DB), shipping: await shippingCatalog(DB, { admin: true }), googleSheets: { configured: googleSheetsConfigured(env) } });
   }
   // ----- Daniel's stores (dashboard store list) -----
   if (path === '/admin/stores' && method === 'GET') {
