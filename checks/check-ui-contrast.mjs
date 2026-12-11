@@ -41,6 +41,7 @@ const ok = r => { assert.ok(r.status === 200, JSON.stringify(r.data)); return r.
 const store = ok(await call('/client-stores', 'GET', null, client)).stores[0];
 const photo = { filename: 'p.png', data: 'data:image/png;base64,' + (await readFile(new URL('./fixtures/en-1440-light-agreement.png', import.meta.url))).toString('base64') };
 const mk = async ref => ok(await call('/orders', 'POST', { storeId: store.id, orderRef: ref, buyerName: 'Sample Buyer', address1: '1 Sample St', destination: 'US', etsyUrl: 'https://example.com/i', photos: [photo] }, client)).order;
+ok(await call('/admin/users', 'POST', { username: 'lend-to', name: 'Other client', password: 'otherclient1', role: 'client' }, admin));
 await mk('PEND-1');
 const c = await mk('CANC-2');
 ok(await call('/orders/' + c.id + '/request-cancellation', 'POST', { reason: 'Store suspended' }, client));
@@ -70,6 +71,11 @@ const measure = () => {
   const gold = rgba(css.getPropertyValue('--gold'));
   const t = document.createElement('button'); t.className = 'btn btn-primary'; t.textContent = 'x'; document.body.append(t);
   r.primary = ratio(rgba(getComputedStyle(t).color), gold); t.remove();
+  // 11 Dec 2026 live QA: search-box hint text, green/red money numbers on cream cards, the gold step numbers on Home.
+  r.ph = [...document.querySelectorAll('input[placeholder]')].filter(e => e.getClientRects().length).map(e => { const b = bgOf(e); return [e.placeholder.slice(0, 16), ratio(over(rgba(getComputedStyle(e, '::placeholder').color), b), b)]; });
+  { const card = document.createElement('div'); card.style.background = 'var(--surface-2)'; card.innerHTML = '<b class=pos>$3.00</b><b class=neg>-$3.00</b>'; document.body.append(card);
+    r.money = [...card.children].map(e => [e.className, ratio(rgba(getComputedStyle(e).color), bgOf(e))]); card.remove(); }
+  r.steps = [...document.querySelectorAll('[class~="tw:bg-gold"]')].filter(e => e.getClientRects().length && e.textContent.trim()).map(e => [e.textContent.trim(), ratio(rgba(getComputedStyle(e).color), bgOf(e))]);
   r.badges = [...document.querySelectorAll('.badge-new, .icon-btn .count')].filter(e => e.getClientRects().length).map(e => [e.className, ratio(rgba(getComputedStyle(e).color), bgOf(e))]);
   // Every visible piece of text is 12px or more (the wordmark sub-line and chart labels are left out on purpose).
   r.tiny = [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !e.closest('.brand, svg, .bars, .chart'))
@@ -99,8 +105,23 @@ try {
     if (m.primary < 4.5) problems.push(`${tag} gold button text ${m.primary}:1`);
     assert.ok(m.badges.length >= 1, 'unread badge shown');
     for (const [k, v] of m.badges) if (v < 4.5) problems.push(`${tag} badge ${k} ${v}:1`);
+    assert.ok(m.ph.length >= 1, 'a search box with hint text is shown');
+    for (const [k, v] of m.ph) if (v < 4.5) problems.push(`${tag} hint text "${k}" ${v}:1`);
+    for (const [k, v] of m.money) if (v < 4.5) problems.push(`${tag} money .${k} on a card ${v}:1`);
     for (const [k, v] of m.tiny) problems.push(`${tag} text under 12px: ${k} ${v}px`);
     await page.screenshot({ path: path.join(out, `${tag}-orders.png`) });
+    // Home shows its numbered "How it works" steps only while a client has under 3 orders: lend 3 of them to the admin for a moment.
+    const lend = to => DB.prepare(`UPDATE client_orders SET client_id=? WHERE order_ref IN ('PROC-3','SHIP-4','DELV-5')`).bind(to).run();
+    const owner = (await DB.prepare(`SELECT client_id FROM client_orders WHERE order_ref='PEND-1'`).first()).client_id, other = (await DB.prepare(`SELECT id FROM users WHERE username='lend-to'`).first()).id;
+    await lend(other);
+    await page.goto(`${base}/portal/?lang=${lang}#/home`); await page.reload(); await page.waitForTimeout(900);
+    await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await page.waitForTimeout(300);
+    { const h = await page.evaluate(measure); assert.ok(h.steps.length >= 3, `${tag}: Home step numbers shown (${h.steps.length})`);
+      for (const [k, v] of h.steps) if (v < 4.5) problems.push(`${tag} Home step number ${k} ${v}:1`); }
+    await lend(owner);
+    await page.screenshot({ path: path.join(out, `${tag}-home.png`) });
+    await page.goto(`${base}/portal/?lang=${lang}#/orders`); await page.waitForSelector('.st'); await page.waitForTimeout(500);
+    await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await page.waitForTimeout(300);
     await page.locator('[data-open-order]').first().click(); await page.waitForTimeout(700);
     const d = await page.evaluate(measure); assert.ok(d.pills.length >= 1, 'order panel open');
     for (const [k, v] of d.tiny) problems.push(`${tag} order panel text under 12px: ${k} ${v}px`);
@@ -120,5 +141,5 @@ try {
   }
   for (const p of problems) console.log('FAIL', p);
   assert.equal(problems.length, 0, problems.length + ' readability / tap-size problems');
-  console.log('PASS pills, badges, gold button, focus ring and field borders meet contrast (light + dark); no text under 12px; phone fields 16px and taps 44px (en/he, 1440/390)');
+  console.log('PASS pills, badges, gold button, focus ring, field borders, search hint text, money numbers and Home step numbers meet contrast (light + dark); no text under 12px; phone fields 16px and taps 44px (en/he, 1440/390)');
 } finally { await browser.close(); await new Promise(r => server.close(r)); await pg.close(); }
