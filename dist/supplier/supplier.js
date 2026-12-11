@@ -520,7 +520,7 @@
       if (f.noCost && o.cells.cost !== '') return false;
       if (f.paid && o.clientPaid !== f.paid) return false;
       return true;
-    });
+    }).sort((a, b) => (S.tab === 'cxreq' ? (a.cancelReply ? 1 : 0) - (b.cancelReply ? 1 : 0) : 0));
   }
   // The courier Ada picked last (UX pass, 18 Nov 2026): shown in empty courier boxes and saved with the tracking number.
   const LAST_COURIER = 'dl_supplier_last_courier';
@@ -560,7 +560,7 @@
   const paidTag = o => (o.status === 'cancelled' || o.clientPaid === 'no_bill' || !PAID[o.clientPaid] ? '' : ` <span class="sp-tag ${PAID[o.clientPaid][1]}" data-paid="${o.clientPaid}">${t(PAID[o.clientPaid][0])}</span>`);
   // New orders wait for Accept (25 Nov 2026): the order moves to Processing, the client and admin see it.
   const acceptBtn = o => (o.status === 'pending' ? ` <button type="button" class="btn btn-sm btn-primary sp-accept" data-accept="${o.id}">${t('Accept')}</button>` : '');
-  const orderHead = o => `<span class="sp-oh1"><button type="button" class="sp-ref" data-open="${o.id}">${esc(o.ref)}${ICON.next}</button>${o.status === 'pending' ? acceptBtn(o) : isNew(o) ? ` <span class="sp-tag gold">${t('New')}</span>` : ''}</span>${paidTag(o)}
+  const orderHead = o => `<span class="sp-oh1"><button type="button" class="sp-ref" data-open="${o.id}">${esc(o.ref)}${ICON.next}</button>${o.status === 'pending' ? acceptBtn(o) : isNew(o) && !o.cancelRequested ? ` <span class="sp-tag gold">${t('New')}</span>` : ''}</span>${paidTag(o)}
     <small>${esc(o.client)}${o.shop ? ' · ' + esc(o.shop) : ''} · <span class="nw">${esc(fmtDay(o.createdAt))}</span></small>${savedLine(o)}`;
   const cancelNote = o => (S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t(o.cancelReply ? 'Don’t buy or ship it. Wait for Direct Line.' : 'Don’t buy or ship it. Open the order to answer.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
   function rowHTML(o) {
@@ -604,7 +604,7 @@
     return `<div class="sp-head"><div><h1>${t('Orders')}</h1><p class="sp-intro">${t('Newest first. Type in the gold columns: each change saves by itself.')}</p></div>
         <div class="sp-head-a">${Q.orders.some(o => o.status === 'pending') ? `<button type="button" class="btn btn-primary" data-accept-all>${t('Accept all new')} (${Q.orders.filter(o => o.status === 'pending').length})</button>` : ''}<button type="button" class="btn" data-export-orders>${t('Export to Excel')}</button></div></div>
       ${notifyBannerHTML()}
-      ${req.length ? `<div class="sp-alert"><b>${req.length} ${t(req.length === 1 ? 'cancel request' : 'cancel requests')}</b><span>${req.slice(0, 4).map(o => esc(o.ref)).join(', ')}${req.length > 4 ? '…' : ''}: ${t('Don’t buy or ship them. Open each one to accept the cancel or say why it can’t be cancelled.')}</span>${S.tab === 'cxreq' ? '' : `<button type="button" class="btn btn-sm" data-cxreq>${t('Open them')}</button>`}</div>` : ''}
+      ${req.length ? `<div class="sp-alert"><b>${req.length} ${t(req.length === 1 ? 'cancel request' : 'cancel requests')}</b><span><i class="sp-alert-refs">${req.slice(0, 4).map(o => esc(o.ref)).join(', ')}${req.length > 4 ? '…' : ''}: </i>${t('Don’t buy or ship them. Open each one to accept the cancel or say why it can’t be cancelled.')}</span>${S.tab === 'cxreq' ? '' : `<button type="button" class="btn btn-sm" data-cxreq>${t('Open them')}</button>`}</div>` : ''}
       <div class="sp-bar"><div class="sp-chips">${tabs}</div>
         <div class="sp-tools">${period}<label class="sp-search"><input type="search" data-q value="${esc(S.q || '')}" placeholder="${esc(t('Order, shop or tracking'))}" aria-label="${esc(t('Order number, shop, product or tracking'))}"></label>
           <button type="button" class="btn" data-filters aria-expanded="${!!S.showFilters}">${t('Filters')}${f.client || f.country || f.noCost || f.paid ? ' •' : ''}</button></div></div>
@@ -882,6 +882,7 @@
         if (S.queue?.orders.some(o => o.id === id)) openDrawer(id, true); else { S.openAfter = id; backHere(); location.hash = 'orders'; } })();
       return;
     }
+    if (kind === 'cancel' && S.queue?.orders.some(o => o.id === id && o.cancelRequested)) { S.tab = 'cxreq'; S.pinned.clear(); if (location.hash === '#orders' && S.page === 'orders') rerenderOrders(); }
     if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { backHere(); location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
     if (location.hash !== '#' + page) location.hash = page;
   }

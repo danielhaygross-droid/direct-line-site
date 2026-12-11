@@ -95,6 +95,7 @@ try {
     await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-bell summary');
     await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${id}"]`).click();
     await page.waitForSelector('#sp-drawer .sp-cxl [data-cxl-ok]');
+    assert.equal(await page.locator('[data-tab="cxreq"]').getAttribute('aria-pressed'), 'true', 'bell opens the Cancel requests tab behind the order');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
     assert.match(await page.locator('[data-cxl-low]').innerText(), lang === 'zh' ? /尽量降低取消费/ : /as low as possible/, 'asks to keep the fee low');
     await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-cancel-box.png`) });
@@ -135,9 +136,12 @@ try {
     assert.equal(await page.locator('[data-tab="new"]').getAttribute('aria-pressed'), 'false', 'other tabs off');
     assert.equal(await page.locator('.sp-alert [data-cxreq]').count(), 0, 'no button while on the tab');
     const rows = await page.locator('[data-row]:visible').evaluateAll(els => els.map(e => Number(e.dataset.row)));
-    assert.deepEqual(rows.sort(), [B.id, C.id].sort(), 'only the open requests');
+    assert.deepEqual([...rows].sort(), [B.id, C.id].sort(), 'only the open requests');
     assert.match(await page.locator(`[data-row="${C.id}"]:visible .sp-warn`).innerText(), lang === 'zh' ? /请打开订单回复/ : /Open the order to answer/, 'unanswered row: open to answer');
     assert.match(await page.locator(`[data-row="${B.id}"]:visible .sp-warn`).innerText(), lang === 'zh' ? /请等 Direct Line/ : /Wait for Direct Line/, 'answered row: wait');
+    assert.deepEqual(rows, [C.id, B.id], 'unanswered request first');
+    assert.equal(await page.locator(`[data-row="${C.id}"]:visible .sp-tag.gold`).count(), 0, 'no New tag on a cancel request');
+    assert.equal(await page.locator('.sp-alert-refs').isVisible(), w >= 700, 'order numbers in the banner only on wide screens');
     if (w === 1440) assert.match(await page.locator('.sp-q thead').innerText(), lang === 'zh' ? /取消费/ : /Cancellation fee/i, 'fee column on the tab');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
     await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-cxreq-tab.png`) });
@@ -169,6 +173,10 @@ try {
       assert.match(await ui.locator('[data-cxw-refused]').innerText(), /Supplier can’t cancel: Already shipped/, 'cancel window shows the refusal');
       await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-cancel-window-refused.png`) });
       await ui.locator('[data-cw-close]').first().click(); await ui.waitForSelector('[data-cxw-refused]', { state: 'detached' });
+      // 11 Dec 2026: "Next cancel request" walks through the open requests without closing the panel.
+      assert.match(await ui.locator('.drawer:not(.drawer-ghost) .cancel-row [data-next-cancel]').innerText(), /Next cancel request\s*\(1\)/, 'next button with the count of the others');
+      await ui.locator('.drawer:not(.drawer-ghost) .cancel-row [data-next-cancel]').click(); await ui.waitForSelector('.drawer:not(.drawer-ghost) .cancel-row [data-remind-supplier="CX-300"]');
+      await ui.locator('.drawer:not(.drawer-ghost) .cancel-row [data-next-cancel]').click(); await ui.waitForSelector('.drawer:not(.drawer-ghost) .cancel-row [data-remind-supplier="CX-200"]');
       await ui.locator('.cancel-row [data-remind-supplier]').click(); await ui.waitForSelector('dialog.srw [data-sr-list] ul, dialog.srw [data-sr-list] p');
       assert.equal(await ui.locator('dialog.srw [name=orders]').inputValue(), 'CX-200', 'order number filled in');
       await ui.locator('dialog.srw textarea').fill('Please tell us when you can cancel this one.');

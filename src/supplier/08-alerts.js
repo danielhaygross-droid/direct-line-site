@@ -112,6 +112,7 @@
         if (S.queue?.orders.some(o => o.id === id)) openDrawer(id, true); else { S.openAfter = id; backHere(); location.hash = 'orders'; } })();
       return;
     }
+    if (kind === 'cancel' && S.queue?.orders.some(o => o.id === id && o.cancelRequested)) { S.tab = 'cxreq'; S.pinned.clear(); if (location.hash === '#orders' && S.page === 'orders') rerenderOrders(); }
     if (isOrder) { S.openAfter = id; if (location.hash !== '#orders') { backHere(); location.hash = 'orders'; return; } if (S.queue?.orders.some(o => o.id === id)) { S.openAfter = null; openDrawer(id); } else load(); return; }
     if (location.hash !== '#' + page) location.hash = page;
   }
