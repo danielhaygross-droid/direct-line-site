@@ -78,10 +78,16 @@ try {
     assert.equal(await card.locator('[data-lead]').count(), 2, tag + ': both messages listed');
     const text = await card.innerText();
     assert.ok(text.includes('Dana Cohen') && text.includes('Etsy: Dana Gifts') && text.includes('Can you help?') && text.includes('mark@example.com'), tag + ': name, store, message, contact shown');
-    assert.equal(await card.locator('a[href^="https://wa.me/972501234567"]').count(), 1, tag + ': phone opens WhatsApp');
-    assert.equal(await card.locator('a[href="mailto:mark@example.com"]').count(), 1, tag + ': email opens mail');
+    assert.equal(await card.locator('a[href^="https://wa.me/972501234567"]:not(.btn)').count(), 1, tag + ': phone opens WhatsApp');
+    assert.equal(await card.locator('a[href="mailto:mark@example.com"]:not(.btn)').count(), 1, tag + ': email opens mail');
+    // One-click reply with a greeting in the visitor's language (Dana wrote in Hebrew, Mark in English).
+    const wa = await card.locator('[data-lead] a.btn[href*="wa.me/972501234567?text="]').getAttribute('href');
+    assert.ok(decodeURIComponent(wa).includes('היי Dana Cohen'), tag + ': Hebrew greeting ' + wa);
+    const em = await card.locator('[data-lead] a.btn[href^="mailto:mark@example.com?"]').getAttribute('href');
+    assert.ok(decodeURIComponent(em).includes('Hi Mark Lee, this is Direct Line'), tag + ': English greeting');
+    assert.match(await card.locator('[data-lead] a.btn').first().innerText(), lang === 'en' ? /Reply (on WhatsApp|by email)/ : /לענות (בוואטסאפ|במייל)/, tag + ': reply label');
     // Phone and email read left to right in Hebrew too (update-tester, 11 Dec: the phone showed reversed).
-    assert.equal(await card.locator('a[href^="https://wa.me/"]').getAttribute('dir'), 'ltr', tag + ': phone ltr');
+    assert.equal(await card.locator('a[href^="https://wa.me/"]:not(.btn)').getAttribute('dir'), 'ltr', tag + ': phone ltr');
     assert.equal(await card.locator('.lead-msg').first().getAttribute('dir'), 'auto', tag + ': message keeps its own direction');
     const attn = ui.locator('[data-attn-slot] [data-leads-scroll]');
     assert.match(await attn.innerText(), lang === 'en' ? /2\s*website messages to answer/ : /2\s*הודעות מהאתר לענות עליהן/, tag + ': attention row');
