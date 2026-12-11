@@ -100,7 +100,9 @@ try {
     assert.match(await page.locator('[data-cxl-low]').innerText(), lang === 'zh' ? /尽量降低取消费/ : /as low as possible/, 'asks to keep the fee low');
     await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-cancel-box.png`) });
     if (act) {
-      await page.locator('[data-cxl-fee]').fill('4.50'); await page.locator('[data-cxl-ok]').click();
+      await page.locator('[data-cxl-fee]').fill('4.50');
+      // 11 Dec 2026: an optional reason for the fee.
+      await page.locator('[data-cxl-feewhy]').fill('Already bought, the seller won’t refund'); await page.locator('[data-cxl-ok]').click();
       await page.waitForSelector('#sp-drawer .sp-cxl', { state: 'detached' });
       await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-after-accept.png`) });
     } else if (lang === 'zh' && w === 390) {
@@ -114,7 +116,7 @@ try {
       await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${B.id}"]`).click();
       await page.waitForSelector('#sp-drawer .sp-cxl-reply'); assert.match(await page.locator('.sp-cxl-reply').innerText(), /Already shipped/);
       // 10 Dec 2026: the list row says it was answered, so 35 requests at once are not answered twice.
-      assert.match(await page.locator(`[data-row="${B.id}"] [data-cxl-replied]`).first().innerText(), lang === 'zh' ? /无法取消/ : /can’t be cancelled/, 'row shows the reply');
+      assert.match(await page.locator(`[data-row="${B.id}"] [data-cxl-replied]`).first().innerText(), lang === 'zh' ? /无法取消/ : /Can’t cancel/, 'row shows the reply');
       assert.equal(await page.locator(`[data-row="${C.id}"] [data-cxl-replied]`).count(), 0, 'unanswered row has no reply tag');
       await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-replied.png`) });
     }
@@ -137,14 +139,20 @@ try {
     assert.equal(await page.locator('.sp-alert [data-cxreq]').count(), 0, 'no button while on the tab');
     const rows = await page.locator('[data-row]:visible').evaluateAll(els => els.map(e => Number(e.dataset.row)));
     assert.deepEqual([...rows].sort(), [B.id, C.id].sort(), 'only the open requests');
-    assert.match(await page.locator(`[data-row="${C.id}"]:visible .sp-warn`).innerText(), lang === 'zh' ? /请打开订单回复/ : /Open the order to answer/, 'unanswered row: open to answer');
-    assert.match(await page.locator(`[data-row="${B.id}"]:visible .sp-warn`).innerText(), lang === 'zh' ? /请等 Direct Line/ : /Wait for Direct Line/, 'answered row: wait');
+    // 11 Dec 2026: an Answer column instead of the help line in every row; no tracking / cost per product / domestic boxes.
+    assert.equal(await page.locator('[data-row]:visible .sp-warn').count(), 0, 'no help line in the rows');
+    assert.match(await page.locator(`[data-row="${C.id}"]:visible`).innerText(), lang === 'zh' ? /未回复[\s\S]*回复/ : /Not answered[\s\S]*Answer/, 'unanswered row: Not answered + Answer button');
+    assert.match(await page.locator(`[data-row="${B.id}"]:visible .sp-ans`).innerText(), /Already shipped to the warehouse/, 'answered row shows the reason');
+    assert.match(await page.locator(`[data-row="${B.id}"]:visible [data-cxl-replied]`).innerText(), lang === 'zh' ? /无法取消/ : /Can’t cancel/, 'answered row: Can’t cancel');
+    for (const k of ['tracking', 'domestic', 'itemCosts', 'ship', 'courier']) assert.equal(await page.locator(`[data-row]:visible [data-f="${k}"]`).count(), 0, 'no ' + k + ' box on the tab');
+    if (w === 1440) { const h = await page.locator('.sp-q thead').innerText(); assert.match(h, lang === 'zh' ? /回复/ : /Answer/i, 'Answer column'); assert.doesNotMatch(h, lang === 'zh' ? /物流单号|单价/ : /Tracking|Cost per product|Domestic/i, 'no tracking or cost per product columns'); }
     assert.deepEqual(rows, [C.id, B.id], 'unanswered request first');
     assert.equal(await page.locator(`[data-row="${C.id}"]:visible .sp-tag.gold`).count(), 0, 'no New tag on a cancel request');
     assert.equal(await page.locator('.sp-alert-refs').isVisible(), w >= 700, 'order numbers in the banner only on wide screens');
     if (w === 1440) assert.match(await page.locator('.sp-q thead').innerText(), lang === 'zh' ? /取消费/ : /Cancellation fee/i, 'fee column on the tab');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
     await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-cxreq-tab.png`) });
+    if (lang === 'en') { await page.locator(`[data-row="${C.id}"]:visible .sp-ocard-ans [data-open], [data-row="${C.id}"]:visible td.ans [data-open]`).first().click(); await page.waitForSelector('#sp-drawer .sp-cxl [data-cxl-feewhy]'); await page.evaluate(() => document.querySelector('#sp-drawer [data-close]')?.click()); await page.waitForTimeout(300); }
     await page.locator('[data-tab="all"]').click(); await page.waitForTimeout(200);
     assert.equal(await page.locator('[data-tab="cxreq"]').getAttribute('aria-pressed'), 'false', 'back to All');
     assert.equal(await page.locator('.sp-alert [data-cxreq]').count(), 1, 'button back');
@@ -152,6 +160,11 @@ try {
   }
   const a1 = await order(A.id);
   assert.equal(a1.status, 'cancelled', 'accepted -> cancelled'); assert.equal(a1.supplierCancelFee, 4.5);
+  // The fee reason: admins see it (bell feed), the supplier sees it on the cancelled order, the client never does.
+  assert.ok(JSON.stringify(ok(await call('/admin/notifications', 'GET', null, admin))).includes('the seller won’t refund'), 'admin feed has the fee reason');
+  assert.equal(ok(await call('/supplier/orders', 'GET', null, sup)).orders.find(o => o.id === A.id).cancelFeeWhy, 'Already bought, the seller won’t refund');
+  assert.ok(!JSON.stringify(ok(await call('/orders/' + A.id + '/messages', 'GET', null, client))).includes('seller won'), 'client never sees the fee reason');
+  assert.ok(!JSON.stringify(ok(await call('/orders', 'GET', null, client))).includes('seller won'), 'client order list has no fee reason');
   const adj = ok(await call('/me', 'GET', null, client)); // client billed the fee as "Cancellation fee" from Direct Line
   const hist = ok(await call('/orders/' + A.id + '/messages', 'GET', null, client));
   assert.ok(!/Ada|supplier/i.test(JSON.stringify(hist.events || [])), 'client history has no supplier');
