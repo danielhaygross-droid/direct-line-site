@@ -18,6 +18,7 @@
 .help{padding:14px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);font-size:13px;color:var(--muted)}
 .help b{display:block;margin-bottom:4px;color:var(--text);font-size:13.5px}
 .help a{color:var(--gold-2);font-weight:600;text-decoration:none}[data-theme=dark] .help a{color:var(--gold)}
+.help a::after{content:" \2192"}[dir=rtl] .help a::after{content:"\2190 "}
 .me{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:var(--surface-2)}
 .avatar{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px;background:linear-gradient(145deg,var(--navy),var(--navy-2));color:#f5eedd;font:700 14px var(--mono)}
 .me div{display:grid;min-width:0}.me b{color:var(--text);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.me small{color:var(--muted);font-size:12px}
