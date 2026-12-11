@@ -15,6 +15,7 @@ import { syncFileStorage } from '../server/file-storage.mjs';
 import { runBackup } from '../server/backup.mjs';
 import { pollSupplierSheet, supplierSheetQuickLook, rememberSupplierSheet } from '../server/supplier-sheet.mjs';
 import { retryPendingGoogleSheetOrders } from '../server/google-sheets.mjs';
+import { saveLead, leadCors } from '../server/leads.mjs';
 
 const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 const DB = databaseUrl ? createD1(databaseUrl, undefined, PORTAL_SCHEMA) : undefined;
@@ -68,6 +69,16 @@ export async function route(request, { db = DB, env: baseEnv = process.env } = {
   const path = url.pathname;
 
   try {
+    // The website's contact form (direct-line-supply.com, no sign-in): server/leads.mjs. LEAD_EXTRA_ORIGINS (comma list) adds
+    // origins for previews and checks.
+    if (path === '/api/leads') {
+      const cors = leadCors(request, String(env.LEAD_EXTRA_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean));
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+      if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed' }, 405, cors);
+      if (!db) return json({ ok: false, error: 'unavailable' }, 503, cors);
+      const saved = await saveLead(db, request, await request.json().catch(() => null));
+      return json(saved.body, saved.status, cors);
+    }
     if (CRON_JOBS[path]) {
       if (!cronAuthorized(request, env.CRON_SECRET)) return json({ ok: false, error: 'Unauthorized' }, 401);
       const result = await CRON_JOBS[path](db, env);
@@ -134,3 +145,4 @@ export const GET = handle;
 export const POST = handle;
 export const PUT = handle;
 export const DELETE = handle;
+export const OPTIONS = handle;

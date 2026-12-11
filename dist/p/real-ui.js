@@ -113,6 +113,10 @@
     if (unpaid.length) list.push({ id: 'todo-supplier-unpaid', sig: unpaid.map(o => o.orderNumber).join(','), icon: 'money', tone: 'orange', view: 'profit',
       title: L(`${unpaid.length} order${unpaid.length > 1 ? 's' : ''} unpaid to the supplier`, `${unpaid.length} הזמנות שלא שולמו לספק`), text: money(unpaid.reduce((t, o) => t + Number(o.supplierCost || 0) * Number(o.quantity || 1), 0)) });
     if (portal?.clients) {
+      // Website contact form (11 Dec 2026): new messages wait in Overview > Website messages until marked answered.
+      if (portal.newLeads > 0) list.push({ id: 'todo-website-leads', sig: portal.newLeads + ':' + portal.newLeadsAt, icon: 'message', tone: 'gold', view: 'website-leads',
+        title: L(portal.newLeads > 1 ? `${portal.newLeads} new messages from the website` : 'New message from the website', portal.newLeads > 1 ? `${portal.newLeads} הודעות חדשות מהאתר` : 'הודעה חדשה מהאתר'),
+        text: L('From the contact form · answer by WhatsApp or email', 'מטופס יצירת הקשר · לענות בוואטסאפ או במייל') });
       // A client sent a bank transfer confirmation (Erwin, 5 Nov 2026: "it didn't notify the admin"): check it, then
       // record the payment from the client's Payments. Unread again whenever a new one arrives.
       const sent = portal.clients.filter(c => c.pendingTransfers > 0), nSent = sent.reduce((t, c) => t + c.pendingTransfers, 0);
@@ -204,6 +208,7 @@
   }
   function openItem(n) {
     if (n.view === 'client-payments') { document.querySelector('.nav-item[data-client-tab="clients"]')?.click(); if (n.clientId) sendToAdminView({ type: 'dl-open-client', id: n.clientId, tab: 'payments' }); return; }
+    if (n.view === 'website-leads') { document.querySelector('.nav-item[data-client-tab="overview"]')?.click(); sendToAdminView({ type: 'dl-open-leads' }); return; }
     if(n.view==='client-products'){document.getElementById('nav-client-orders')?.click();sendToAdminView({type:'dl-open-products'});return;}
     if (n.orderId || n.view === 'client-orders') {
       document.getElementById('nav-client-orders')?.click();

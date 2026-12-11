@@ -7,8 +7,10 @@
     const noTrack = os.filter(o => o.status === 'processing' && !o.trackingNumber), noCost = os.filter(needsCost), revs = os.filter(o => ['open', 'offered'].includes(o.revision?.status)), revProducts = (S.products || []).filter(p => ['open', 'offered'].includes(p.revision?.status));
     const trialSoon = cl.filter(c => c.subscription?.status === 'trial' && c.subscription.trialDaysLeft !== null && c.subscription.trialDaysLeft >= 0 && c.subscription.trialDaysLeft <= 7);
     const rcs = typeof rcWaiting === 'function' ? rcWaiting() : [];
+    const leads = Array(Number(S.ov.newLeads || 0)).fill(0);
     const subDue = cl.filter(c => (c.subscription?.status === 'trial' && c.subscription.trialEnded) || c.subscription?.status === 'overdue');
     return [
+      [leads, `${n(leads, 'website message')} to answer`, 'data-leads-scroll', 'var(--gold)', 'job:leads'],
       [cxReq, `${n(cxReq, 'order')} with a cancel request`, 'data-go-filter="cancellation_requested"', 'var(--red)', 'job:cancelreq'],
       [pending, `${n(pending, 'order')} waiting to be processed`, 'data-go-filter="pending"', 'var(--orange)', 'job:pending'],
       [follow, `${n(follow, 'order')} with unread client messages`, 'data-go-filter="followups"', 'var(--red)', 'job:followups'],
@@ -28,11 +30,13 @@
     const box = $('[data-overview]'); if (!box) return;
     const todo = todoRows();
     // UX pass (18 Nov 2026): "Needs your attention" sits above the summary cards, so the work comes first.
-    const attn = $('[data-attn-slot]'); if (attn) attn.innerHTML = `<section class="card card-pad"><h3 class="sec-title">Needs your attention</h3>${todo.length ? `<div class="todo-list">${todo.map(({ n, text, attrs, tone }) => `<button type="button" class="todo" ${attrs} style="--tone:${tone}"><b>${n}</b><span>${esc(text)}</span>${UI.svg(P.chev)}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">All caught up. Nothing is waiting for you.</p>'}</section>`;
+    renderOverviewAttn(todo);
     box.innerHTML = `
+      <section class="card card-pad" data-leads hidden></section>
       <section class="card card-pad mc" data-money-chart></section>
       <section class="card card-pad" data-ledger-overview><p class="muted" style="margin:0">Loading…</p></section>`;
     loadLedgerOverview();
+    loadLeads();
     // Three lines (Erwin, 5 Nov 2026): no "Unpaid orders" (the Not paid yet card explains it), no cancellation fees or refunds
     // (they are in Cancelled orders, all clients, in Clients & payments).
     // Our earnings = client fees + the supplier share on every order that isn't cancelled (16 Nov 2026; before: paid orders
@@ -45,6 +49,31 @@
       { key: 'billed', label: 'Billed', tone: 'var(--mc-gold)', note: 'What clients were billed: their orders (cancelled orders not counted) plus cancellation fees' },
       { key: 'paid', label: 'Paid', tone: 'var(--mc-teal)', note: 'Payments received from clients' },
       { key: 'earned', label: 'Our earnings', tone: 'var(--mc-blue)', note: 'Client fees on those orders, plus the supplier share on every order that isn’t cancelled' }] });
+  }
+  // Website messages (11 Dec 2026): what visitors sent with the contact form on direct-line-supply.com. New ones first;
+  // "Mark answered" after replying by WhatsApp or email. The card hides until the first message ever arrives.
+  async function loadLeads() {
+    const box = $('[data-leads]'); if (!box) return;
+    let d; try { d = await api('/admin/leads'); } catch (ex) { return; }
+    if (!box.isConnected) return;
+    S.leads = d.leads || [];
+    renderLeads();
+  }
+  function renderLeads() {
+    const box = $('[data-leads]'); if (!box) return;
+    const list = S.leads || [];
+    box.hidden = !list.length;
+    const fresh = list.filter(l => !l.handledAt), shown = [...fresh, ...list.filter(l => l.handledAt).slice(0, 5)];
+    const when = s => new Date(s * 1000).toLocaleString(window.DLi18n?.lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const link = c => /^[+\d][\d\s()-]{6,}$/.test(c) ? `<a href="https://wa.me/${esc(c.replace(/\D/g, ''))}" target="_blank" rel="noopener" data-no-i18n>${esc(c)}</a>` : /@/.test(c) ? `<a href="mailto:${esc(c)}" data-no-i18n>${esc(c)}</a>` : `<span data-no-i18n>${esc(c)}</span>`;
+    box.innerHTML = `<h3 class="sec-title">Website messages</h3><p class="muted lead-sub">${fresh.length ? `<span>${fresh.length === 1 ? '1 new message' : fresh.length + ' new messages'}</span>` : '<span>No new messages.</span>'} <span>From the contact form on direct-line-supply.com.</span></p>
+      <div class="lead-list">${shown.map(l => `<article class="lead${l.handledAt ? ' done' : ''}" data-lead="${l.id}"><div class="lead-top"><b data-no-i18n>${esc(l.name)}</b>${link(l.contact)}<span class="dim lead-when" data-no-i18n>${when(l.at)} · ${l.lang === 'en' ? 'EN' : 'HE'}</span></div>
+        ${l.store ? `<p class="lead-store" data-no-i18n>${esc(l.store)}</p>` : ''}${l.message ? `<p class="lead-msg" data-no-i18n>${esc(l.message)}</p>` : ''}
+        <div class="lead-act">${l.handledAt ? `<span class="dim"><span>Answered</span> <span data-no-i18n>· ${esc(l.handledBy)}</span></span><button type="button" class="btn btn-sm btn-ghost" data-lead-mark="${l.id}" data-handled="0">Mark as new</button>` : `<button type="button" class="btn btn-sm" data-lead-mark="${l.id}" data-handled="1">Mark answered</button>`}</div></article>`).join('')}</div>`;
+  }
+  // "Needs your attention" alone, so marking a website message answered updates it without redrawing the charts.
+  function renderOverviewAttn(todo = todoRows()) {
+    const attn = $('[data-attn-slot]'); if (attn) attn.innerHTML = `<section class="card card-pad"><h3 class="sec-title">Needs your attention</h3>${todo.length ? `<div class="todo-list">${todo.map(({ n, text, attrs, tone }) => `<button type="button" class="todo" ${attrs} style="--tone:${tone}"><b>${n}</b><span>${esc(text)}</span>${UI.svg(P.chev)}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">All caught up. Nothing is waiting for you.</p>'}</section>`;
   }
   // The one ledger on the Overview (9 Dec 2026, server/ledger.mjs): our profit by month (admins only), what the supplier owes
   // us vs what it paid (with its latest payments and the months each paid), and all clients' billed / paid / still owed.
