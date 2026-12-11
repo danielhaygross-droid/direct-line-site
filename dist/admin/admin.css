@@ -17,14 +17,14 @@ html.embed .adm{width:100%;max-width:none;padding:28px 32px 40px}
 .bar-r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bar select{min-height:40px;padding:0 12px;border:1px solid var(--line-2);border-radius:11px;background:var(--surface);font-size:14px}
 .bar .search{width:min(280px,100%)}
-.chip.alert{border-color:color-mix(in srgb,var(--red) 50%,transparent);color:var(--red)}
+.chip.alert{border-color:color-mix(in srgb,var(--red) 50%,transparent);color:var(--red-ink)}
 .chip.fresh{border-color:color-mix(in srgb,var(--gold) 60%,transparent);color:var(--gold-2)}.chip.fresh.on{background:var(--gold);border-color:var(--gold);color:#fff}.chip.fresh.on span{color:#fff}.chip.alert.on{background:var(--red);border-color:var(--red);color:#fff}.chip.alert.on span{color:#fff}
 .who{display:flex;align-items:center;gap:10px;min-width:0}
 .ava{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--gold-2);font:700 12px var(--mono)}
 [data-theme=dark] .ava{color:var(--gold)}
 .who b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who small{display:block;color:var(--dim);font-size:12.5px}
-.unread-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red);font-size:12px;font-weight:700;white-space:nowrap}
+.unread-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red-ink);font-size:12px;font-weight:700;white-space:nowrap}
 .unread-pill svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
 .msgs{display:inline-flex;align-items:center;gap:5px;color:var(--dim);font-size:13px}
 .msgs svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
@@ -78,7 +78,7 @@ html.embed .adm{width:100%;max-width:none;padding:28px 32px 40px}
 .todo b{min-width:28px;font:700 18px var(--mono);color:var(--tone)}
 .todo span{flex:1}
 .todo svg{width:16px;height:16px;fill:none;stroke:var(--dim);stroke-width:2}
-.neg{color:var(--red)}
+.neg{color:var(--red-ink)}
 @media(max-width:1000px){.ovw-grid{grid-template-columns:minmax(0,1fr)}}
 .sub-cell .sub-when{display:block;margin-top:3px;font-size:12px}
 .sub-cell .st{text-transform:none}
@@ -165,7 +165,7 @@ details.fold>summary small{margin-inline-start:auto}details.fold>summary:has(sma
 .pay-cards{display:grid;gap:12px}.pay-cards-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px}.pay-cards-head .sec-title{margin:0}.pay-cards-head small{color:var(--muted);font-weight:500;margin-inline-start:4px}
 .pay-card{padding:16px 18px}.pay-card.open{border-color:color-mix(in srgb,var(--gold) 55%,var(--line));box-shadow:var(--shadow-sm)}.pay-card.archived{opacity:.65}
 .pay-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
-.pay-main{display:grid;gap:2px;min-width:0}.pay-amt{font-size:22px;color:var(--mint)}.pay-main small{color:var(--muted);font-size:13px}
+.pay-main{display:grid;gap:2px;min-width:0}.pay-amt{font-size:22px;color:var(--mint-ink)}.pay-main small{color:var(--muted);font-size:13px}
 .pay-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .pay-line{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;align-items:start;padding:9px 0;border-top:1px solid var(--line)}
 .pay-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding-top:3px}
@@ -180,7 +180,7 @@ details.fold>summary small{margin-inline-start:auto}details.fold>summary:has(sma
 .kpis .stat-go{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;width:100%;text-align:start;font:inherit;color:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s}
 .kpis .stat-go:hover{border-color:color-mix(in srgb,var(--tone) 45%,var(--line));box-shadow:var(--shadow);transform:translateY(-1px)}.kpis .stat-go.hero:hover{border-color:transparent}
 .kpis .stat-go:focus-visible{outline:2px solid var(--tone);outline-offset:2px}
-.kpis .stat.late strong{color:var(--red)}.kpis .stat:not(.late) .stat-note{color:var(--muted)}
+.kpis .stat.late strong{color:var(--red-ink)}.kpis .stat:not(.late) .stat-note{color:var(--muted)}
 .kpis .stat em>span{display:inline-block;max-width:100%}.kpis .stat-fee{color:var(--muted);font-size:12px}.kpis .stat-note{color:color-mix(in srgb,var(--red) 80%,var(--text));font-size:12px}.kpis .stat-go.hero .stat-note{color:#e8a79e}
 /* Overview cards: a details window under the card (Erwin, 5 Nov 2026). Outside .kpis, so its card rules don't reach it. */
 .kpi-wrap{position:relative}[data-cancelled-slot]:empty{display:none}
@@ -261,7 +261,7 @@ body.in-control [data-main-tabs]{display:none}
   .pq-sum{flex-wrap:wrap;padding:10px 12px}.pq-meta{order:3;width:100%;justify-content:flex-start;padding-inline-start:60px}.pq-body{padding:12px}.pq-side{grid-template-columns:minmax(0,1fr)}.pq-side .qf-photos{grid-row:auto}}
 /* Admin Claims: short rows like Client products (6 Nov 2026) */
 .cl-row .pq-sum{min-height:60px}.cl-late{border-color:color-mix(in srgb,var(--red) 55%,var(--line))}.cl-late.pq-todo{border-inline-start-color:var(--red)}
-.cl-overdue{padding:2px 8px;border-radius:7px;background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);font-size:12px;font-weight:700}
+.cl-overdue{padding:2px 8px;border-radius:7px;background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red-ink);font-size:12px;font-weight:700}
 .cl-days{white-space:nowrap;font-size:14px}.cl-days small{color:var(--dim);font-size:12px}
 .cl-body>p{margin:0 0 10px}.cl-body .err-text{margin:0 0 8px}.cl-body textarea{min-height:64px}.cl-reply span:first-child{color:var(--dim);font-size:12px;display:block}
 /* Client panel: long lists show 20 rows + "Show 20 more"; cancelled orders fold to one line (7 Nov 2026) */
@@ -342,7 +342,7 @@ dialog.cxw::backdrop{background:rgba(17,27,39,.45)}
 .kpi-dates label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
 .kpi-dates input{height:36px;padding:0 10px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:14px}
 .kpi-dates-act{display:flex;gap:8px}
-.kpi-dates-err{flex-basis:100%;color:var(--red);font-size:12.5px}
+.kpi-dates-err{flex-basis:100%;color:var(--red-ink);font-size:12.5px}
 .kpi-dates-err:empty{display:none}
 .kw-head h3 small{margin-inline-start:6px;font-size:13px;font-weight:500;color:var(--muted)}
 .kw-tbl-wrap{overflow-x:auto}

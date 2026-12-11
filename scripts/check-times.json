@@ -100,7 +100,7 @@
  "check-transfer-bell.mjs": 13,
  "check-transfers-api.mjs": 3,
  "check-ui-audit.mjs": 286,
- "check-ui-contrast.mjs": 29,
+ "check-ui-contrast.mjs": 45,
  "check-supplier-dark.mjs": 40,
  "check-ledger.mjs": 110,
  "check-phone-menus.mjs": 60,
