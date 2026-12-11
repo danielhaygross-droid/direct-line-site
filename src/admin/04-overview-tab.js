@@ -65,11 +65,16 @@
     box.hidden = !list.length;
     const fresh = list.filter(l => !l.handledAt), shown = [...fresh, ...list.filter(l => l.handledAt).slice(0, 5)];
     const when = s => new Date(s * 1000).toLocaleString(window.DLi18n?.lang === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    // One-click reply (11 Dec 2026): WhatsApp or email with a greeting already written in the visitor's language.
+    const greet = l => l.lang === 'en' ? `Hi ${l.name}, this is Direct Line. Thanks for your message on our website.` : `היי ${l.name}, כאן Direct Line. תודה על ההודעה שהשארת באתר.`;
+    const isPhone = c => /^[+\d][\d\s()-]{6,}$/.test(c);
+    const reply = l => isPhone(l.contact) ? `<a class="btn btn-sm" href="https://wa.me/${esc(l.contact.replace(/\D/g, ''))}?text=${encodeURIComponent(greet(l))}" target="_blank" rel="noopener">Reply on WhatsApp</a>`
+      : /@/.test(l.contact) ? `<a class="btn btn-sm" href="mailto:${esc(l.contact)}?subject=${encodeURIComponent('Direct Line')}&body=${encodeURIComponent(greet(l))}">Reply by email</a>` : '';
     const link = c => /^[+\d][\d\s()-]{6,}$/.test(c) ? `<a href="https://wa.me/${esc(c.replace(/\D/g, ''))}" target="_blank" rel="noopener" dir="ltr" data-no-i18n>${esc(c)}</a>` : /@/.test(c) ? `<a href="mailto:${esc(c)}" dir="ltr" data-no-i18n>${esc(c)}</a>` : `<span dir="ltr" data-no-i18n>${esc(c)}</span>`;
     box.innerHTML = `<h3 class="sec-title">Website messages</h3><p class="muted lead-sub">${fresh.length ? `<span>${fresh.length === 1 ? '1 new message' : fresh.length + ' new messages'}</span> ·` : '<span>No new messages.</span>'} <span>From the contact form on direct-line-supply.com.</span></p>
       <div class="lead-list">${shown.map(l => `<article class="lead${l.handledAt ? ' done' : ''}" data-lead="${l.id}"><div class="lead-top"><b dir="auto" data-no-i18n>${esc(l.name)}</b>${link(l.contact)}<span class="dim lead-when" data-no-i18n>${when(l.at)} · ${l.lang === 'en' ? 'EN' : 'HE'}</span></div>
         ${l.store ? `<p class="lead-store" dir="auto" data-no-i18n>${esc(l.store)}</p>` : ''}${l.message ? `<p class="lead-msg" dir="auto" data-no-i18n>${esc(l.message)}</p>` : ''}
-        <div class="lead-act">${l.handledAt ? `<span class="dim"><span>Answered</span> <span data-no-i18n>· ${esc(l.handledBy)}</span></span><button type="button" class="btn btn-sm btn-ghost" data-lead-mark="${l.id}" data-handled="0">Mark as new</button>` : `<button type="button" class="btn btn-sm" data-lead-mark="${l.id}" data-handled="1">Mark answered</button>`}</div></article>`).join('')}</div>`;
+        <div class="lead-act">${l.handledAt ? `<span class="dim"><span>Answered</span> <span data-no-i18n>· ${esc(l.handledBy)}</span></span><button type="button" class="btn btn-sm btn-ghost" data-lead-mark="${l.id}" data-handled="0">Mark as new</button>` : `${reply(l)}<button type="button" class="btn btn-sm btn-ghost" data-lead-mark="${l.id}" data-handled="1">Mark answered</button>`}</div></article>`).join('')}</div>`;
   }
   // "Needs your attention" alone, so marking a website message answered updates it without redrawing the charts.
   function renderOverviewAttn(todo = todoRows()) {
