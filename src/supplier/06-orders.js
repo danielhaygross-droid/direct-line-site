@@ -92,15 +92,26 @@
   const acceptBtn = o => (o.status === 'pending' ? ` <button type="button" class="btn btn-sm btn-primary sp-accept" data-accept="${o.id}">${t('Accept')}</button>` : '');
   const orderHead = o => `<span class="sp-oh1"><button type="button" class="sp-ref" data-open="${o.id}">${esc(o.ref)}${ICON.next}</button>${o.status === 'pending' ? acceptBtn(o) : isNew(o) && !o.cancelRequested ? ` <span class="sp-tag gold">${t('New')}</span>` : ''}</span>${paidTag(o)}
     <small>${esc(o.client)}${o.shop ? ' · ' + esc(o.shop) : ''} · <span class="nw">${esc(fmtDay(o.createdAt))}</span></small>${savedLine(o)}`;
-  const cancelNote = o => (S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t(o.cancelReply ? 'Don’t buy or ship it. Wait for Direct Line.' : 'Don’t buy or ship it. Open the order to answer.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
+  const cancelNote = o => (S.tab === 'cxreq' ? '' : S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t(o.cancelReply ? 'Don’t buy or ship it. Wait for Direct Line.' : 'Don’t buy or ship it. Open the order to answer.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
+  // Cancel requests tab (Erwin, 11 Dec 2026): only what answering needs (cost, fee and the answer); the reason for a
+  // cancellation fee shows under the fee in the Cancelled tab.
+  const answerCell = o => (o.cancelReply
+    ? `<span class="sp-tag orange" data-cxl-replied>${t('Can’t cancel:')}</span><p class="sp-ans" dir="auto">${esc(o.cancelReply.why)}</p><small class="muted">${esc(fmtTime(o.cancelReply.at))}${o.cancelReply.by ? ' · ' + esc(o.cancelReply.by) : ''}</small>`
+    : `<span class="sp-tag red">${t('Not answered')}</span> <button type="button" class="btn btn-sm" data-open="${o.id}">${t('Answer')}</button>`);
+  const feeWhy = o => (o.cancelFeeWhy ? `<p class="sp-ans muted" dir="auto" data-fee-why><span>${t('Reason for the fee:')}</span> ${esc(o.cancelFeeWhy)}</p>` : '');
   function rowHTML(o) {
     const cx = S.tab === 'cancelled' || S.tab === 'cxreq';
+    if (S.tab === 'cxreq') return `<tr data-row="${o.id}" class="cxreq">
+      <td class="ord">${orderHead(o)}</td>
+      <td class="prod"><div class="sp-prod">${thumb(o)}<span><b>${esc(prodText(o.product) || '—')}</b></span></div></td>
+      <td class="num">${o.qty}</td><td>${esc(o.country)}</td>
+      <td class="g">${cellBox(o, 'cost')}${errLine(o)}</td><td class="g">${cellBox(o, 'cancelFee')}</td><td class="ans">${answerCell(o)}</td></tr>`;
     return `<tr data-row="${o.id}" class="${o.cancelRequested ? 'cxreq' : ''}${isNew(o) ? ' isnew' : ''}">
       <td class="ord">${orderHead(o)}</td>
       <td class="prod"><div class="sp-prod">${thumb(o)}<span><b>${esc(prodText(o.product) || '—')}</b>${cancelNote(o)}</span></div></td>
       <td class="num">${o.qty}</td><td>${esc(o.country)}</td>
       <td class="g">${cellBox(o, 'cost')}${errLine(o)}</td><td class="g">${cellBox(o, 'itemCosts')}</td>
-      ${cx ? `<td class="g">${cellBox(o, 'cancelFee')}</td><td class="g">${cellBox(o, 'tracking')}</td>` : `<td class="g">${cellBox(o, 'ship')}</td><td class="g">${cellBox(o, 'tracking')}${warnLine(o)}</td><td class="g">${cellBox(o, 'courier')}</td><td class="g dl">${cellBox(o, 'delayed')}</td>`}
+      ${cx ? `<td class="g">${cellBox(o, 'cancelFee')}${feeWhy(o)}</td><td class="g">${cellBox(o, 'tracking')}</td>` : `<td class="g">${cellBox(o, 'ship')}</td><td class="g">${cellBox(o, 'tracking')}${warnLine(o)}</td><td class="g">${cellBox(o, 'courier')}</td><td class="g dl">${cellBox(o, 'delayed')}</td>`}
       <td class="g">${cellBox(o, 'domestic')}</td></tr>`;
   }
   // Phone card (QA 19 Nov 2026, item 5): cost, shipping status, tracking and courier first; the rest under "More", with a
@@ -108,10 +119,15 @@
   const moreFilled = o => !!(o.cells.itemCosts || o.cells.domestic || (o.cells.delayed && o.cells.delayed !== 'On time'));
   function cardHTML(o) {
     const cx = S.tab === 'cancelled' || S.tab === 'cxreq' || (S.tab === 'all' && o.status === 'cancelled'), st = shipState(o), f = (label, box) => `<label class="sp-f"><span>${label}</span>${box}</label>`;
+    if (S.tab === 'cxreq') return `<article class="sp-ocard cxreq" data-row="${o.id}">
+      <div class="sp-ocard-h"><div>${orderHead(o)}</div></div>
+      <div class="sp-prod">${thumb(o)}<span><b>${esc(prodText(o.product) || '—')}</b><small class="sp-qty">${t('Qty')} ${o.qty} · ${t('Ship to')} ${esc(o.country)}</small></span></div>
+      <div class="sp-fgrid">${f(t('Total cost (USD)'), cellBox(o, 'cost') + errLine(o))}${f(t('Cancellation fee (USD)'), cellBox(o, 'cancelFee'))}</div>
+      <div class="sp-ocard-ans">${answerCell(o)}</div></article>`;
     return `<article class="sp-ocard${o.cancelRequested ? ' cxreq' : ''}" data-row="${o.id}">
       <div class="sp-ocard-h"><div>${orderHead(o)}</div><span class="sp-pill ${o.status === 'cancelled' ? 'red' : st}">${t(o.status === 'cancelled' ? 'Cancelled' : SHIP_OPTS.find(x => x[0] === st)[1])}</span></div>
       <div class="sp-prod">${thumb(o)}<span><b>${esc(prodText(o.product) || '—')}</b><small class="sp-qty">${t('Qty')} ${o.qty} · ${t('Ship to')} ${esc(o.country)}</small>${cancelNote(o)}</span></div>
-      <div class="sp-fgrid">${f(t('Total cost (USD)'), cellBox(o, 'cost') + errLine(o))}${cx ? f(t('Cancellation fee (USD)'), cellBox(o, 'cancelFee')) : f(t('Shipping status'), cellBox(o, 'ship'))}
+      <div class="sp-fgrid">${f(t('Total cost (USD)'), cellBox(o, 'cost') + errLine(o))}${cx ? f(t('Cancellation fee (USD)'), cellBox(o, 'cancelFee') + feeWhy(o)) : f(t('Shipping status'), cellBox(o, 'ship'))}
         ${f(t('Tracking number'), cellBox(o, 'tracking') + warnLine(o))}${cx ? '' : f(t('Courier'), cellBox(o, 'courier'))}</div>
       <details class="sp-fold" data-more-fold="${o.id}"${S.moreOpen?.has(o.id) ? ' open' : ''}><summary>${t('More')}${moreFilled(o) ? ` <span class="sp-dot" title="${esc(t('Filled in'))}"></span>` : ''}</summary>
         <div class="sp-fgrid">${f(t('Cost per product (USD)'), cellBox(o, 'itemCosts'))}${cx ? '' : f(t('Delayed? + reason'), cellBox(o, 'delayed'))}${f(t('Domestic express tracking'), cellBox(o, 'domestic'))}</div>
@@ -129,7 +145,7 @@
       return `<button type="button" class="sp-chip" data-tab="${k}" aria-pressed="${S.tab === k}">${t(l)} ${extra && extra === n ? `<b class="sp-badge">${n}</b>` : `<span>${n}</span>${extra ? `<b class="sp-badge">${extra}</b>` : ''}`}</button>`; }).join('')
       + (req.length || S.tab === 'cxreq' ? `<button type="button" class="sp-chip cxtab" data-tab="cxreq" aria-pressed="${S.tab === 'cxreq'}">${t('Cancel requests')} <b class="sp-badge">${req.length}</b></button>` : '');
     const cx = S.tab === 'cancelled' || S.tab === 'cxreq';
-    const head = `<tr><th>${t('Order')}</th><th>${t('Product / variation')}</th><th class="num">${t('Qty')}</th><th>${t('Ship to')}</th><th class="g">${t('Total cost (USD)')}</th><th class="g">${t('Cost per product (USD)')}</th>
+    const head = S.tab === 'cxreq' ? `<tr><th>${t('Order')}</th><th>${t('Product / variation')}</th><th class="num">${t('Qty')}</th><th>${t('Ship to')}</th><th class="g">${t('Total cost (USD)')}</th><th class="g">${t('Cancellation fee (USD)')}</th><th>${t('Answer')}</th></tr>` : `<tr><th>${t('Order')}</th><th>${t('Product / variation')}</th><th class="num">${t('Qty')}</th><th>${t('Ship to')}</th><th class="g">${t('Total cost (USD)')}</th><th class="g">${t('Cost per product (USD)')}</th>
       ${cx ? `<th class="g">${t('Cancellation fee (USD)')}</th><th class="g">${t('Tracking number')}</th>` : `<th class="g">${t('Shipping status')}</th><th class="g">${t('Tracking number')}</th><th class="g">${t('Courier')}</th><th class="g">${t('Delayed? + reason')}</th>`}<th class="g">${t('Domestic express tracking')}</th></tr>`;
     return `<div class="sp-head"><div><h1>${t('Orders')}</h1><p class="sp-intro">${t('Newest first. Type in the gold columns: each change saves by itself.')}</p></div>
         <div class="sp-head-a">${Q.orders.some(o => o.status === 'pending') ? `<button type="button" class="btn btn-primary" data-accept-all>${t('Accept all new')} (${Q.orders.filter(o => o.status === 'pending').length})</button>` : ''}<button type="button" class="btn" data-export-orders>${t('Export to Excel')}</button></div></div>

@@ -22,6 +22,8 @@ export const QUEUE_SCHEMA = [
   // The supplier's answer when a cancel request can't be done (4 Dec 2026), cleared when the order is cancelled.
   "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS cancel_reply TEXT NOT NULL DEFAULT ''",
   'ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS cancel_reply_at INTEGER',
+  // Why the supplier charges a cancellation fee (optional, 11 Dec 2026): the admin sees it in the order history and bell.
+  "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS cancel_fee_reason TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE client_orders ADD COLUMN IF NOT EXISTS cancel_reply_by TEXT NOT NULL DEFAULT ''",
   // Who saved what in the supplier portal, and when (shown next to each box).
   `CREATE TABLE IF NOT EXISTS supplier_edits (
@@ -74,6 +76,7 @@ function queueOrder(env, o, photos, paid, edits) {
     client: clientLabel({ display_name: o.client_name, username: o.client_username }), shop: norm(o.shop), status: o.status, statusAt: statusAt(o), tab: tabOf(o), ship: shipWord(o),
     cancelRequested: o.status === 'cancellation_requested',
     cancelReply: o.status === 'cancellation_requested' && o.cancel_reply_at ? { why: norm(o.cancel_reply), at: Number(o.cancel_reply_at), by: norm(o.cancel_reply_by) } : null,
+    cancelFeeWhy: o.status === 'cancelled' ? norm(o.cancel_fee_reason) : '',
     boughtAt: o.bought_at == null ? null : Number(o.bought_at), boughtBy: norm(o.bought_by),
     qty: Number(o.quantity || 1), product, links: String(o.etsy_url || '').split(/\s+/).filter(Boolean),
     photos: photos.map(p => { const u = `/api/portal/sheet-photos/${o.id}/${p.id}?key=${photoSignature(env, o.id, p.id)}`; return { url: u, thumb: u + '&size=thumb', label: label(p) }; }),
@@ -184,11 +187,13 @@ export async function saveCell(DB, env, waitUntil, me, id, field, value) {
       if (a.accept === true) {
         const fee = norm(a.fee);
         if (fee !== '' && !/^\d{1,4}(\.\d{1,2})?$/.test(fee)) fail(400, 'Type the fee in US dollars, e.g. 4.');
+        const feeWhy = norm(a.feeReason).replace(/[\r\n]+/g, ' ');
+        if (feeWhy.length > 300) fail(400, 'Keep the reason under 300 characters.');
         if (fee !== norm(o.sheet_cancel_fee)) { const res = await applySupplierRow(DB, o, { ...cells, cancelFee: fee }, t); if (res.skipped.length) fail(400, res.skipped.join('; ')); }
         const fresh = await DB.prepare('SELECT * FROM client_orders WHERE id = ?').bind(id).first();
         await changeStatus(DB, fresh, 'approve-cancellation', {}, true, 'admin');
-        await DB.prepare("UPDATE client_orders SET cancel_reply='', cancel_reply_at=NULL, cancel_reply_by='' WHERE id=?").bind(id).run();
-        await adminNote(DB, o, { f: 'cxl_ok', to: fee, by: by.slice(0, 60) }, t);
+        await DB.prepare("UPDATE client_orders SET cancel_reply='', cancel_reply_at=NULL, cancel_reply_by='', cancel_fee_reason=? WHERE id=?").bind(feeWhy, id).run();
+        await adminNote(DB, o, { f: 'cxl_ok', to: fee, ...(feeWhy ? { why: feeWhy } : {}), by: by.slice(0, 60) }, t);
       } else {
         const why = norm(a.reason).replace(/[\r\n]+/g, ' ');
         if (!why) fail(400, 'Write why it can’t be cancelled.');

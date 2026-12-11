@@ -388,3 +388,5 @@ dialog.sp-dw::backdrop{background:rgba(0,0,0,.45)}
 @media(min-width:701px) and (max-width:1180px){.sp-top{gap:10px;padding-inline:16px}.sp-tab{flex-direction:column;justify-content:center;gap:2px;min-height:48px;padding:4px 8px;font-size:12px;line-height:1.2}.sp-tab .sp-badge{position:absolute;top:2px;inset-inline-end:2px}.sp-right{gap:8px}}
 /* 701-860px the tabs still don't all fit, so the nav scrolls sideways: fade the inline-end edge as a hint that there is more (9 Dec 2026). */
 @media(min-width:701px) and (max-width:860px){.sp-nav{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent)}}
+/* Cancel requests tab answer column + fee reason (11 Dec 2026) */
+.sp-q td.ans{min-width:240px;max-width:340px}.sp-ans{margin:6px 0 2px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}.sp-ocard-ans{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.sp-ocard-ans .btn{min-height:44px}

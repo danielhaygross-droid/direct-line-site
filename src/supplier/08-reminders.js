@@ -14,6 +14,9 @@
     'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',
     'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。',
     'This order has no open cancel request.': '这个订单没有待处理的取消申请。', 'Write why it can’t be cancelled.': '请写明无法取消的原因。',
+    'Why this fee? (optional)': '为什么收取这笔费用？（可选）', 'e.g. already bought, the seller won’t refund': '例如：已经购买，卖家不退款',
+    'Answer': '回复', 'Not answered': '未回复', 'Can’t cancel:': '无法取消：', 'Reason for the fee:': '取消费原因：',
+    'Keep the reason under 300 characters.': '原因请少于 300 个字。',
   });
   async function loadReminders() {
     try { S.reminders = await api('/supplier/reminders'); } catch (e) { /* next minute */ }
@@ -41,6 +44,7 @@
       : `<label class="sp-f sp-cxl-fee"><span>${t('Cancellation fee (USD)')}</span><span class="sp-money"><span>$</span><input data-cxl-fee inputmode="decimal" maxlength="7" value="${esc(o.cells.cancelFee || '')}" placeholder="0.00"></span></label>
         <p class="sp-cxl-low" data-cxl-low>${t('Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.')}</p>
         <p class="muted sp-cxl-hint">${t('Leave the fee empty if there is no fee.')}</p>
+        <label class="sp-f"><span>${t('Why this fee? (optional)')}</span><textarea data-cxl-feewhy maxlength="300" rows="2" placeholder="${esc(t('e.g. already bought, the seller won’t refund'))}"></textarea></label>
         <p class="sp-err" data-cxl-msg role="alert"></p>
         <div class="sp-btnrow"><button type="button" class="btn btn-primary" data-cxl-ok="${o.id}">${t('Accept cancel')}</button>${r ? '' : `<button type="button" class="btn" data-cxl-open-no="${o.id}">${t('Can’t cancel')}</button>`}</div>`}</section>`;
   }
@@ -56,7 +60,7 @@
     const ro = e.target.closest?.('[data-rem-order]');
     if (ro) { const ref = ro.dataset.remOrder.toLowerCase(), o = S.queue?.orders.find(x => x.ref.replace(/^#/, '').toLowerCase() === ref); if (o) openDrawer(o.id, S.page !== 'orders'); else { S.page = 'orders'; S.q = ro.dataset.remOrder; S.tab = 'all'; if (location.hash !== '#orders') location.hash = 'orders'; else render(); } return; }
     const ok = e.target.closest?.('[data-cxl-ok]');
-    if (ok) { if (!confirm(t('Cancel this order? The client is told right away.'))) return; cancelAnswer(Number(ok.dataset.cxlOk), { accept: true, fee: ($('[data-cxl-fee]')?.value || '').trim() }, ok); return; }
+    if (ok) { if (!confirm(t('Cancel this order? The client is told right away.'))) return; cancelAnswer(Number(ok.dataset.cxlOk), { accept: true, fee: ($('[data-cxl-fee]')?.value || '').trim(), feeReason: ($('[data-cxl-feewhy]')?.value || '').trim() }, ok); return; }
     const on = e.target.closest?.('[data-cxl-open-no]'); if (on) { S.cxlNo = Number(on.dataset.cxlOpenNo); drawerFill(); $('[data-cxl-why]')?.focus(); return; }
     if (e.target.closest?.('[data-cxl-back]')) { S.cxlNo = null; drawerFill(); return; }
     const no = e.target.closest?.('[data-cxl-no]'); if (no) { cancelAnswer(Number(no.dataset.cxlNo), { accept: false, reason: ($('[data-cxl-why]')?.value || '').trim() }, no); return; }
