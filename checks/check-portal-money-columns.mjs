@@ -122,6 +122,8 @@ try {
     await DB.prepare('UPDATE client_orders SET etsy_fee=NULL WHERE id=?').bind(noFee.id).run(); // reset for the next round
     // Home: the short list keeps the three columns (no Net profit there)
     await page.goto(`${base}/portal/?lang=${lang}#/home`); await page.waitForSelector('[data-home-grid] tr[data-open-order]');
+    // 8 orders: 1 cancelled + 1 shipped are not "in progress" (live QA 11 Dec 2026).
+    assert.match(await page.locator('[data-home-hello]').innerText(), lang === 'he' ? /6 הזמנות בטיפול/ : /You have 6 orders in progress/, tag + ' home: shipped and cancelled orders are not in progress');
     assert.equal(await page.locator('[data-home-grid] tr[data-open-order]').first().locator('td.num:not(.hide-sm)').count(), 3, tag + ' home money cells');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, tag + ' home: no sideways scroll');
     assert.deepEqual(errors, [], tag); console.log(`PASS ${tag}: headers, tracker rows equal to the cent, missing fee/price/USD/unbilled/cancelled, panel lines, entering the fee`);

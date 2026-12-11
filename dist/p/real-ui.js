@@ -169,6 +169,7 @@
   old.replaceWith(bell);
   let badge = bell.querySelector('i');
   if (!badge) { badge = document.createElement('i'); bell.appendChild(badge); }
+  badge.dir = 'ltr'; // "9+" read "+9" in Hebrew (live QA 11 Dec 2026)
   const baseTitle = document.title;
   const panel = DLNotify.panel({
     anchor: bell,

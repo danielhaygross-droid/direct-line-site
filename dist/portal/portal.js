@@ -101,7 +101,9 @@
   const notUsd = o => (o.currency || 'USD') !== 'USD';
   const profitCell = o => o.status === 'cancelled' ? '<span class="dim">—</span>' : !o.priced ? '<span class="dim">Pending</span>' : notUsd(o) && earnedOf(o) != null ? '<span class="dim" title="Profit is only worked out for orders in USD">Not in USD</span>' : profitOf(o) == null ? '<span class="dim">—</span>' : `<b>${money(profitOf(o))}</b>`;
   const customerPaid = o => o.sellingPrice == null ? '' : `${o.currency || 'USD'} ${Number(o.sellingPrice).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const inProgress = o => !['delivered', 'cancelled'].includes(o.status);
+  // In progress = not shipped yet (live QA 11 Dec 2026: shipped orders are rarely marked delivered, so a client with
+  // 92 shipped orders read "128 orders in progress").
+  const inProgress = o => !['shipped', 'delivered', 'cancelled'].includes(o.status);
 
   // ---------- boot ----------
   async function boot() {

@@ -52,7 +52,7 @@
     if(m.type==='dl-drawer-state'){childDrawerOpen=m.open===true;document.body.classList.toggle('client-drawer-open',childDrawerOpen&&!section.hidden);sizeFrame();}
     if (m.type === 'dl-admin-ready') { ready = true; frame.dataset.ready = 'true'; queue.forEach(x => frame.contentWindow.postMessage(x, location.origin)); queue = []; }
     if (m.type === 'dl-tab-changed' && !section.hidden && TABS.includes(m.tab)) { current = m.tab; mark(m.tab); if (location.hash !== hashFor(m.tab)) history.replaceState(null, '', hashFor(m.tab)); }
-    if (m.type === 'dl-followups') { const b = document.querySelector('[data-client-badge]'); if (b) { b.textContent = m.unread > 9 ? '9+' : String(m.unread || ''); b.hidden = !m.unread; } }
+    if (m.type === 'dl-followups') { const b = document.querySelector('[data-client-badge]'); if (b) { b.dir = 'ltr'; b.textContent = m.unread > 9 ? '9+' : String(m.unread || ''); b.hidden = !m.unread; } }
   });
   // Phone bottom bar "+ New order" (9 Dec 2026): open Client orders and its new-order form.
   window.DLClientsNewOrder = () => { open('orders'); send({ type: 'dl-new-order' }); };
