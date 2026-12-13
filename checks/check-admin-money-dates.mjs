@@ -167,6 +167,16 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
         const rows = await card.locator(`[data-md-row] [data-md-col="${k}"]`).evaluateAll(tds => tds.map(td => Number(td.textContent.replace(/[^\d.-]/g, ''))));
         assert.equal(Math.round(rows.reduce((a, b) => a + b, 0) * 100) / 100, total, `${t} by ${g}: rows add up to the Total ${k}`);
       }
+      // The breakdown fits the card with no sideways scrolling: a full table on desktop, one small stacked card per period on phones.
+      const fit = await card.evaluate(el => {
+        const w = el.querySelector('.md-wrap'), tb = el.querySelector('[data-md-table]'), cr = el.getBoundingClientRect(), tr = tb.getBoundingClientRect();
+        const cells = [...tb.querySelectorAll('td, th')].filter(c => c.offsetParent).map(c => c.getBoundingClientRect());
+        return { scroll: w.scrollWidth - w.clientWidth, out: Math.max(tr.right - cr.right, cr.left - tr.left, ...cells.map(c => Math.max(c.right - cr.right, cr.left - c.left))),
+          head: getComputedStyle(tb.querySelector('thead')).display, row: getComputedStyle(tb.querySelector('tbody tr') || tb.querySelector('tfoot tr')).display };
+      });
+      assert.ok(fit.scroll <= 1 && fit.out <= 1, `${t} by ${g}: the breakdown fits the card, no sideways scroll ${JSON.stringify(fit)}`);
+      if (width >= 1000) assert.ok(fit.head !== 'none' && fit.row === 'table-row', `${t} by ${g}: a table on desktop ${JSON.stringify(fit)}`);
+      else assert.ok(fit.head === 'none' && fit.row === 'grid', `${t} by ${g}: stacked cards on the phone ${JSON.stringify(fit)}`);
       if (g === 'day') assert.equal(keys.length, new Set(items.filter(x => inP(x.day, m.p)).map(x => x.day)).size, `${t}: one row per day with activity`);
     }
     // The payment cards follow the dates; the statement is tagged All time.
@@ -213,6 +223,6 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
   await card.locator('[data-df-k="all"]').click();
   assert.deepEqual(errors, [], tag + ' page errors'); await ctx.close();
 }
-console.log('PASS admin Money by dates: tiles = API in every mode, Total = tiles by day / week / month, period before, payments follow the dates, Excel, EN/HE, 1440 + 390');
+console.log('PASS admin Money by dates: tiles = API in every mode, Total = tiles by day / week / month, the breakdown fits (table on desktop, stacked cards on phones), period before, payments follow the dates, Excel, EN/HE, 1440 + 390');
 await browser.close(); server.close();
 process.exit(0);

@@ -65,9 +65,10 @@
   }
   function mdTable(v) {
     if (!v.rows.length) return `<p class="note" data-md-empty>Nothing in these dates.</p>`;
-    const cells = r => MD_COLS.map(([k, , m]) => `<td class="num" data-md-col="${k}" data-no-i18n>${esc(mdVal(m, r[k]))}</td>`).join('');
+    // data-label (already in the screen language) heads each line when a narrow card shows a row as a small stacked card.
+    const cells = r => MD_COLS.map(([k, l, m]) => `<td class="num" data-md-col="${k}" data-label="${esc(v.t(l))}" data-no-i18n>${esc(mdVal(m, r[k]))}</td>`).join('');
     return `<div class="table-wrap md-wrap"><table class="tbl md-tbl" data-md-table><thead><tr><th>Period</th>${MD_COLS.map(([, l]) => `<th class="num">${l}</th>`).join('')}</tr></thead>
-      <tbody>${v.rows.map(r => `<tr data-md-row="${esc(r.key)}"><td data-no-i18n>${esc(v.DF.bucketLabel(r.key, v.unit, { locale: v.locale }))}</td>${cells(r)}</tr>`).join('')}</tbody>
+      <tbody>${v.rows.map(r => `<tr data-md-row="${esc(r.key)}"><td class="md-per" data-no-i18n>${esc(v.DF.bucketLabel(r.key, v.unit, { locale: v.locale }))}</td>${cells(r)}</tr>`).join('')}</tbody>
       <tfoot><tr data-md-total><th>Total</th>${cells(v.now)}</tr></tfoot></table></div>`;
   }
   function moneyDatesHTML(c) {
