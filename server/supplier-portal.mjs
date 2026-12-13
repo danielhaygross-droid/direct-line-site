@@ -134,13 +134,15 @@ async function clientBilling(DB, u, summary, { detail = false } = {}) {
 
   const notPaid = live.filter(r => Number(r.price) > 0 && !paid.has(Number(r.id))).map(r => ({ ref: ref(r), item: r.item_title || '', orderedAt: Number(r.created_at), cost: r2(supOf(r)) }));
   const changed = live.filter(r => paid.has(Number(r.id)) && paid.get(Number(r.id)).paidCost != null && Math.abs(supOf(r) - paid.get(Number(r.id)).paidCost) >= 0.005)
-    .map(r => { const was = r2(paid.get(Number(r.id)).paidCost), nowCost = r2(supOf(r)); return { ref: ref(r), item: r.item_title || '', paidCost: was, costNow: nowCost, difference: r2(nowCost - was) }; });
+    .map(r => { const was = r2(paid.get(Number(r.id)).paidCost), nowCost = r2(supOf(r)); return { ref: ref(r), item: r.item_title || '', orderedAt: Number(r.created_at), paidCost: was, costNow: nowCost, difference: r2(nowCost - was) }; });
   const notPaidSum = r2(notPaid.reduce((n, o) => n + o.cost, 0)), changedSum = r2(changed.reduce((n, o) => n + o.difference, 0));
   // How the balance adds up; anything the three blocks don't explain (a payment not linked to orders, credit from
   // earlier, money sent back) is its own line, so the lines always come to the balance.
   const other = r2(out.balance - (notPaidSum + changedSum - cxBack));
   return { ...out, statement: { orders: r2(s.orders), other: r2(s.other), cancelFees: r2(s.fees), billed: r2(s.billed), paid: r2(s.received), balance: r2(s.balance) },
     payments, sentBack: refunded, cancelled, cancelledTotals: { count: cx.count, paidCount: cx.paidCount, paidFor: cxPaidFor, cancelFees: cxFees, back: cxBack },
+    // Every live order's day and cost, for the date filter's "in the dates you picked" totals (13 Dec 2026).
+    orderDates: live.map(r => [Number(r.created_at), r2(supOf(r))]),
     notPaid, notPaidSum, costChanged: changed, costChangedSum: changedSum, adds: { notPaid: notPaidSum, costChanged: changedSum, cancelledBack: cxBack, other } };
 }
 

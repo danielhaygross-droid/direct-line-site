@@ -41,6 +41,7 @@
   }
   const rerenderOrders = () => { S.keepScroll = true; render(); };
   document.addEventListener('click', async e => {
+    if (S.page === 'client' && window.DLDates.handle(S.dates, e)) { S.keepScroll = true; render(); return; }
     const l = e.target.closest('[data-lang]'); if (l) { setLang(l.dataset.lang); return; }
     if (e.target.closest('[data-theme-toggle]')) {
       const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -90,6 +91,7 @@
   document.addEventListener('toggle', e => { const d = e.target; if (!d.matches?.('details[data-more-fold]')) return; const id = Number(d.dataset.moreFold); S.moreOpen ||= new Set(); if (d.open) S.moreOpen.add(id); else S.moreOpen.delete(id); }, true);
   document.addEventListener('change', e => {
     const el = e.target;
+    if (S.page === 'client' && window.DLDates.handle(S.dates, e)) { S.keepScroll = true; render(); return; }
     if (el.matches('[data-notify]')) { setNotify(el.checked).then(() => { el.checked = notifyOn(); }); return; }
     if (window.DLPeriod.read(S.period, el)) { S.limit = 50; rerenderOrders(); return; }
     if (el.matches('[data-sound]')) { soundOn = el.checked; try { localStorage.setItem('dl_supplier_sound', soundOn ? '1' : '0'); } catch (x) { /* private mode */ } if (soundOn) beep(); return; }
