@@ -1,4 +1,5 @@
 {
+ "check-supplier-dates.mjs": 25,
  "check-client-identity.mjs": 25,
  "check-supplier-identity.mjs": 14,
  "check-phone-frame.mjs": 75,
