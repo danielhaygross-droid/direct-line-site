@@ -74,6 +74,7 @@ try {
     await mode('month'); await goTo('2026-11-15');
     assert.equal(flat(await page.locator('[data-df-label]').innerText()), zh ? '2026年11月' : 'November 2026', tag + ' month label');
     assert.deepEqual(await rows(), { pay: 1, cx: 0, open: 0, sum: true }, tag + ' November: the 5 Nov payment only');
+    assert.ok((await page.locator('[data-df-label]').boundingBox()).height < 40, tag + ' the month label stays on one line');
     assert.ok((await card('[data-df-placed]')).includes('$125.00') && (await card('[data-df-placed]')).includes('3'), tag + ' November: 3 orders placed, $125');
     assert.ok((await card('[data-df-paid]')).includes('$125.00'), tag + ' November: $125 paid for the supplier part');
     assert.ok(flat(await page.locator('#sp-cancelled').innerText()).includes(zh ? '这些日期内没有取消的订单' : 'No cancelled orders in these dates'), tag + ' November: no cancels, said plainly');
@@ -112,6 +113,9 @@ try {
     await page.locator('[data-dates-card]').screenshot({ path: path.join(out, `${tag}-picker.png`) });
     await page.locator('.df-chip').first().click(); await page.waitForFunction(() => document.querySelectorAll('.df-chip').length === 1);
     assert.deepEqual(await rows(), { pay: 0, cx: 1, open: 0, sum: true }, tag + ' tapping a chip removes that day');
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; }); await page.waitForTimeout(150);
+    await page.locator('[data-dates-card]').screenshot({ path: path.join(out, `${tag}-picker-dark.png`) });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
     await mode('all'); assert.deepEqual(await rows(), { pay: 2, cx: 1, open: 2, sum: false }, tag + ' All time again');
     await ctx.close();
   }
