@@ -29,7 +29,7 @@ export async function refundedTotal(DB, clientId) {
 const cancelDay = o => { const t = Number(o.status_changed_at ?? o.created_at) || 0; return t > 0 ? new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 10) : ''; };
 export async function cancelledSummary(DB, clientId) {
   await syncKeptFees(DB, clientId);
-  const rows = (await DB.prepare(`SELECT o.id, o.order_ref, o.price, o.updated_at, o.status_changed_at, o.created_at, o.supplier_cost, s.name AS store, COALESCE(a.amount, 0) AS fee, COALESCE(k.amount, 0) AS kept
+  const rows = (await DB.prepare(`SELECT o.id, o.order_ref, o.price, o.updated_at, o.status_changed_at, o.created_at, o.supplier_cost, s.name AS store, COALESCE(a.amount, 0) AS fee, a.created_at AS fee_at, o.cancel_fee_reason, COALESCE(k.amount, 0) AS kept
     FROM client_orders o LEFT JOIN client_stores s ON s.id = o.store_id
     LEFT JOIN client_balance_adjustments a ON a.order_id = o.id AND a.kind = 'cancellation_fee'
     LEFT JOIN client_balance_adjustments k ON k.order_id = o.id AND k.kind = '${KEPT_FEE}'
@@ -41,7 +41,10 @@ export async function cancelledSummary(DB, clientId) {
     const price = r2(o.price), kept = r2(o.kept), fee = r2(Number(o.fee) + kept), paid = o.paymentId ? r2(o.paidPrice ?? price) : 0;
     // day: the day it was cancelled, China / Manila time like the sheet's Status changed (totals per cancel date).
     // supPaid / supFee (admin only, taken off for clients): what was paid and the fee without our fee, as in the sheet.
+    // changedAt / feeAt / feeWhy (admin only, 13 Dec 2026: Erwin could not see which cancelled orders Ada had just
+    // answered): when the order was cancelled, when the supplier's fee was last set, and her optional reason.
     return { id: o.id, orderRef: o.order_ref || '', store: o.store || '', cancelledAt: Number(o.updated_at || 0), day: cancelDay(o), price, paid, fee, kept,
+      changedAt: Number(o.status_changed_at || 0), feeAt: Number(o.fee) ? Number(o.fee_at || 0) : 0, feeWhy: o.cancel_fee_reason || '',
       supPaid: o.paymentId ? r2(o.paidCost ?? o.supplier_cost) : 0, supFee: r2(o.fee), back: o.paymentId ? r2(paid - fee) : 0 };
   });
   const refunds = ((await DB.prepare('SELECT * FROM client_refunds WHERE client_id = ? AND NOT archived ORDER BY refunded_at DESC, id DESC').bind(clientId).all()).results || [])
@@ -69,7 +72,7 @@ export const KEPT_FEE = 'kept_fee';
 export function clientCancelled(c) {
   if (!c) return c;
   const { kept, ...rest } = c;
-  return { ...rest, orders: c.orders.map(({ kept: _, supPaid: _p, supFee: _f, ...o }) => o) };
+  return { ...rest, orders: c.orders.map(({ kept: _, supPaid: _p, supFee: _f, feeWhy: _w, changedAt: _c, feeAt: _a, ...o }) => o) };
 }
 export function clientAdjustments(list) {
   const out = [], fee = new Map();
