@@ -36,6 +36,17 @@
   const plural = (n, one, many) => (Number(n) === 1 ? one : many);
 
   const D = {
+    // Money by dates (admin client panel, 13 Dec 2026) and the shared date picker (DLDates)
+    'Day': 'יום', 'Week': 'שבוע', 'Year': 'שנה', 'From – to': 'טווח תאריכים', 'Pick dates': 'בחירת תאריכים', 'Dates': 'תאריכים', 'dates': 'תאריכים',
+    'Go to date': 'מעבר לתאריך', 'Later': 'מאוחר יותר', 'Tap days to add or remove them. A dot means something happened that day.': 'הקישו על ימים כדי להוסיף או להסיר אותם. נקודה מסמנת שהיה משהו באותו יום.',
+    'Money by dates': 'כסף לפי תאריכים', 'Our profit': 'הרווח שלנו', 'Breakdown': 'פירוט', 'Before': 'קודם',
+    'Orders placed': 'הזמנות שבוצעו', 'Paid by client': 'שולם על ידי הלקוח', 'Cancelled orders': 'הזמנות שבוטלו', 'Cancel fees': 'דמי ביטול',
+    'Admins only': 'למנהלים בלבד', 'Admins only: the client never sees our fee or our profit.': 'למנהלים בלבד: הלקוח לא רואה את העמלה שלנו או את הרווח שלנו.',
+    'Compare with the period before': 'השוואה לתקופה הקודמת', 'Nothing in these dates.': 'אין כלום בתאריכים האלה.',
+    'Pick a day, week, month, year or From – to to compare with the period before.': 'בחרו יום, שבוע, חודש, שנה או טווח תאריכים כדי להשוות לתקופה הקודמת.',
+    'Compare with the period before is off for picked dates.': 'ההשוואה לתקופה הקודמת כבויה כשבוחרים תאריכים.',
+    'The statement and the balance count every date.': 'הדוח והיתרה כוללים את כל התאריכים.',
+    'No payments in these dates': 'אין תשלומים בתאריכים האלה', 'Clear the dates to see every payment.': 'נקו את התאריכים כדי לראות את כל התשלומים.',
     'My Stores': 'החנויות שלי',
     'Manage stores and keep their order history': 'ניהול חנויות ושמירת היסטוריית ההזמנות',
     'Store': 'חנות',
