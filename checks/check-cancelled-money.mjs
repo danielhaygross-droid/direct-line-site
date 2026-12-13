@@ -72,7 +72,8 @@ assert.equal(rf.cancelled.refunded, 10); assert.equal(rf.cancelled.credit, Math.
 assert.equal(ok(await call('/me', 'GET', null, client)).summary.outstanding, Math.round((owes0 + 10) * 100) / 100, 'refund raises the balance');
 const adm = ok(await call('/admin/payments?clientId=' + id, 'GET', null, admin)).cancelled;
 const mine = ok(await call('/payments', 'GET', null, client));
-const { kept: _k, ...admNoKept } = adm; admNoKept.orders = adm.orders.map(({ kept: _o, supPaid: _p, supFee: _f, ...o }) => o);
+const { kept: _k, ...admNoKept } = adm; admNoKept.orders = adm.orders.map(({ kept: _o, supPaid: _p, supFee: _f, feeWhy: _w, changedAt: _c, feeAt: _a, ...o }) => o);
+assert.ok(!JSON.stringify(mine.cancelled).match(/feeWhy|changedAt|feeAt/), 'the client never gets the supplier answer times or reasons');
 assert.deepEqual(mine.cancelled, admNoKept, 'admin and client see the same numbers (the client without our kept part)');
 // Clients never see that we keep a fee per order (29 Oct 2026): no kept field, no separate line; one fee per order.
 assert.ok(!JSON.stringify(mine).includes('kept'), 'nothing about our kept fee in the client data');
@@ -91,7 +92,13 @@ console.log('PASS cancelled money: paid, fees, due back, refund, credit; balance
 // newest 3 shown, the oldest behind "Show all 4 dates". E is cancelled without payment or fee (a short row like the others).
 const E = await mk('KUMO-5', 12);
 ok(await call('/orders/' + E.id + '/request-cancellation', 'POST', { reason: 'Store suspended' }, client)); ok(await call('/orders/' + E.id + '/approve-cancellation', 'POST', {}, admin));
-for (const [o, d] of [[A, 4], [B, 3], [C, 2], [E, 1]]) await DB.prepare('UPDATE client_orders SET status_changed_at=COALESCE(status_changed_at, created_at)-86400*? WHERE id=?').bind(d, o.id).run();
+for (const [o, d] of [[A, 10], [B, 3], [C, 2], [E, 1]]) await DB.prepare('UPDATE client_orders SET status_changed_at=COALESCE(status_changed_at, created_at)-86400*? WHERE id=?').bind(d, o.id).run();
+// Updated in the last 7 days (13 Dec 2026): A was cancelled 10 days ago (left out); B's fee was set an hour ago with Ada's
+// reason (newest); E and C were cancelled 1 and 2 days ago (C's fee row is old). Expected order: B, E, C.
+{ const now = Math.floor(Date.now() / 1000);
+  await DB.prepare("UPDATE client_balance_adjustments SET created_at=? WHERE order_id=? AND kind='cancellation_fee'").bind(now - 3600, B.id).run();
+  await DB.prepare("UPDATE client_balance_adjustments SET created_at=? WHERE order_id=? AND kind='cancellation_fee'").bind(now - 8 * 86400, C.id).run();
+  await DB.prepare("UPDATE client_orders SET cancel_fee_reason='Already bought' WHERE id=?").bind(B.id).run(); }
 const adm2 = ok(await call('/admin/payments?clientId=' + id, 'GET', null, admin)).cancelled;
 assert.equal(new Set(adm2.orders.map(o => o.day)).size, 4, 'four cancel dates'); assert.equal(adm2.fees, adm.fees, 'E adds no fee');
 // 4 dates: 3 rows visible, the button opens the 4th and folds it again; the fees of all the date rows add up to all the fees.
@@ -120,6 +127,7 @@ try {
     await page.locator('[data-cancelled-box]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${tag}-client.png`) }); await page.locator('[data-cancelled-box]').screenshot({ path: path.join(out, `${tag}-client-box.png`) });
     assert.equal(await page.locator('[data-cancelled-box] .cx-table tbody tr').count(), 4, tag); assert.equal(await page.locator('[data-refund-form]').count(), 0, tag + ' client cannot record refunds');
     assert.equal(await page.locator('[data-cancelled-box] .cx-ours').count(), 0, tag + ' the client never sees our fee');
+    assert.equal(await page.locator('[data-cx-recent]').count(), 0, tag + ' the client never sees the updated-this-week list');
     await cxDates(page, page, tag, 'client');
     { const t = (await page.locator('[data-cancelled-box] .cx-calc').innerText()).replace(/\s+/g, ' '), u = n => '$' + Number(n).toFixed(2);
       assert.ok(t.includes(u(c.paid)) && t.includes(u(c.dueBack)), tag + ' the calculation shows paid and due back: ' + t); }
@@ -138,8 +146,16 @@ try {
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=clients]');
     await ui.locator('[data-tab=clients]').click(); await ui.locator(`[data-open-client="${id}"]`).first().click(); await ui.waitForSelector('.gtabs');
     await ui.locator('.gtabs button').nth(2).click(); await ui.locator('.subtabs [data-ctab=payments]').click(); await ui.waitForSelector('.cx-fold > summary');
+    assert.equal(await ui.locator('.cx-fold > summary [data-cx-recent-n]').innerText(), lang === 'he' ? '3 עודכנו השבוע' : '3 updated this week', tag + ' the closed fold says how many changed this week');
     if (!(await ui.locator('.cx-fold').evaluate(d => d.open))) await ui.locator('.cx-fold > summary').click(); // folded in the panel since 7 Nov 2026
     await ui.waitForSelector('[data-cancelled-box]'); await page.waitForTimeout(400);
+    { const rec = ui.locator('[data-cancelled-box] [data-cx-recent]'); await rec.scrollIntoViewIfNeeded();
+      assert.deepEqual(await rec.locator('tr[data-cx-recent-row]').evaluateAll(r => r.map(x => Number(x.dataset.cxRecentRow))), [B.id, E.id, C.id], tag + ' updated this week: B, E, C, newest first, A (10 days) left out');
+      const rb = (await rec.locator(`tr[data-cx-recent-row="${B.id}"]`).innerText()).replace(/\s+/g, ' ');
+      assert.ok(rb.includes('Already bought') && rb.includes('$') && rb.includes(lang === 'he' ? 'נקבעה עמלה' : 'Fee set'), tag + ' B shows fee set, the amount and the reason: ' + rb);
+      assert.ok((await rec.locator(`tr[data-cx-recent-row="${E.id}"]`).innerText()).includes(lang === 'he' ? 'בלי עמלה' : 'No fee'), tag + ' E: cancelled, no fee');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, tag + ' recent list: no sideways scroll');
+      await page.screenshot({ path: path.join(out, `${tag}-admin-recent.png`) }); await rec.screenshot({ path: path.join(out, `${tag}-admin-recent-box.png`) }); }
     await ui.locator('.cx-add > summary').click(); await ui.locator('[data-cancelled-box]').scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(out, `${tag}-admin.png`) }); await ui.locator('[data-cancelled-box]').screenshot({ path: path.join(out, `${tag}-admin-box.png`) });
     assert.equal(await ui.locator('[data-refund-undo]').count(), 1, tag);

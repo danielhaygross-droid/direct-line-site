@@ -152,6 +152,10 @@
   }
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const usd = n => fmt(cents(n));
+  // Cancelled orders changed in the last `days` days (cancelled or fee set), newest first; `at` = the latest of the two.
+  function recentCancels(c, days = 7, now = Date.now() / 1000) {
+    return (c?.orders || []).map(o => ({ o, at: Math.max(o.changedAt || 0, o.feeAt || 0) })).filter(x => x.at && x.at >= now - days * 86400).sort((a, b) => b.at - a.at || b.o.id - a.o.id);
+  }
   function cancelledBox(c, { admin = false, creditLeft, balance, unpaidC = 0 } = {}) {
     if (!c || (!c.count && !c.refunds?.length)) return '';
     const st = cxSettle(c, creditLeft, balance), left = st.leftC / 100;
@@ -212,8 +216,22 @@
     const dMore = t2(`Show all ${days.length} dates`, `הצגת כל ${days.length} התאריכים`), dLess = t2('Show fewer', 'הצגת פחות');
     const byDate = days.length ? `<h4 class="cx-sub" data-no-i18n>${t2('By cancel date', 'לפי תאריך ביטול')}</h4><div class="cx-dates" data-cx-fold data-no-i18n><div class="table-wrap"><table class="tbl stack cx-dtable"><thead><tr><th>${lbl.on}</th><th>${lbl.n}</th><th class="num">${lbl.paid}</th><th class="num">${lbl.fee}</th><th class="num">${lbl.back}</th>${st.known ? `<th class="num">${lbl.left}</th>` : ''}</tr></thead><tbody>${days.map(dayRow).join('')}</tbody></table></div>`
       + `${days.length > DFOLD ? `<button type="button" class="btn btn-sm cx-more-btn" data-cx-more data-more="${esc(dMore)}" data-less="${esc(dLess)}" aria-expanded="false">${esc(dMore)}</button>` : ''}</div>` : '';
+    // Updated in the last 7 days (admin only, 13 Dec 2026: Erwin: "how can i know which one has changed?" after Ada
+    // answered cancel requests): each order cancelled or given a supplier fee this week, newest first.
+    const recentList = admin ? recentCancels(c) : [];
+    const when = s => new Date(s * 1000).toLocaleString(he() ? 'he-IL' : 'en-GB', { timeZone: 'Asia/Manila', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const rl = { o: t2('Order', 'הזמנה'), w: t2('Updated', 'עודכן'), what: t2('What changed', 'מה השתנה'), fee: t2('Fee', 'עמלה'), why: t2('Supplier reason', 'סיבת הספק') };
+    const recent = recentList.length ? `<div class="cx-recent" data-cx-recent data-no-i18n><h4 class="cx-sub">${t2('Updated in the last 7 days', 'עודכנו ב-7 הימים האחרונים')} <span class="dim">(${recentList.length})</span></h4>`
+      + `<div class="table-wrap"><table class="tbl stack cx-rtable"><thead><tr><th>${rl.o}</th><th>${rl.w}</th><th>${rl.what}</th><th class="num">${rl.fee}</th><th>${rl.why}</th></tr></thead><tbody>`
+      + recentList.map(({ o, at }) => `<tr data-cx-recent-row="${o.id}"><td data-label="${esc(rl.o)}"><button type="button" class="link-btn" data-open-order="${o.id}"><bdi>${esc(o.orderRef || '#' + o.id)}</bdi></button>${o.store ? `<small>${esc(o.store)}</small>` : ''}</td>`
+        + `<td data-label="${esc(rl.w)}"><bdi dir="ltr">${esc(when(at))}</bdi></td>`
+        + `<td data-label="${esc(rl.what)}">${o.feeAt >= at && o.fee ? t2('Fee set', 'נקבעה עמלה') : t2('Cancelled', 'בוטלה')}</td>`
+        + `<td class="num" data-label="${esc(rl.fee)}">${o.fee ? `<b><bdi dir="ltr">${usd(o.fee)}</bdi></b>` : t2('No fee', 'בלי עמלה')}</td>`
+        + `<td data-label="${esc(rl.why)}">${o.feeWhy ? esc(o.feeWhy) : '<span class="dim">—</span>'}</td></tr>`).join('')
+      + `</tbody></table></div></div>` : '';
     const refunds = (c.refunds || []).map(r => `<div class="cx-refund"><span data-no-i18n>${day(r.refundedAt)}</span><b data-no-i18n>${usd(r.amount)}</b><span data-no-i18n>${esc([r.method, r.note].filter(Boolean).join(' · '))}</span>${admin ? `<button type="button" class="btn btn-sm btn-ghost" data-refund-undo="${r.id}">Undo</button>` : ''}</div>`).join('');
     return `<section class="card card-pad cx-box" data-cancelled-box><h3 class="sec-title">Cancelled orders</h3>
+      ${recent}
       ${calc}
       ${byDate}
       ${rows ? `<div class="table-wrap"><table class="tbl cx-table"><thead><tr><th>Order</th><th class="num">Paid</th><th class="num">Fee</th><th class="num">Back</th></tr></thead><tbody>${rows}</tbody></table></div>${c.orders.length > FOLD ? `<button type="button" class="btn btn-sm cx-more-btn" data-cx-more data-more="${esc(more(c.orders.length))}" data-less="${esc(less())}" aria-expanded="false">${esc(more(c.orders.length))}</button>` : ''}` : ''}
@@ -292,5 +310,5 @@
       ${sup ? `<p class="acct-hint">${cents(sup.subscriptionPaid) ? T('“Without our fee” is how the supplier sheet counts. Our fee and the subscription received so far:', '"בלי העמלה שלנו" הוא החישוב של גיליון הספק. העמלה שלנו והמנוי שהתקבלו עד כה:') : T('“Without our fee” is how the supplier sheet counts. Our fee received so far:', '"בלי העמלה שלנו" הוא החישוב של גיליון הספק. העמלה שלנו שהתקבלה עד כה:')} ${m(cents(sup.ourFee))}</p>` : ''}
       <div class="acct-tiles">${tiles}</div></section>`;
   }
-  root.DLPayOrders = { held, cancelledBox, cxSettle, dueCents, state, tag, day, checklist, picked, linked, refresh, tickOldest, creditCents, cover, markCovered, owes, billedCount, statement, supCents };
+  root.DLPayOrders = { held, cancelledBox, recentCancels, cxSettle, dueCents, state, tag, day, checklist, picked, linked, refresh, tickOldest, creditCents, cover, markCovered, owes, billedCount, statement, supCents };
 })(typeof window !== 'undefined' ? window : globalThis);
