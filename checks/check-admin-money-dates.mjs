@@ -145,7 +145,7 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
         assert.equal(num(await card.locator(`[data-md="${k}"] [data-md-before]`).innerText()), val(k, before[k]), `${t}: before ${k}`);
         const ch = await card.locator(`[data-md="${k}"] [data-md-change]`).innerText(), d = now[k] - before[k];
         if (!d) assert.equal(ch, '±0', `${t}: no change ${k}`);
-        else assert.ok(ch.startsWith(d > 0 ? '+' : '-') && num(ch.split('(')[0]) === val(k, Math.abs(d)), `${t}: change ${k} ${ch}`);
+        else assert.ok(ch.startsWith(d > 0 ? '+' : '-') && Math.abs(num(ch.split('(')[0])) === val(k, Math.abs(d)), `${t}: change ${k} ${ch}`);
       }
     } else {
       assert.equal(await card.locator('[data-md-compare]').count(), 0, t + ' no compare box');
