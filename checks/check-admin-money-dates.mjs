@@ -15,7 +15,25 @@ import { fileURLToPath } from 'node:url';
 import { readFile, mkdir } from 'node:fs/promises';
 import { DB, env, call, seed } from './lib.mjs';
 import { route } from '../api/index.mjs';
-import { unzip } from '../tests/excel-export.test.mjs';
+
+// The .xlsx reader (same as tests/excel-export.test.mjs). Copied, not imported: importing that file starts node:test,
+// which keeps a failed check running until the runner's timeout instead of exiting with the failure.
+function unzip(buf) {
+  const files = new Map(), dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let end = buf.length - 22; while (dv.getUint32(end, true) !== 0x06054b50) end--;
+  let p = dv.getUint32(end + 16, true);
+  for (let i = 0; i < dv.getUint16(end + 10, true); i++) {
+    const size = dv.getUint32(p + 20, true), nameLen = dv.getUint16(p + 28, true), local = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nameLen)), start = local + 30 + dv.getUint16(local + 26, true);
+    files.set(name, { text: new TextDecoder().decode(buf.subarray(start, start + size)) });
+    p += 46 + nameLen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+  }
+  return files;
+}
+// Stop with the step it was on rather than hang (the runner gives a check 6 minutes).
+let step = 'start';
+setTimeout(() => { console.error('Timed out at: ' + step); process.exit(1); }, 5 * 60 * 1000).unref();
+process.on('unhandledRejection', e => { console.error(e); console.error('Failed at: ' + step); process.exit(1); });
 
 const ok = r => { assert.ok(r.status === 200, JSON.stringify(r.data)); return r.data; };
 const { admin, client, id } = await seed();
@@ -95,6 +113,7 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
   const tag = `${lang}-${width}`, errors = [];
   const ctx = await browser.newContext({ viewport: { width, height: 950 }, reducedMotion: 'reduce', acceptDownloads: true, timezoneId: 'UTC' });
   await ctx.addCookies([{ name: 'dl_session', value: decodeURIComponent(admin.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' }]);
+  ctx.setDefaultTimeout(15000); step = tag + ' open';
   const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=clients]');
   await ui.locator('[data-tab=clients]').click(); await ui.waitForTimeout(300);
@@ -102,11 +121,11 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
   const card = ui.locator(`[data-money-dates="${id}"]`);
   await card.locator('[data-md="profit"]').waitFor();
   // The card is the first thing on the Money > Payments tab.
-  assert.ok(await ui.evaluate(cid => { const c = document.querySelector(`[data-money-dates="${cid}"]`); return !c.previousElementSibling || !c.previousElementSibling.offsetHeight; }, id), tag + ' Money by dates is at the top');
+  assert.ok(await ui.evaluate(cid => { const c = document.querySelector(`[data-money-dates="${cid}"]`); return c.previousElementSibling?.matches('.subtabs, .gtabs'); }, id), tag + ' Money by dates is the first thing under the tabs');
   const tile = async k => num(await card.locator(`[data-md="${k}"] > b`).innerText());
   const setDate = async (sel, v) => { const el = card.locator(sel); await el.fill(v); await el.dispatchEvent('change'); };
   for (const m of MODES) {
-    const t = `${tag} ${m.k}`;
+    const t = `${tag} ${m.k}`; step = t; console.log('step ' + t);
     if (m.k !== 'all') await card.locator(`[data-df-k="${m.k}"]`).click();
     if (m.at) await setDate('[data-df-at]', m.at);
     if (m.k === 'range') { await setDate('[data-df-from]', m.from); await setDate('[data-df-to]', m.to); }
@@ -150,6 +169,7 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
     assert.equal(num(await ui.locator('.pay-cards-head small').innerText()), paidIn(m.p), t + ' payment cards in the dates');
     assert.equal(await ui.locator('[data-md-alltime]').count(), m.p ? 1 : 0, t + ' the statement says All time');
     if (m.k === 'month') {
+      step = tag + ' screenshots + Excel';
       // Screenshots of Month with Compare on, auto grouping (by week), then the table; and the Excel download.
       await card.locator('[data-df-k="month"]').click(); // a mode click goes back to the mode's own grouping
       await ui.evaluate(cid => document.querySelector(`[data-money-dates="${cid}"]`).scrollIntoView({ block: 'start' }), id);
