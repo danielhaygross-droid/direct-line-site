@@ -1,5 +1,6 @@
 {
  "check-client-identity.mjs": 25,
+ "check-supplier-identity.mjs": 14,
  "check-phone-frame.mjs": 75,
  "check-smart-calculator.mjs": 45,
  "check-listing-reader.mjs": 45,
