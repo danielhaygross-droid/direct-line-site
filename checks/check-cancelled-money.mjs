@@ -92,8 +92,8 @@ console.log('PASS cancelled money: paid, fees, due back, refund, credit; balance
 // newest 3 shown, the oldest behind "Show all 4 dates". E is cancelled without payment or fee (a short row like the others).
 const E = await mk('KUMO-5', 12);
 ok(await call('/orders/' + E.id + '/request-cancellation', 'POST', { reason: 'Store suspended' }, client)); ok(await call('/orders/' + E.id + '/approve-cancellation', 'POST', {}, admin));
-for (const [o, d] of [[A, 10], [B, 3], [C, 2], [E, 1]]) await DB.prepare('UPDATE client_orders SET status_changed_at=COALESCE(status_changed_at, created_at)-86400*? WHERE id=?').bind(d, o.id).run();
-// Updated in the last 7 days (13 Dec 2026): A was cancelled 10 days ago (left out); B's fee was set an hour ago with Ada's
+for (const [o, d] of [[A, 10], [B, 9], [C, 2], [E, 1]]) await DB.prepare('UPDATE client_orders SET status_changed_at=COALESCE(status_changed_at, created_at)-86400*? WHERE id=?').bind(d, o.id).run();
+// Updated in the last 7 days (13 Dec 2026): A was cancelled 10 days ago (left out); B was cancelled 9 days ago but its fee was set an hour ago with Ada's
 // reason (newest); E and C were cancelled 1 and 2 days ago (C's fee row is old). Expected order: B, E, C.
 { const now = Math.floor(Date.now() / 1000);
   await DB.prepare("UPDATE client_balance_adjustments SET created_at=? WHERE order_id=? AND kind='cancellation_fee'").bind(now - 3600, B.id).run();
@@ -153,7 +153,12 @@ try {
       assert.deepEqual(await rec.locator('tr[data-cx-recent-row]').evaluateAll(r => r.map(x => Number(x.dataset.cxRecentRow))), [B.id, E.id, C.id], tag + ' updated this week: B, E, C, newest first, A (10 days) left out');
       const rb = (await rec.locator(`tr[data-cx-recent-row="${B.id}"]`).innerText()).replace(/\s+/g, ' ');
       assert.ok(rb.includes('Already bought') && rb.includes('$') && rb.includes(lang === 'he' ? 'נקבעה עמלה' : 'Fee set'), tag + ' B shows fee set, the amount and the reason: ' + rb);
-      assert.ok((await rec.locator(`tr[data-cx-recent-row="${E.id}"]`).innerText()).includes(lang === 'he' ? 'בלי עמלה' : 'No fee'), tag + ' E: cancelled, no fee');
+      const rt = async o => (await rec.locator(`tr[data-cx-recent-row="${o.id}"]`).innerText()).replace(/\s+/g, ' '), cx = lang === 'he' ? 'בוטלה' : 'Cancelled';
+      { const t = await rt(E); assert.ok(t.includes(lang === 'he' ? 'בלי עמלה' : 'No fee') && t.includes(cx), tag + ' E: cancelled, no fee: ' + t); }
+      { const t = await rt(C); assert.ok(t.includes(cx) && t.includes('$3.00') && !t.includes(lang === 'he' ? 'נקבעה עמלה' : 'Fee set'), tag + ' C: cancelled 2 days ago, its old $3 fee: ' + t); }
+      assert.match(await rt(B), /\b\d\d\/\d\d \d\d:\d\d\b/, tag + ' the time reads as plain numbers (dd/mm hh:mm) in both languages');
+      await rec.locator(`[data-open-order="${C.id}"]`).click(); await ui.waitForSelector('.order-activity, [data-order-panel], .drawer-head'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+      if (!(await ui.locator('.cx-fold').evaluate(d => d.open))) await ui.locator('.cx-fold > summary').click();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, tag + ' recent list: no sideways scroll');
       await page.screenshot({ path: path.join(out, `${tag}-admin-recent.png`) }); await rec.screenshot({ path: path.join(out, `${tag}-admin-recent-box.png`) }); }
     await ui.locator('.cx-add > summary').click(); await ui.locator('[data-cancelled-box]').scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
