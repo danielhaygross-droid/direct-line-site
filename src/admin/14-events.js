@@ -117,6 +117,7 @@
   });
   // Admins can add product photos to an order (e.g. when a client sends them on WhatsApp).
   document.addEventListener('change', async e => {
+    if (mdEvent(e)) return; // Money > Payments: the Money by dates picker and its Compare box
     const inp = e.target.closest?.('[data-photo-add]'); if (!inp) return;
     const id = Number(inp.dataset.photoAdd), item = Number(inp.dataset.photoItem) || null, files = [...inp.files].slice(0, item ? 1 : 8); inp.value = '';
     if (!files.length) return;
@@ -133,6 +134,7 @@
   // Clicks inside the side panel (it lives outside #app), plus copy buttons anywhere.
   document.addEventListener('click', async e => {
     const t = e.target, d = UI.getDrawer();
+    if (mdEvent(e)) return; // Money > Payments: Money by dates (picker, breakdown, Export to Excel)
     // Receipts from the supplier: send to the client, or send back with a reason.
     const rcA = t.closest('[data-rc-approve]'); if (rcA) { rcA.disabled = true; await receiptAction('/admin/receipts/' + rcA.dataset.rcApprove + '/approve', null, 'Sent to the client. They see it under Payments.'); return; }
     const rcR = t.closest('[data-rc-reject]'); if (rcR && rcR.closest('[data-rc-wait]')) { S.rcReject = Number(rcR.dataset.rcReject); fillClient(clientOf(S.drawer.id), false); $('[data-rc-wait] [data-rc-reject-form] input')?.focus(); return; }

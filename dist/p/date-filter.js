@@ -9,6 +9,8 @@
 //   window.DLDates.label(state, { t, locale })       "8 – 14 Dec 2026", "December 2026", "3 dates" …
 //   window.DLDates.html(state, activitySeconds, { t, locale })   the picker
 //   window.DLDates.handle(state, event)              true when a click/change was the picker's (state updated)
+//   window.DLDates.previous(state) / span(state)      the period just before (null for All time / Pick dates) / days covered
+//   window.DLDates.bucket(seconds|iso, unit), bucketLabel(key, unit, { locale })   day / week / month breakdown keys
 (function (root) {
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -110,5 +112,42 @@
     if (el.closest('[data-df-clear]')) { p.dates = []; return true; }
     return false;
   }
-  root.DLDates = { fresh, active, match, matchDay, range, label, html, handle, ymd };
+  // The period just before (admin Money by dates, 13 Dec 2026: "compare with the period before"): the day / week / month /
+  // year before, or From – to moved back by its own length. null for All time and Pick dates (no single period before).
+  function previous(p) {
+    if (!active(p)) return null;
+    const a = anchor(p);
+    if (p.k === 'day') return { ...fresh(), k: 'day', at: ymd(addDays(a, -1)) };
+    if (p.k === 'week') return { ...fresh(), k: 'week', at: ymd(addDays(monday(a), -7)) };
+    if (p.k === 'month') return { ...fresh(), k: 'month', at: ymd(new Date(a.getFullYear(), a.getMonth() - 1, 1)) };
+    if (p.k === 'year') return { ...fresh(), k: 'year', at: ymd(new Date(a.getFullYear() - 1, 0, 1)) };
+    if (p.k === 'range') {
+      const f = parse(p.from), t = parse(p.to); if (!f || !t) return null;
+      const n = Math.round((day0(t) - day0(f)) / 864e5) + 1, end = addDays(f, -1);
+      return { ...fresh(), k: 'range', from: ymd(addDays(end, -(n - 1))), to: ymd(end) };
+    }
+    return null;
+  }
+  // How many days the picked dates cover (null for All time or an open From – to).
+  function span(p) {
+    if (!active(p)) return null;
+    if (p.k === 'dates') return p.dates.length;
+    const [a, b] = range(p);
+    return a && b ? Math.round((b - a) / 864e5) : null;
+  }
+  // The breakdown period a moment falls in (seconds, or a 'YYYY-MM-DD' day): unit 'day' → that day, 'week' → its Monday,
+  // 'month' → 'YYYY-MM'. Keys sort oldest → newest as text. bucketLabel(key, unit, { locale }) names one for a table row.
+  function bucket(at, unit) {
+    const d = typeof at === 'string' ? parse(at) : new Date(Number(at) * 1000); if (!d || Number.isNaN(+d)) return '';
+    if (unit === 'month') return ymd(d).slice(0, 7);
+    return ymd(unit === 'week' ? monday(d) : day0(d));
+  }
+  function bucketLabel(key, unit, { locale = 'en-GB' } = {}) {
+    const f = (d, o) => d.toLocaleDateString(locale, o);
+    if (unit === 'month') { const d = parse(key + '-01'); return d ? f(d, { month: 'long', year: 'numeric' }) : key; }
+    const d = parse(key); if (!d) return key;
+    if (unit === 'week') return `${f(d, { day: 'numeric', month: 'short' })} – ${f(addDays(d, 6), { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    return f(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  root.DLDates = { fresh, active, match, matchDay, range, label, html, handle, ymd, previous, span, bucket, bucketLabel };
 })(typeof window !== 'undefined' ? window : globalThis);
