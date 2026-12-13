@@ -130,7 +130,11 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
     if (m.at) await setDate('[data-df-at]', m.at);
     if (m.k === 'range') { await setDate('[data-df-from]', m.from); await setDate('[data-df-to]', m.to); }
     if (m.k === 'dates') for (const d of m.dates) {
-      for (let i = 0; i < 24 && !(await card.locator(`.df-cal [data-df-day="${d}"]`).count()); i++) await card.locator('[data-df-view="-1"]').first().click();
+      // Step the calendar towards the month of d (back or forward) until that day shows.
+      for (let i = 0; i < 24 && !(await card.locator(`.df-cal [data-df-day="${d}"]`).count()); i++) {
+        const shown = await card.locator('.df-cal [data-df-day]').first().getAttribute('data-df-day');
+        await card.locator(`[data-df-view="${d < shown ? -1 : 1}"]`).first().click();
+      }
       await card.locator(`.df-cal [data-df-day="${d}"]`).first().click();
     }
     // Tiles = the API for those dates.
