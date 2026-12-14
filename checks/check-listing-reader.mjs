@@ -140,7 +140,7 @@ try {
       // 14 Dec 2026 (Erwin): a long Taobao link with tracking codes. The box keeps all of it (it used to cut it at 600 characters),
       // our server and the reader only get the clean item link, and a login-only item says so and opens the text box.
       const TB = 'https://item.taobao.com/item.htm?ali_trackid=2%3Amm_26632943_457000242_108858100157%2Cas1885d419d2383437db14cb9fa1fe8b879%3A1797237187071_556545474_0&bxsign=' + 'tbkM4ZUEuRjufaYseKyH8D8xbYLam2bMDTjp'.repeat(8) + '&id=695187295066&pvid=bcf16598-e8f0-4612-8c51-092fd53fc340&relationId=2719376805&rid=2719376805&scm=1007.15348.109552.0_117761_bcf16598-e8f0-4612-8c51-092fd53fc340&skuId=5105868151540&spm=undefined.topbrand_item&unid=as1885d419d2383437db14cb9fa1fe8b879';
-      assert.ok(TB.length > 700, 'a really long link');
+      assert.ok(TB.length > 600, 'longer than the old 600-character box');
       await ui.locator('[data-sc-rtoggle]').click(); if (await ui.locator('[data-sc-rtext]').isVisible()) await ui.locator('[data-sc-rtoggle]').click();
       await ui.locator('[data-sc-rurl]').fill(TB); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), TB, 'the whole Taobao link stays in the box');
       await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /only after a login/.test(document.querySelector('[data-sc-rmsg]').textContent));
