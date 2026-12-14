@@ -265,7 +265,7 @@ export async function alerts(DB, me) {
   const seen = Number((await DB.prepare('SELECT notif_seen_at FROM users WHERE id = ?').bind(me.id).first())?.notif_seen_at || 0);
   const q = (where, b = []) => DB.prepare(`SELECT COUNT(*) AS n FROM client_orders o JOIN users u ON u.id = o.client_id AND u.role = 'client' AND NOT u.archived WHERE NOT o.archived ${where}`).bind(...b).first();
   const fresh = Number((await q("AND o.created_at > ? AND o.status IN ('pending','processing','cancellation_requested') AND o.bought_at IS NULL AND COALESCE(o.tracking_number, '') = ''", [seen]))?.n || 0);
-  const cancelReq = Number((await q("AND o.status = 'cancellation_requested' AND o.cancel_reply_at IS NULL"))?.n || 0);
+  const cancelReq = Number((await q("AND o.status = 'cancellation_requested'"))?.n || 0);
   return { newOrders: fresh, cancelRequests: cancelReq, seenAt: seen, items: await alertItems(DB, seen) };
 }
 // What the bell lists (17 Nov 2026, Erwin: the bell only showed a count): newest first, at most 8 of each kind.
@@ -278,7 +278,7 @@ async function alertItems(DB, seen) {
   const productOf = r => { const its = lines(r); const v = its.length > 1 ? `${norm(its[0].variant) || its[0].quantity + ' pcs'} +${its.length - 1}` : norm(r.variant); return [norm(r.item_title), v].filter(Boolean).join(' · '); };
   const order = kind => r => ({ kind, id: Number(r.id), ref: r.order_ref || '', title: productOf(r), at: Number(r.at || 0) });
   const fresh = await rows(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.created_at AS at FROM client_orders o ${live} AND o.created_at > ? AND o.status IN ('pending','processing','cancellation_requested') AND o.bought_at IS NULL AND COALESCE(o.tracking_number, '') = '' ORDER BY o.created_at DESC LIMIT 8`, [seen]);
-  const cancel = await rows(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.updated_at AS at FROM client_orders o ${live} AND o.status = 'cancellation_requested' AND o.cancel_reply_at IS NULL ORDER BY o.updated_at DESC LIMIT 8`);
+  const cancel = await rows(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.updated_at AS at FROM client_orders o ${live} AND o.status = 'cancellation_requested' ORDER BY o.updated_at DESC LIMIT 8`);
   const reqOrders = await rows(`SELECT o.id, o.order_ref, o.item_title, o.variant, o.items, o.updated_at AS at FROM client_orders o ${live} AND o.revision_status = 'open' ORDER BY o.updated_at DESC LIMIT 8`);
   const prod = "FROM portal_products p JOIN users u ON u.id = p.client_id AND u.role = 'client' AND NOT u.archived";
   const quotes = await rows(`SELECT p.id, p.name, p.variant FROM portal_products p JOIN users u ON u.id = p.client_id AND u.role = 'client' AND NOT u.archived WHERE p.status = 'awaiting_quote' AND p.revision_status = '' ORDER BY p.id DESC LIMIT 8`);

@@ -12,7 +12,7 @@
     'Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.': '请尽量降低取消费：只收取您已经支付且无法退回的费用。这对我们的客户帮助很大。',
     'Cancel this order? The client is told right away.': '确定取消这个订单吗？客户会马上收到通知。',
     'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',
-    'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。',
+    'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。', 'You can still accept the cancel below.': '您仍然可以在下方同意取消。',
     'This order has no open cancel request.': '这个订单没有待处理的取消申请。', 'Write why it can’t be cancelled.': '请写明无法取消的原因。',
     'Why this fee? (optional)': '为什么收取这笔费用？（可选）', 'e.g. already bought, the seller won’t refund': '例如：已经购买，卖家不退款',
     'Answer': '回复', 'Not answered': '未回复', 'Can’t cancel:': '无法取消：', 'Reason for the fee:': '取消费原因：',
@@ -37,7 +37,7 @@
   function cancelBoxHTML(o) {
     const r = o.cancelReply, no = S.cxlNo === o.id;
     return `<section class="card sp-card sp-cxl"><p class="sp-alert"><b>${t('Cancel requested')}</b><span>${t('The client asked to cancel this order. Can you still cancel it?')}</span></p>
-      ${r ? `<p class="sp-cxl-reply"><b>${t('You said it can’t be cancelled')}:</b> <span dir="auto">${esc(r.why)}</span> <small>${esc(fmtTime(r.at))}${r.by ? ' · ' + esc(r.by) : ''}</small><br><small>${t('Direct Line will decide and tell you.')}</small></p>` : ''}
+      ${r ? `<p class="sp-cxl-reply"><b>${t('You said it can’t be cancelled')}:</b> <span dir="auto">${esc(r.why)}</span> <small>${esc(fmtTime(r.at))}${r.by ? ' · ' + esc(r.by) : ''}</small><br><small>${t('You can still accept the cancel below.')}</small></p>` : ''}
       ${no ? `<label class="sp-f"><span>${t('Why can’t it be cancelled?')}</span><textarea data-cxl-why maxlength="300" rows="2" placeholder="${esc(t('e.g. already bought, or already shipped'))}"></textarea></label>
         <p class="sp-err" data-cxl-msg role="alert"></p>
         <div class="sp-btnrow"><button type="button" class="btn btn-primary" data-cxl-no="${o.id}">${t('Send to Direct Line')}</button><button type="button" class="btn" data-cxl-back>${t('Back')}</button></div>`
