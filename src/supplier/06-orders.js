@@ -96,7 +96,7 @@
   // Cancel requests tab (Erwin, 11 Dec 2026): only what answering needs (cost, fee and the answer); the reason for a
   // cancellation fee shows under the fee in the Cancelled tab.
   const answerCell = o => (o.cancelReply
-    ? `<span class="sp-tag orange" data-cxl-replied>${t('Can’t cancel:')}</span><p class="sp-ans" dir="auto">${esc(o.cancelReply.why)}</p><small class="muted">${esc(fmtTime(o.cancelReply.at))}${o.cancelReply.by ? ' · ' + esc(o.cancelReply.by) : ''}</small>`
+    ? `<span class="sp-tag orange" data-cxl-replied>${t('Can’t cancel:')}</span><p class="sp-ans" dir="auto">${esc(o.cancelReply.why)}</p><small class="muted">${esc(fmtTime(o.cancelReply.at))}${o.cancelReply.by ? ' · ' + esc(o.cancelReply.by) : ''}</small> <button type="button" class="btn btn-sm" data-open="${o.id}" data-cxl-reopen>${t('Accept cancel')}</button>`
     : `<span class="sp-tag red">${t('Not answered')}</span> <button type="button" class="btn btn-sm" data-open="${o.id}">${t('Answer')}</button>`);
   const feeWhy = o => (o.cancelFeeWhy ? `<p class="sp-ans muted" dir="auto" data-fee-why><span>${t('Reason for the fee:')}</span> ${esc(o.cancelFeeWhy)}</p>` : '');
   function rowHTML(o) {

@@ -144,6 +144,8 @@ try {
     assert.match(await page.locator(`[data-row="${C.id}"]:visible`).innerText(), lang === 'zh' ? /未回复[\s\S]*回复/ : /Not answered[\s\S]*Answer/, 'unanswered row: Not answered + Answer button');
     assert.match(await page.locator(`[data-row="${B.id}"]:visible .sp-ans`).innerText(), /Already shipped to the warehouse/, 'answered row shows the reason');
     assert.match(await page.locator(`[data-row="${B.id}"]:visible [data-cxl-replied]`).innerText(), lang === 'zh' ? /无法取消/ : /Can’t cancel/, 'answered row: Can’t cancel');
+    // 14 Dec 2026 (Erwin): the supplier can still accept after answering "can't cancel": the answered row keeps a button.
+    assert.match(await page.locator(`[data-row="${B.id}"]:visible [data-cxl-reopen]`).innerText(), lang === 'zh' ? /同意取消/ : /Accept cancel/, 'answered row: Accept cancel button');
     for (const k of ['tracking', 'domestic', 'itemCosts', 'ship', 'courier']) assert.equal(await page.locator(`[data-row]:visible [data-f="${k}"]`).count(), 0, 'no ' + k + ' box on the tab');
     if (w === 1440) { const h = await page.locator('.sp-q thead').innerText(); assert.match(h, lang === 'zh' ? /回复/ : /Answer/i, 'Answer column'); assert.doesNotMatch(h, lang === 'zh' ? /物流单号|单价/ : /Tracking|Cost per product|Domestic/i, 'no tracking or cost per product columns'); }
     assert.deepEqual(rows, [C.id, B.id], 'unanswered request first');
