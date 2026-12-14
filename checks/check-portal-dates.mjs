@@ -82,7 +82,7 @@ try {
       assert.ok((await tile('paid')).includes(String(payN)), t + ' paid tile counts the listed payments');
       await tab('cancelled');
       const cxN = await page.locator('tr[data-pd-cx]').count();
-      assert.equal(cents(flat(await page.locator('[data-df-sum] [data-pd="cancelled"] b').innerText())) / 100, cxN, t + ' cancelled tile = cancelled rows');
+      assert.equal(Number(flat(await page.locator('[data-df-sum] [data-pd="cancelled"] b').innerText())), cxN, t + ' cancelled tile = cancelled rows');
       if (cxN) assert.equal(await tileAmt('back'), cents(flat(await page.locator('[data-pd-back]').innerText())), t + ' back tile = cancelled table total');
       const card = flat(await page.locator('[data-df-sum]').innerText()).toLowerCase();
       for (const bad of ['fee', 'profit', 'commission', 'עמלה', 'רווח']) assert.ok(!card.includes(bad), `${t} the dates card never says "${bad}"`);
