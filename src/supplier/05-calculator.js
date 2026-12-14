@@ -125,6 +125,7 @@
     'Paste a full link that starts with https://': '请粘贴以 https:// 开头的完整链接。',
     'This link is not from AliExpress, Alibaba, Taobao, Tmall or 1688.': '这个链接不是速卖通、阿里巴巴、淘宝、天猫或1688的。',
     'The page could not be read. Paste the listing text instead.': '无法读取该页面。请改为粘贴页面文字。',
+    'Taobao shows this item only after a login, so it could not be read. Open the link, copy the page text and paste it below.': '淘宝需要登录才显示这个商品，所以无法读取。请打开链接，复制页面文字并粘贴到下方。',
     'The listing reader is not set up yet (GEMINI_API_KEY missing in Vercel).': '页面读取功能尚未设置（Vercel 中缺少 GEMINI_API_KEY）。',
     'The free daily limit of the listing reader is reached. Try again later or fill in by hand.': '页面读取功能的每日免费额度已用完。请稍后再试或手动填写。',
     'The listing reader is busy right now. Try again in a minute or fill in by hand.': '页面读取功能目前繁忙。请一分钟后再试或手动填写。',

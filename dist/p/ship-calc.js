@@ -95,7 +95,7 @@
         <section class="sc-read" data-sc-readbox>
           <h4>${T('Read a product listing')}</h4>
           <p class="sc-empty">${T('Paste a product link from any shop (AliExpress, Alibaba, Taobao, 1688, Amazon, Temu, Shein, Etsy, eBay...). The calculator fills in only what the listing says and estimates the rest.')}</p>
-          <div class="sc-readrow"><input type="url" name="rurl" data-sc-rurl inputmode="url" autocomplete="off" maxlength="600" placeholder="https://www.aliexpress.com/item/..." aria-label="${esc(T('Product link'))}"><button type="button" class="btn btn-primary" data-sc-read>${T('Read')}</button></div>
+          <div class="sc-readrow"><input type="url" name="rurl" data-sc-rurl inputmode="url" autocomplete="off" maxlength="4000" placeholder="https://www.aliexpress.com/item/..." aria-label="${esc(T('Product link'))}"><button type="button" class="btn btn-primary" data-sc-read>${T('Read')}</button></div>
           <button type="button" class="sc-linkbtn" data-sc-rtoggle aria-expanded="false">${T('Paste the listing text instead')}</button>
           <div class="sc-rtext" data-sc-rtext hidden><textarea name="rtext" rows="5" maxlength="30000" data-sc-rtextarea placeholder="${esc(T('Paste the product page text here: title, price, size, weight, packaging'))}" aria-label="${esc(T('Listing text'))}"></textarea><button type="button" class="btn btn-primary" data-sc-readtext>${T('Read the text')}</button></div>
           <p class="form-msg" data-sc-rmsg role="status"></p>
@@ -299,7 +299,7 @@
       const body = useText ? { text: q('[data-sc-rtextarea]').value } : { url: q('[data-sc-rurl]').value };
       if (!(useText ? body.text : body.url).trim()) { m.textContent = T(useText ? 'Paste the listing text first.' : 'Paste a link first.'); m.className = 'form-msg err'; return; }
       btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg';
-      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : body.url.trim(); applyRead(r); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
+      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); applyRead(r); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
       catch (ex) {
         m.textContent = ex.message; m.className = 'form-msg err';
         if (!useText) { const tb = q('[data-sc-rtext]'); tb.hidden = false; q('[data-sc-rtoggle]').setAttribute('aria-expanded', 'true'); }

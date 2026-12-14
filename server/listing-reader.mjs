@@ -66,6 +66,31 @@ export function shareLinkTarget(html) {
   return m ? `https://detail.1688.com/offer/${m[1]}.html` : null;
 }
 
+// Taobao / Tmall links (Erwin, 14 Dec 2026: a Taobao link "could not be read"). Links copied from Taobao carry long tracking
+// codes (ali_trackid, bxsign, pvid, scm, spm...), often 600+ characters, and such requests tend to land on Taobao's login page.
+// Keep only the item id (and skuId, the chosen option) and read the plain item page. null = not a Taobao/Tmall item link.
+const TB_HOST = /(^|\.)(taobao|tmall)\.com$/;
+const digits = (v, max) => (new RegExp(`^\\d{5,${max}}$`).test(v || '') ? v : null);
+export function taobaoItemUrl(raw) {
+  const c = cleanUrl(raw); if (!c || !TB_HOST.test(c.host)) return null;
+  const p = c.u.searchParams;
+  const id = digits(p.get('id'), 15) || digits(p.get('itemId'), 15) || (/\/i(\d{5,15})\.htm/i.exec(c.u.pathname) || [])[1];
+  if (!id) return null;
+  const sku = digits(p.get('skuId'), 20);
+  return `https://${/tmall\.com$/.test(c.host) ? 'detail.tmall.com' : 'item.taobao.com'}/item.htm?id=${id}${sku ? `&skuId=${sku}` : ''}`;
+}
+// Taobao app share links (m.tb.cn/h.xxx) answer with a small page whose script holds the real item link.
+export function taobaoShareTarget(html) {
+  const s = String(html || '').slice(0, 30000).replace(/\\\//g, '/').replace(/&amp;/g, '&');
+  for (const m of s.matchAll(/https?:\/\/[a-z0-9.-]*(?:taobao|tmall)\.com\/[^\s"'<>\\]+/gi)) { const t = taobaoItemUrl(m[0].replace(/^http:/i, 'https:')); if (t) return t; }
+  return null;
+}
+// The phone version of the item page: the page reader tries it too when the desktop page is behind Taobao's login.
+export const taobaoPhoneUrl = clean => { const m = /[?&]id=(\d+)/.exec(clean || ''); return m ? `https://h5.m.taobao.com/awp/core/detail.htm?id=${m[1]}` : null; };
+export const TAOBAO_LOGIN_ERR = 'Taobao shows this item only after a login, so it could not be read. Open the link, copy the page text and paste it below.';
+// Taobao's login page (what a logged-out reader gets instead of the item): login words and no price on it.
+export const isTaobaoLoginText = t => { const s = String(t || '').slice(0, 8000); return /login\.taobao\.com|login\.tmall\.com|passport\.taobao|密码登录|短信登录|扫码登录|Password login|SMS login/i.test(s) && !/[¥￥]\s?\d/.test(s); };
+
 // The free, keyless page reader r.jina.ai opens the page and returns its text: the fallback when a known site blocks our
 // server (Alibaba does), and the only way other shops are read. Only for links that passed listingUrlError, and only this one
 // fixed host. AliExpress blocks it too.
@@ -77,7 +102,7 @@ export async function fetchListingViaReader(url) {
     const res = await hooks.fetch(READER_BASE + new URL(String(url).trim()).href, { signal: ctl.signal, headers: { 'x-return-format': 'text', accept: 'text/plain' } });
     if (!res.ok) return null;
     const t = (await readCapped(res)).slice(0, MAX_TEXT);
-    if (t.trim().length < 300 || /page under maintenance|captcha|slide to verify|verify you are human|unusual traffic/i.test(t.slice(0, 3000))) return null;
+    if (t.trim().length < 300 || /page under maintenance|captcha|slide to verify|verify you are human|unusual traffic/i.test(t.slice(0, 3000)) || isTaobaoLoginText(t)) return null;
     return 'PAGE TEXT: ' + t;
   } catch { return null; } finally { clearTimeout(timer); }
 }
