@@ -128,10 +128,10 @@ try {
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('cxtab-' + lang + w + ': ' + e.message));
     await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-alert [data-cxreq]');
     const alert = await page.locator('.sp-alert').innerText();
-    assert.match(alert, lang === 'zh' ? /2\s*个取消申请[\s\S]*逐个打开订单/ : /2 cancel requests[\s\S]*Open each one to accept the cancel/, 'banner says what to do');
+    assert.match(alert, lang === 'zh' ? /1\s*个取消申请[\s\S]*逐个打开订单/ : /1 cancel request[\s\S]*Open each one to accept the cancel/, 'banner says what to do (14 Dec 2026: only requests not answered yet)');
     assert.doesNotMatch(alert, /Wait for Direct Line/, 'banner no longer says wait');
     const tab = page.locator('[data-tab="cxreq"]');
-    assert.match(await tab.innerText(), lang === 'zh' ? /取消申请\s*2/ : /Cancel requests\s*2/, 'tab with count');
+    assert.match(await tab.innerText(), lang === 'zh' ? /取消申请\s*1/ : /Cancel requests\s*1/, 'tab counts only requests not answered yet');
     assert.equal(await tab.getAttribute('aria-pressed'), 'false');
     await page.locator('.sp-alert [data-cxreq]').click(); await page.waitForTimeout(200);
     assert.equal(await page.locator('[data-tab="cxreq"]').getAttribute('aria-pressed'), 'true', 'tab is on');
