@@ -139,3 +139,71 @@ test('variants: every named option with its own price, in dollars', () => {
   assert.deepEqual(f.variants, [{ name: '30 min', original: 58, usd: 8.12, sizeCm: null, weightKg: null }, { name: '60 min', original: 81, usd: 11.34, sizeCm: null, weightKg: 0.9 }]);
   assert.deepEqual(listingToFields(cleanListing({ title: 'x', price: 1, currency: 'USD' }), FX_DEFAULTS).variants, []);
 });
+
+// Erwin, 14 Dec 2026: a Taobao link copied with its tracking codes "could not be read". This is his link (cut at 600 characters
+// by the old box, as he pasted it).
+const ERWIN_TAOBAO = 'https://item.taobao.com/item.htm?ali_trackid=2%3Amm_26632943_457000242_108858100157%2Cas1885d419d2383437db14cb9fa1fe8b879%3A1797237187071_556545474_0&bxsign=tbkM4ZUEuRjufaYseKyH8D8xbYLam2bMDTjp_jlREcbhy23ymBgYNB5R0Sb7IR94VL14NKGn9kNfwBlv_3cFAWK0hTN2wpHPU7QGUqCRTOfCQGw2OXk7r2PaoT_eFxEdZ96UYYo_nI8fb8lk27oKqPFIvDIVSeWR9-BqK7FENj-VJOPfTRbutZI7MHODEku-Npp&id=695187295066&pvid=bcf16598-e8f0-4612-8c51-092fd53fc340&relationId=2719376805&rid=2719376805&scm=1007.15348.109552.0_117761_bcf16598-e8f0-4612-8c51-092fd53fc340&skuId=5105868151540&spm=undefined.topbrand_item&unid=as1885d419d2383437db14cb9fa1fe8';
+
+test('Taobao / Tmall links: only the item id and the chosen option are kept', async () => {
+  const { taobaoItemUrl, taobaoShareTarget, taobaoPhoneUrl, isTaobaoLoginText } = await import('../server/listing-reader.mjs');
+  assert.equal(listingUrlError(ERWIN_TAOBAO), null);
+  assert.equal(taobaoItemUrl(ERWIN_TAOBAO), 'https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540');
+  assert.equal(taobaoItemUrl('https://detail.tmall.com/item.htm?spm=a1z10&id=612345678901&sku_properties=1'), 'https://detail.tmall.com/item.htm?id=612345678901');
+  assert.equal(taobaoItemUrl('https://a.m.taobao.com/i612345678901.htm?sid=x'), 'https://item.taobao.com/item.htm?id=612345678901');
+  assert.equal(taobaoItemUrl('https://h5.m.taobao.com/awp/core/detail.htm?id=612345678901'), 'https://item.taobao.com/item.htm?id=612345678901');
+  for (const no of ['https://www.aliexpress.com/item/1005001.html', 'https://shop123.taobao.com/', 'https://item.taobao.com/item.htm?id=abc', 'https://item.taobao.com.evil.com/item.htm?id=612345678901', 'http://item.taobao.com/item.htm?id=612345678901'])
+    assert.equal(taobaoItemUrl(no), null, no);
+  assert.equal(taobaoPhoneUrl('https://item.taobao.com/item.htm?id=695187295066&skuId=1'), 'https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066');
+  // Taobao app share link page (m.tb.cn): the item link sits in its script.
+  assert.equal(taobaoShareTarget('<script>var url = \'https://a.m.taobao.com/i695187295066.htm?price=1&amp;sourceType=item\';</script>'), 'https://item.taobao.com/item.htm?id=695187295066');
+  assert.equal(taobaoShareTarget('<html>nothing here</html>'), null);
+  assert.equal(isTaobaoLoginText('Taobao login 密码登录 短信登录 forgot password'), true);
+  assert.equal(isTaobaoLoginText('亲，请登录 免费注册 ... 价格 ¥39.90 月销 200 尺寸 30x20cm'), false, 'an item page with the login link in its top bar is still read');
+});
+
+const fakeDb = () => ({ prepare: sql => ({ bind: () => ({ first: async () => (/^INSERT/.test(sql) ? { value: '1' } : null), run: async () => ({}) }) }) });
+const GEMINI_OK = { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Lighter', price: 39.9, currency: 'CNY', productSizeCm: null, productWeightKg: 0.12, packageSizeCm: null, packageWeightKg: null, variants: [], material: 'heavy', packing: 'rigid', productType: 'general', notes: '' }) }] } }] };
+
+test('readListing: Erwin\'s Taobao link is read from the clean item link, the long codes never leave our server', async () => {
+  const keep = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = 'test-key';
+  const seen = [];
+  hooks.fetch = async u => {
+    u = String(u); seen.push(u);
+    if (u.startsWith('https://item.taobao.com/')) return new Response('<html><title>商品</title><body>' + '月销 200 价格 ¥39.90 重量 120g '.repeat(20) + '</body></html>');
+    if (u.includes('generativelanguage')) return new Response(JSON.stringify(GEMINI_OK));
+    return new Response('nope', { status: 500 });
+  };
+  try {
+    const r = await readListing(fakeDb(), { url: ERWIN_TAOBAO }, { admin: true, by: 'x' });
+    assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.link, 'https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540');
+    assert.equal(seen[0], r.link, 'our server opens the clean link'); assert.ok(!seen.some(u => /bxsign|ali_trackid/.test(u)), 'tracking codes are never sent');
+    assert.equal(r.fields.weight.kg, 0.12);
+  } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; else delete process.env.GEMINI_API_KEY; }
+});
+
+test('readListing: Taobao behind its login → the page reader tries the item page and the phone page, then a clear message', async () => {
+  const keep = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = 'test-key';
+  const { READER_BASE, TAOBAO_LOGIN_ERR } = await import('../server/listing-reader.mjs');
+  const login = '<html><title>淘宝网 - 登录</title><body>' + '密码登录 短信登录 扫码登录 忘记密码 免费注册 '.repeat(30) + '</body></html>';
+  const seen = []; let phoneOk = false;
+  hooks.fetch = async u => {
+    u = String(u); seen.push(u);
+    if (u.startsWith('https://item.taobao.com/')) return new Response(null, { status: 302, headers: { location: 'https://login.taobao.com/member/login.jhtml?redirectURL=x' } });
+    if (u.startsWith('https://login.taobao.com/')) return new Response(login);
+    if (u === READER_BASE + 'https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540') return new Response('Title: 淘宝网 - 登录\n' + 'Password login SMS login Scan to log in '.repeat(20));
+    if (u === READER_BASE + 'https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066') return phoneOk ? new Response('Lighter ¥39.90 已售 200 重量 120g '.repeat(20)) : new Response('', { status: 451 });
+    if (u.includes('generativelanguage')) return new Response(JSON.stringify(GEMINI_OK));
+    return new Response('nope', { status: 500 });
+  };
+  try {
+    const r = await readListing(fakeDb(), { url: ERWIN_TAOBAO }, { admin: true, by: 'x' });
+    assert.deepEqual(r, { ok: false, needText: true, error: TAOBAO_LOGIN_ERR });
+    assert.ok(seen.includes(READER_BASE + 'https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066'), 'the phone page is tried');
+    phoneOk = true;
+    const r2 = await readListing(fakeDb(), { url: ERWIN_TAOBAO }, { admin: true, by: 'x' });
+    assert.equal(r2.ok, true, JSON.stringify(r2)); assert.equal(r2.fields.weight.kg, 0.12);
+    // other shops keep the old message
+    hooks.fetch = async () => new Response('', { status: 500 });
+    assert.equal((await readListing(fakeDb(), { url: 'https://www.aliexpress.com/item/1.html' }, { admin: true, by: 'x' })).error, 'The page could not be read. Paste the listing text instead.');
+  } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; else delete process.env.GEMINI_API_KEY; }
+});

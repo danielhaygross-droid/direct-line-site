@@ -4,7 +4,7 @@
 // Everything lives in portal_settings; the constants below are the defaults, so nothing changes until someone edits.
 // STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
 
-import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, fetchListingViaReader, shareLinkTarget, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
+import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, fetchListingViaReader, shareLinkTarget, taobaoItemUrl, taobaoShareTarget, taobaoPhoneUrl, isTaobaoLoginText, TAOBAO_LOGIN_ERR, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const now = () => Math.floor(Date.now() / 1000);
@@ -253,19 +253,23 @@ export async function readListing(DB, b, who) {
   let text;
   if (pasted) text = pasted.slice(0, MAX_PASTED);
   else {
+    url = taobaoItemUrl(url) || url; // Taobao / Tmall: only the item id (+ skuId), without the long tracking codes
     let html = await fetchListingHtml(url);
-    const real = shareLinkTarget(html); // a 1688 share link: go to the real product page
+    // a 1688 share link or a Taobao app share link (m.tb.cn): go to the real product page
+    const real = shareLinkTarget(html) || (new URL(url).hostname.toLowerCase() === 'm.tb.cn' ? taobaoShareTarget(html) : null);
     if (real) { url = real; html = await fetchListingHtml(url); }
-    if (html && !looksBlocked(html)) text = pageToText(html);
+    const taobao = !!taobaoItemUrl(url);
+    if (html && !looksBlocked(html) && !(taobao && isTaobaoLoginText(pageToText(html)))) text = pageToText(html);
     else {
       text = await fetchListingViaReader(url); // site blocked our server: try the free page reader
-      if (!text) return { ok: false, needText: true, error: 'The page could not be read. Paste the listing text instead.' };
+      if (!text && taobao) text = await fetchListingViaReader(taobaoPhoneUrl(url)); // Taobao: the phone page as well
+      if (!text) return { ok: false, needText: true, error: taobao ? TAOBAO_LOGIN_ERR : 'The page could not be read. Paste the listing text instead.' };
     }
   }
   const g = await callGemini(text, key, process.env.GEMINI_MODEL || DEFAULT_MODEL);
   if (!g.ok) return g;
   const { fx, meta } = await currentFx(DB, await readOptions(DB));
-  return { ok: true, fields: listingToFields(g.listing, fx), fxMeta: meta };
+  return { ok: true, fields: listingToFields(g.listing, fx), fxMeta: meta, ...(pasted ? {} : { link: url }) };
 }
 
 // Routes for both logins. ctx.admin = true for /admin/shipping..., false for /supplier/shipping... (caller decides who may get here).

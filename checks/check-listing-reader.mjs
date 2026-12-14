@@ -40,7 +40,7 @@ const flat = s => s.replace(/\s+/g, ' ');
 const num = s => Number(String(s).replace(/[^\d.]/g, ''));
 // ---------- stubs: Gemini, the listing page and the exchange-rate source (no real network) ----------
 process.env.GEMINI_API_KEY = 'test-key-not-real';
-const calls = { gemini: 0, page: 0, fx: 0, lastPrompt: '', force429: false };
+const calls = { gemini: 0, page: 0, fx: 0, lastPrompt: '', force429: false, taobao: [], tbPhone: false };
 const PILLOW = { title: 'Memory cotton pillow', price: 497.5, currency: 'PHP', productSizeCm: [27, 27, 14], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'light', packing: 'squeezed', productType: 'general', notes: 'Only the product size is written.' };
 const HOURGLASS = { title: 'Wooden hourglass sand timer', price: 58, currency: 'CNY', productSizeCm: [14, 14, 24], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'heavy', packing: 'rigid', productType: 'general', notes: '', variants: [{ name: '30 min', price: 58, sizeCm: null, weightKg: 0.65 }, { name: '60 min', price: 81, sizeCm: null, weightKg: 0.9 }, { name: '90 min / gift box', price: 99.5, sizeCm: null, weightKg: null }] };
 const PACKAGE = { title: 'Desk lamp', price: 12.5, currency: 'USD', productSizeCm: [10, 10, 30], productWeightKg: 0.2, packageSizeCm: [12, 12, 32], packageWeightKg: 0.35, material: 'medium', packing: 'rigid', productType: 'battery', notes: '' };
@@ -56,6 +56,11 @@ hooks.fetch = async (url, o = {}) => {
   }
   if (u.startsWith('https://open.er-api.com/')) { calls.fx++; return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } }); }
   // Any other shop is read by the outside page reader only (never fetched by our server).
+  // 14 Dec 2026: Taobao sends our server and the page reader to its login page; the phone page may still be readable.
+  if (u.startsWith('https://item.taobao.com/')) { calls.taobao.push(u); return new Response(null, { status: 302, headers: { location: 'https://login.taobao.com/member/login.jhtml' } }); }
+  if (u.startsWith('https://login.taobao.com/')) return new Response('<html><title>淘宝网 - 登录</title><body>' + '密码登录 短信登录 扫码登录 '.repeat(40) + '</body></html>');
+  if (u.startsWith('https://r.jina.ai/https://item.taobao.com/')) { calls.taobao.push(u); return new Response('Title: 淘宝网 - 登录 ' + 'Password login SMS login '.repeat(30)); }
+  if (u.startsWith('https://r.jina.ai/https://h5.m.taobao.com/')) { calls.taobao.push(u); return calls.tbPhone ? new Response('Wooden hourglass sand timer. 30 min ¥58, 60 min ¥81, 90 min gift box ¥99.50. '.repeat(8)) : new Response('', { status: 451 }); }
   if (u.startsWith('https://r.jina.ai/')) { calls.reader = (calls.reader || 0) + 1; assert.ok(u.startsWith('https://r.jina.ai/https://www.amazon.com/'), 'reader only for the link given: ' + u); return new Response('Wooden hourglass sand timer. 30 min ¥58, 60 min ¥81, 90 min gift box ¥99.50. '.repeat(8)); }
   if (/amazon\.com/.test(u)) throw new Error('our server must never open an unknown shop itself: ' + u);
   if (u.startsWith('https://www.aliexpress.com/')) {
@@ -132,6 +137,22 @@ try {
       await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/blocked'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /could not be read/.test(document.querySelector('[data-sc-rmsg]').textContent));
       assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'the text box opens when the page is blocked');
       await ui.locator('[data-sc-rurl]').fill('https://localhost/x'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /full product link/.test(document.querySelector('[data-sc-rmsg]').textContent));
+      // 14 Dec 2026 (Erwin): a long Taobao link with tracking codes. The box keeps all of it (it used to cut it at 600 characters),
+      // our server and the reader only get the clean item link, and a login-only item says so and opens the text box.
+      const TB = 'https://item.taobao.com/item.htm?ali_trackid=2%3Amm_26632943_457000242_108858100157%2Cas1885d419d2383437db14cb9fa1fe8b879%3A1797237187071_556545474_0&bxsign=' + 'tbkM4ZUEuRjufaYseKyH8D8xbYLam2bMDTjp'.repeat(8) + '&id=695187295066&pvid=bcf16598-e8f0-4612-8c51-092fd53fc340&relationId=2719376805&rid=2719376805&scm=1007.15348.109552.0_117761_bcf16598-e8f0-4612-8c51-092fd53fc340&skuId=5105868151540&spm=undefined.topbrand_item&unid=as1885d419d2383437db14cb9fa1fe8b879';
+      assert.ok(TB.length > 700, 'a really long link');
+      await ui.locator('[data-sc-rtoggle]').click(); if (await ui.locator('[data-sc-rtext]').isVisible()) await ui.locator('[data-sc-rtoggle]').click();
+      await ui.locator('[data-sc-rurl]').fill(TB); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), TB, 'the whole Taobao link stays in the box');
+      await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /only after a login/.test(document.querySelector('[data-sc-rmsg]').textContent));
+      assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'Taobao login: the text box opens');
+      assert.ok(calls.taobao.length >= 3 && calls.taobao.every(u => !/bxsign|ali_trackid|pvid/.test(u)), 'only the clean item link is opened ' + calls.taobao);
+      assert.ok(calls.taobao.includes('https://r.jina.ai/https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066'), 'the phone page is tried ' + calls.taobao);
+      await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-taobao-login.png`) });
+      calls.tbPhone = true; await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /^Done/.test(document.querySelector('[data-sc-rmsg]').textContent));
+      await ui.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
+      await ui.locator('[data-sc-copy]').click(); await ui.waitForFunction(() => window.__copied.length === 1);
+      const tbCopy = await ui.evaluate(() => window.__copied[0]);
+      assert.ok(tbCopy.includes('https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540') && !/bxsign/.test(tbCopy), 'copied details carry the short clean link ' + tbCopy);
       // 6 Dec 2026: any shop link (here Amazon, through the page reader), every variant with its own price and cost, copy buttons.
       await calc.locator('[name=country]').selectOption('US');
       await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('.sc-vartable');
