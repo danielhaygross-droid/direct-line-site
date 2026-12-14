@@ -514,7 +514,7 @@
   Object.assign(ZH, {
     'Orders': '订单', 'Newest first. Type in the gold columns: each change saves by itself.': '最新的在最上面。在金色栏里填写：每次修改都会自动保存。',
     'New': '新订单', 'Bought': '已购买', 'Shipped': '已发货', 'Cancelled': '已取消', 'Not bought': '未购买', 'Cancel requested': '客户申请取消',
-    'cancel requests': '个取消申请', 'cancel request': '个取消申请', 'don’t buy or ship them. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。', 'Cancel requests': '取消申请', 'Open them': '查看', 'Don’t buy or ship them. Open each one to accept the cancel or say why it can’t be cancelled.': '不要购买或发货。请逐个打开订单，同意取消或说明无法取消的原因。', 'Don’t buy or ship it. Open the order to answer.': '不要购买或发货。请打开订单回复。', 'Don’t buy or ship it. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。', 'Answered. Direct Line will close this request.': '已回复。Direct Line 会关闭这个申请。',
+    'cancel requests': '个取消申请', 'cancel request': '个取消申请', 'don’t buy or ship them. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。', 'Cancel requests': '取消申请', 'Open them': '查看', 'Don’t buy or ship them. Open each one to accept the cancel or say why it can’t be cancelled.': '不要购买或发货。请逐个打开订单，同意取消或说明无法取消的原因。', 'Don’t buy or ship it. Open the order to answer.': '不要购买或发货。请打开订单回复。', 'Don’t buy or ship it. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。',
     'Order, shop or tracking': '订单、店铺或物流单号', 'Show them': '查看', 'Show all': '显示全部', 'More': '更多', 'Accept': '接单', 'Accept all new': '全部接单', 'Edit details': '修改信息', 'Save': '保存', 'Cancel': '取消', 'City': '城市', 'Postal code': '邮编', 'Address line 1': '地址1', 'Address line 2': '地址2', 'State / region': '州/省', 'Change what was ordered or where it ships. Direct Line and the client see the change.': '修改商品或收货地址。Direct Line 和客户会看到。', 'Set this order back to not shipped? The client will see it as processing again.': '改回未发货？客户会看到订单回到处理中。', 'This order is already accepted.': '这个订单已接单。', 'Quantity must be a whole number from 1 to 999.': '数量请填1到999的整数。', 'Nothing to save.': '没有要保存的内容。', 'This order is not shipped.': '这个订单还没发货。', 'Filled in': '已填写', 'All': '全部', 'Period': '时间段', 'All time': '全部时间', 'This week': '本周', 'Last week': '上周', 'This month': '本月', 'Last month': '上个月', 'Custom range': '自定义日期', 'From': '从', 'To': '到', 'Order number, shop, product or tracking': '订单号、店铺、商品或运单号', 'Filters': '筛选', 'Clear filters': '清除筛选',
     'All clients': '所有客户', 'All countries': '所有国家', 'Only orders without a total cost': '只看没有总成本的订单',
     'Order': '订单号', 'Product / variation': '商品 / 款式', 'Qty': '数量', 'Ship to': '寄往', 'Total cost (USD)': '总成本（美元）', 'Cost per product (USD)': '每件成本（美元）',
@@ -603,11 +603,11 @@
   const acceptBtn = o => (o.status === 'pending' ? ` <button type="button" class="btn btn-sm btn-primary sp-accept" data-accept="${o.id}">${t('Accept')}</button>` : '');
   const orderHead = o => `<span class="sp-oh1"><button type="button" class="sp-ref" data-open="${o.id}">${esc(o.ref)}${ICON.next}</button>${o.status === 'pending' ? acceptBtn(o) : isNew(o) && !o.cancelRequested ? ` <span class="sp-tag gold">${t('New')}</span>` : ''}</span>${paidTag(o)}
     <small>${esc(o.client)}${o.shop ? ' · ' + esc(o.shop) : ''} · <span class="nw">${esc(fmtDay(o.createdAt))}</span></small>${savedLine(o)}`;
-  const cancelNote = o => (S.tab === 'cxreq' ? '' : S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t(o.cancelReply ? 'Answered. Direct Line will close this request.' : 'Don’t buy or ship it. Open the order to answer.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
+  const cancelNote = o => (S.tab === 'cxreq' ? '' : S.tab === 'all' && o.status === 'cancelled' ? `<span class="sp-tag red">${t('Cancelled')}</span>` : o.cancelRequested ? `<span class="sp-tag red">${t('Cancel requested')}</span>${o.cancelReply ? `<span class="sp-tag orange" data-cxl-replied>${t('You said it can’t be cancelled')}</span>` : ''}<p class="sp-warn">${t(o.cancelReply ? 'Don’t buy or ship it. Wait for Direct Line.' : 'Don’t buy or ship it. Open the order to answer.')}</p>` : o.revision ? `<span class="sp-tag orange">${t('Cost revision requested')}</span>` : '');
   // Cancel requests tab (Erwin, 11 Dec 2026): only what answering needs (cost, fee and the answer); the reason for a
   // cancellation fee shows under the fee in the Cancelled tab.
   const answerCell = o => (o.cancelReply
-    ? `<span class="sp-tag orange" data-cxl-replied>${t('Can’t cancel:')}</span><p class="sp-ans" dir="auto">${esc(o.cancelReply.why)}</p><small class="muted">${esc(fmtTime(o.cancelReply.at))}${o.cancelReply.by ? ' · ' + esc(o.cancelReply.by) : ''}</small>`
+    ? `<span class="sp-tag orange" data-cxl-replied>${t('Can’t cancel:')}</span><p class="sp-ans" dir="auto">${esc(o.cancelReply.why)}</p><small class="muted">${esc(fmtTime(o.cancelReply.at))}${o.cancelReply.by ? ' · ' + esc(o.cancelReply.by) : ''}</small> <button type="button" class="btn btn-sm" data-open="${o.id}" data-cxl-reopen>${t('Accept cancel')}</button>`
     : `<span class="sp-tag red">${t('Not answered')}</span> <button type="button" class="btn btn-sm" data-open="${o.id}">${t('Answer')}</button>`);
   const feeWhy = o => (o.cancelFeeWhy ? `<p class="sp-ans muted" dir="auto" data-fee-why><span>${t('Reason for the fee:')}</span> ${esc(o.cancelFeeWhy)}</p>` : '');
   function rowHTML(o) {
@@ -646,7 +646,7 @@
   }
   function ordersHTML() {
     const Q = S.queue; if (!Q) return S.error || `<p class="sp-empty">${t('Loading…')}</p>`;
-    const reqAll = Q.orders.filter(o => o.cancelRequested), req = reqAll.filter(o => !o.cancelReply), list = visibleOrders(), shown = list.slice(0, S.limit), f = S.f || {};
+    const req = Q.orders.filter(o => o.cancelRequested), list = visibleOrders(), shown = list.slice(0, S.limit), f = S.f || {};
     const clients = [...new Set(Q.orders.map(o => o.client))].sort(), countries = [...new Set(Q.orders.map(o => o.country).filter(Boolean))].sort();
     const filtered = !!(S.q || f.client || f.country || f.noCost || f.paid || S.period.k !== 'all');
     const period = window.DLPeriod.html(S.period, Q.orders.map(o => o.createdAt), { t, locale: lang === 'zh' ? 'zh-CN' : 'en-GB' });
@@ -654,7 +654,7 @@
     const tabs = [['all', 'All'], ['new', 'New'], ['bought', 'Bought'], ['shipped', 'Shipped'], ['cancelled', 'Cancelled']].map(([k, l]) => {
       const n = tabCount(k), extra = k === 'new' ? Q.orders.filter(o => isNew(o) && window.DLPeriod.match(o.createdAt, S.period)).length : k === 'cancelled' ? 0 : 0;
       return `<button type="button" class="sp-chip" data-tab="${k}" aria-pressed="${S.tab === k}">${t(l)} ${extra && extra === n ? `<b class="sp-badge">${n}</b>` : `<span>${n}</span>${extra ? `<b class="sp-badge">${extra}</b>` : ''}`}</button>`; }).join('')
-      + (reqAll.length || S.tab === 'cxreq' ? `<button type="button" class="sp-chip cxtab" data-tab="cxreq" aria-pressed="${S.tab === 'cxreq'}">${t('Cancel requests')} ${req.length ? `<b class="sp-badge">${req.length}</b>` : `<span>${reqAll.length}</span>`}</button>` : '');
+      + (req.length || S.tab === 'cxreq' ? `<button type="button" class="sp-chip cxtab" data-tab="cxreq" aria-pressed="${S.tab === 'cxreq'}">${t('Cancel requests')} <b class="sp-badge">${req.length}</b></button>` : '');
     const cx = S.tab === 'cancelled' || S.tab === 'cxreq';
     const head = S.tab === 'cxreq' ? `<tr><th>${t('Order')}</th><th>${t('Product / variation')}</th><th class="num">${t('Qty')}</th><th>${t('Ship to')}</th><th class="g">${t('Total cost (USD)')}</th><th class="g">${t('Cancellation fee (USD)')}</th><th>${t('Answer')}</th></tr>` : `<tr><th>${t('Order')}</th><th>${t('Product / variation')}</th><th class="num">${t('Qty')}</th><th>${t('Ship to')}</th><th class="g">${t('Total cost (USD)')}</th><th class="g">${t('Cost per product (USD)')}</th>
       ${cx ? `<th class="g">${t('Cancellation fee (USD)')}</th><th class="g">${t('Tracking number')}</th>` : `<th class="g">${t('Shipping status')}</th><th class="g">${t('Tracking number')}</th><th class="g">${t('Courier')}</th><th class="g">${t('Delayed? + reason')}</th>`}<th class="g">${t('Domestic express tracking')}</th></tr>`;
@@ -1008,7 +1008,7 @@
     'Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.': '请尽量降低取消费：只收取您已经支付且无法退回的费用。这对我们的客户帮助很大。',
     'Cancel this order? The client is told right away.': '确定取消这个订单吗？客户会马上收到通知。',
     'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',
-    'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。',
+    'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。', 'You can still accept the cancel below.': '您仍然可以在下方同意取消。',
     'This order has no open cancel request.': '这个订单没有待处理的取消申请。', 'Write why it can’t be cancelled.': '请写明无法取消的原因。',
     'Why this fee? (optional)': '为什么收取这笔费用？（可选）', 'e.g. already bought, the seller won’t refund': '例如：已经购买，卖家不退款',
     'Answer': '回复', 'Not answered': '未回复', 'Can’t cancel:': '无法取消：', 'Reason for the fee:': '取消费原因：',
@@ -1033,7 +1033,7 @@
   function cancelBoxHTML(o) {
     const r = o.cancelReply, no = S.cxlNo === o.id;
     return `<section class="card sp-card sp-cxl"><p class="sp-alert"><b>${t('Cancel requested')}</b><span>${t('The client asked to cancel this order. Can you still cancel it?')}</span></p>
-      ${r ? `<p class="sp-cxl-reply"><b>${t('You said it can’t be cancelled')}:</b> <span dir="auto">${esc(r.why)}</span> <small>${esc(fmtTime(r.at))}${r.by ? ' · ' + esc(r.by) : ''}</small><br><small>${t('Direct Line will decide and tell you.')}</small></p>` : ''}
+      ${r ? `<p class="sp-cxl-reply"><b>${t('You said it can’t be cancelled')}:</b> <span dir="auto">${esc(r.why)}</span> <small>${esc(fmtTime(r.at))}${r.by ? ' · ' + esc(r.by) : ''}</small><br><small>${t('You can still accept the cancel below.')}</small></p>` : ''}
       ${no ? `<label class="sp-f"><span>${t('Why can’t it be cancelled?')}</span><textarea data-cxl-why maxlength="300" rows="2" placeholder="${esc(t('e.g. already bought, or already shipped'))}"></textarea></label>
         <p class="sp-err" data-cxl-msg role="alert"></p>
         <div class="sp-btnrow"><button type="button" class="btn btn-primary" data-cxl-no="${o.id}">${t('Send to Direct Line')}</button><button type="button" class="btn" data-cxl-back>${t('Back')}</button></div>`
