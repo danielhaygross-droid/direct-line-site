@@ -558,7 +558,7 @@
     // Phones (QA 19 Nov 2026: the bar was 330px tall and stuck on top): one line, the edit boxes fold under "Change".
     return `<div class="bulk-bar${S.bulkOpen ? ' open' : ''}" data-bulk-bar>${all}<b>${n} selected</b>
       ${archivedView ? '<button type="button" class="btn btn-sm" data-bulk="restore">Restore</button>' : `<button type="button" class="btn btn-sm bulk-tog" data-bulk-toggle aria-expanded="${!!S.bulkOpen}">Change</button><div class="bulk-acts">
-      <label class="bulk-f"><span>Status</span><select data-bulk-status><option value="">Choose…</option>${ADMIN_STATUSES.map(s => `<option value="${s}">${UI.LABEL[s]}</option>`).join('')}<option value="cancelled">${UI.LABEL.cancelled}</option><option value="undo-cancel">Undo cancellation approval</option></select></label><button type="button" class="btn btn-sm" data-bulk="status">Set status</button>
+      <label class="bulk-f"><span>Status</span><select data-bulk-status><option value="">Choose…</option>${ADMIN_STATUSES.map(s => `<option value="${s}">${UI.LABEL[s]}</option>`).join('')}<option value="cancelled">${UI.LABEL.cancelled}</option><option value="reject-cancel">Reject cancellation (keep order)</option><option value="undo-cancel">Undo cancellation approval</option></select></label><button type="button" class="btn btn-sm" data-bulk="status">Set status</button>
       <label class="bulk-f"><span>Courier</span><input data-bulk-courier list="dl-bulk-couriers" maxlength="60" placeholder="e.g. Yanwen"><datalist id="dl-bulk-couriers">${couriers.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label><button type="button" class="btn btn-sm" data-bulk="courier">Set courier</button>
       <label class="bulk-f"><span>Fee</span><span class="money"><input data-bulk-fee type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.50"></span></label><button type="button" class="btn btn-sm" data-bulk="fee">Set fee</button>
       <button type="button" class="btn btn-sm btn-danger" data-bulk="archive">Archive</button>${clear}</div>`}
@@ -585,6 +585,8 @@
         if (kind === 'archive' || kind === 'restore') await api('/admin/orders/' + id + '/archive', { method: 'POST', body: { archived: kind === 'archive' } });
         // Approved by mistake (8 Nov 2026): back to the client's cancellation request, fee removed.
         else if (body?.status === 'undo-cancel') await api('/orders/' + id + '/undo-cancellation', { method: 'POST', body: {} });
+        // Supplier said it can't be cancelled (Erwin, 14 Dec 2026): close many requests at once, each order goes back to its status before the request.
+        else if (body?.status === 'reject-cancel') await api('/orders/' + id + '/reject-cancellation', { method: 'POST', body: {} });
         else await api('/orders/' + id, { method: 'PUT', body });
       } catch (ex) { failedIds.push(id); failed.push(`${orderName(S.orders.find(o => o.id === id) || S.archivedOrders.find(o => o.id === id) || { id })}: ${ex.message}`); }
     }
