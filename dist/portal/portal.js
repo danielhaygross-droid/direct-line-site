@@ -32,7 +32,7 @@
     price_asc: ['Price: low to high', bySort.num(p => p.unitPrice)], price_desc: ['Price: high to low', bySort.num(p => p.unitPrice, true)],
     revision: ['Cost revision first', bySort.revision],
   };
-  const S = { me: null, orders: [], payments: [], transfers: [], adjustments: [], invoices: [], products: [], claims: [], stores: [], storeId:0, ordersPeriod: window.DLPeriod.fresh(), period:'month', from:'', to:'', notes: [], seenAt: 0, route: 'home', id: null, filter: 'all', q: '' };
+  const S = { me: null, orders: [], payments: [], transfers: [], adjustments: [], invoices: [], products: [], claims: [], stores: [], storeId:0, ordersPeriod: window.DLPeriod.fresh(), pdates: window.DLDates.fresh(), period:'month', from:'', to:'', notes: [], seenAt: 0, route: 'home', id: null, filter: 'all', q: '' };
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
@@ -410,7 +410,7 @@
   function renderView(soft) {
     const view = $('#view');
     if(soft && S.route==='products' && ($('#product-form')?.dataset.dirty || document.activeElement?.matches?.('[data-pq]')))return;
-    if (soft && S.route === 'payments' && ($('#transfer-form')?.dataset.dirty || $('#billing-form')?.dataset.dirty)) return;
+    if (soft && S.route === 'payments' && !S.pdRedraw && ($('#transfer-form')?.dataset.dirty || $('#billing-form')?.dataset.dirty)) return;
     if(soft && S.route==='stores' && [...document.querySelectorAll('[data-client-store-form]')].some(f=>f.dataset.dirty))return;
     if (soft && S.route === 'orders' && $('[data-orders-list]')) {const sw=$('[data-store-switcher]');if(sw)sw.outerHTML=storeSwitcher(); renderChips(); renderOrdersList(); return; }
     if (!soft && S.route === 'products' && !S.me.preview) { S.productsSeenBefore = store.get(productsSeenKey(), 0); store.set(productsSeenKey(), Math.floor(Date.now() / 1000)); }
@@ -1050,6 +1050,69 @@
     </section>`;
   }
 
+  // ---------- Payments: date filter (14 Dec 2026, the last part of Erwin's date filter; supplier #333, admin #334) ----------
+  // The shared picker (dist/p/date-filter.js, window.DLDates) at the top of Payments. When it narrows anything, a small card
+  // adds up what happened in those dates (orders placed + what the client owes for them, payments, cancelled orders and the
+  // money back), and the payment list, the cancelled orders and the orders not paid yet follow the dates, each tagged with
+  // them. The account statement, "To pay" and the credit stay all time (tagged "All time"). Clients only: never our fee,
+  // profit, supplier cost or "without our fee" here. Orders go by the day the client sees on them (dateKey), payments by
+  // the day paid, cancelled orders by the day cancelled, refunds by the day sent. State: S.pdates (00-start.js); events in
+  // 16-events.js (pdEvent).
+  const pdLang = () => { const he = window.DLi18n?.lang === 'he'; return { t: he ? window.DLi18n.t : s => s, locale: he ? 'he-IL' : 'en-GB' }; };
+  const pdOn = () => window.DLDates.active(S.pdates);
+  const pdNoon = d => Date.parse(d + 'T12:00:00') / 1000;
+  const pdOrderIn = o => window.DLDates.matchDay(window.DLClientStoreMath.dateKey(o), S.pdates);
+  const pdIn = sec => window.DLDates.match(sec, S.pdates);
+  // The period tag on a list header, and the "All time" tag on what stays all time (nothing while the filter is off).
+  const pdTag = () => (pdOn() ? ` <span class="tag df-tag" data-df-tag data-no-i18n>${esc(window.DLDates.label(S.pdates, pdLang()))}</span>` : '');
+  const pdAll = () => (pdOn() ? ` <span class="tag df-all" data-df-all data-no-i18n>${esc(pdLang().t('All time'))}</span>` : '');
+  const pdPayments = () => (pdOn() ? S.payments.filter(p => pdIn(p.paidAt)) : S.payments);
+  // The cancelled orders (and refunds) in the picked dates; all of them while the filter is off.
+  function pdCancelled() {
+    const c = S.cancelled || { orders: [], refunds: [] };
+    if (!pdOn()) return { orders: c.orders || [], refunds: c.refunds || [] };
+    return { orders: (c.orders || []).filter(o => window.DLDates.matchDay(o.day, S.pdates)), refunds: (c.refunds || []).filter(r => pdIn(r.refundedAt)) };
+  }
+  // What the picked dates add up to. Cents, so the card and the lists give the same numbers.
+  function pdTotals() {
+    const PO = window.DLPayOrders, placed = S.orders.filter(o => !o.archived && pdOrderIn(o)), pays = pdPayments(), cx = pdCancelled().orders;
+    const paidCx = cx.filter(o => o.paid > 0);
+    return { placed: placed.length, placedC: placed.reduce((n, o) => n + PO.dueCents(o, S.adjustments), 0), paid: pays.length, paidC: pays.reduce((n, p) => n + Math.round(p.amount * 100), 0),
+      cancelled: cx.length, cancelledPaid: paidCx.length, backC: paidCx.reduce((n, o) => n + Math.round(o.back * 100), 0) };
+  }
+  function datesCard() {
+    const c = S.cancelled || {}, secs = [...S.orders.filter(o => !o.archived).map(o => pdNoon(window.DLClientStoreMath.dateKey(o))), ...S.payments.map(p => p.paidAt),
+      ...(c.orders || []).map(o => pdNoon(o.day)), ...(c.refunds || []).map(r => r.refundedAt)];
+    return `<section class="card card-pad pd-dates" data-dates-card><h3 class="sec-title">Dates</h3>${window.DLDates.html(S.pdates, secs, pdLang())}</section>`;
+  }
+  // "In the dates you picked": only while the filter narrows something. No fee, profit or supplier cost (clients).
+  function periodCard() {
+    if (!pdOn()) return '';
+    const T = pdTotals(), n = (k, one, many) => `<span data-no-i18n>${k}</span> <span>${k === 1 ? one : many}</span>`;
+    const tile = (key, label, amountC, sub) => `<div class="pd-tile" data-pd="${key}"><small>${label}</small><b data-no-i18n>${amountC == null ? '' : money(amountC / 100)}</b><span>${sub}</span></div>`;
+    return `<section class="card card-pad pd-period" data-df-sum><div class="pd-head"><h3 class="sec-title">In the dates you picked</h3>${pdTag()}</div>
+      <p class="muted pd-sub">Only what happened in these dates. Your account statement and what you have to pay stay all time.</p>
+      <div class="pd-tiles">${tile('placed', 'Orders placed', T.placedC, n(T.placed, 'order', 'orders'))}${tile('paid', 'Paid', T.paidC, n(T.paid, 'payment', 'payments'))}
+        <div class="pd-tile" data-pd="cancelled"><small>Cancelled orders</small><b data-no-i18n>${T.cancelled}</b><span>${T.cancelledPaid ? `<span data-no-i18n>${T.cancelledPaid}</span> <span>were paid</span>` : '<span>none were paid</span>'}</span></div>
+        ${tile('back', 'Back from cancelled orders', T.backC, n(T.cancelledPaid, 'paid order', 'paid orders'))}</div></section>`;
+  }
+  // The cancelled orders of the picked dates (the all-time box with the credit calculation shows while the filter is off).
+  function cancelledInDates() {
+    const { orders, refunds } = pdCancelled(), usd = v => `<bdi dir="ltr">${money(v)}</bdi>`, day = window.DLPayOrders.day, { t } = pdLang();
+    // data-label heads each value when a phone shows a row as a small stacked card (attributes are not translated, so t()).
+    const L = k => ` data-label="${esc(t(k))}"`;
+    const sumC = f => orders.reduce((n, o) => n + Math.round(f(o) * 100), 0);
+    const rows = orders.map(o => `<tr data-pd-cx="${o.id}"><td class="wide"><button type="button" class="link-btn" data-open-order="${o.id}"><bdi data-no-i18n>${esc(o.orderRef || '#' + o.id)}</bdi></button>${o.store ? `<small data-no-i18n>${esc(o.store)}</small>` : ''}</td>
+      <td${L('Cancelled on')} data-no-i18n>${esc(day(o.day))}</td><td class="num"${L('Paid')} data-no-i18n>${o.paid ? usd(o.paid) : '—'}</td><td class="num"${L('Fee')} data-no-i18n>${o.fee ? usd(o.fee) : '—'}</td><td class="num"${L('Back')} data-no-i18n><b>${o.paid ? usd(o.back) : '—'}</b></td></tr>`).join('');
+    const back = orders.filter(o => o.paid > 0).reduce((n, o) => n + Math.round(o.back * 100), 0);
+    const refundRows = refunds.map(r => `<div class="cx-refund" data-pd-refund><span data-no-i18n>${esc(day(r.refundedAt))}</span><b data-no-i18n>${usd(r.amount)}</b><span data-no-i18n>${esc([r.method, r.note].filter(Boolean).join(' · '))}</span></div>`).join('');
+    return `<section class="card card-pad cx-box pd-cx" data-cancelled-box data-pd-cancelled><div class="pd-head"><h3 class="sec-title">Cancelled orders</h3>${pdTag()}</div>
+      ${orders.length ? `<div class="table-wrap"><table class="tbl stack pd-cx-tbl"><thead><tr><th>Order</th><th>Cancelled on</th><th class="num">Paid</th><th class="num">Fee</th><th class="num">Back</th></tr></thead><tbody>${rows}</tbody>
+        <tfoot><tr data-pd-cx-total><td class="wide"><b><span data-no-i18n>${orders.length}</span> <span>${orders.length === 1 ? 'order' : 'orders'}</span></b></td><td class="hide-sm"></td><td class="num"${L('Paid')} data-no-i18n>${usd(sumC(o => o.paid) / 100)}</td><td class="num"${L('Fee')} data-no-i18n>${usd(sumC(o => o.fee) / 100)}</td><td class="num"${L('Back')} data-no-i18n><b data-pd-back>${usd(back / 100)}</b></td></tr></tfoot></table></div>`
+        : '<p class="muted" data-pd-none>No cancelled orders in these dates.</p>'}
+      ${refundRows ? `<h4 class="cx-sub">Refunds</h4><div class="cx-refunds">${refundRows}</div>` : ''}
+      <p class="note">The credit on your account stays all time: pick All time to see how it adds up.</p></section>`;
+  }
   // ---------- payments ----------
   // "How to pay" box: bank details from admin settings, each with a Copy button (item #5).
   function bankRows() {
@@ -1081,9 +1144,11 @@
   // "Not paid yet": the orders still to pay, so the client can see what the balance is made of (preview mode only;
   // clients get the same list as step 1 of "Pay for your orders").
   function unpaidCard() {
-    const list = sortList(unpaidOrders(), 'portal-unpaid', UNPAID_SORTS); if (!list.length) return '';
+    // With dates picked (14 Dec 2026) the list follows them, is tagged with them and shows for every client, open.
+    const list = sortList(unpaidOrders().filter(o => !pdOn() || pdOrderIn(o)), 'portal-unpaid', UNPAID_SORTS);
+    if (!list.length) return pdOn() ? `<section class="card card-pad unpaid-card" data-unpaid><div class="pd-head"><h3 class="sec-title">Not paid yet</h3>${pdTag()}</div><p class="muted" data-pd-none>Nothing in these dates.</p></section>` : '';
     const due = list.reduce((n, o) => n + window.DLPayOrders.dueCents(o, S.adjustments), 0) / 100;
-    return `<details class="card card-pad unpaid-card" data-unpaid${S.unpaidOpen ? ' open' : ''}><summary><h3 class="sec-title">Not paid yet</h3><span class="muted"><b>${list.length}</b> <span>${list.length === 1 ? 'order' : 'orders'}</span> · <b>${money(due)}</b></span></summary>
+    return `<details class="card card-pad unpaid-card" data-unpaid${S.unpaidOpen || pdOn() ? ' open' : ''}><summary><h3 class="sec-title">Not paid yet</h3>${pdTag()}<span class="muted"><b data-no-i18n>${list.length}</b> <span>${list.length === 1 ? 'order' : 'orders'}</span> · <b data-no-i18n data-pd-unpaid-sum>${money(due)}</b></span></summary>
       ${list.length > 1 ? `<div class="list-sort">${sortPick('portal-unpaid', UNPAID_SORTS)}</div>` : ''}<div class="po-list read">${list.map(o => `<a class="po-row" href="#/orders" data-open-order="${o.id}"><span class="po-main"><b data-no-i18n>${esc(orderName(o))}</b><small><span data-no-i18n>${esc(window.DLPayOrders.day(window.DLClientStoreMath.dateKey(o)))}</span>${o.buyerName ? ` · <span data-no-i18n>${esc(o.buyerName)}</span>` : ''}</small></span><b class="po-amt">${money(window.DLPayOrders.dueCents(o, S.adjustments) / 100)}</b></a>`).join('')}</div>
       <p class="note" style="margin:10px 0 0">An order shows as paid once Direct Line records your payment for it.</p></details>`;
   }
@@ -1130,7 +1195,7 @@
         <p class="po-gap full" data-pf-gap></p>
         <div class="field full"><button type="submit" class="btn btn-primary">Send confirmation</button></div><p class="form-msg full" data-transfer-msg role="status"></p>
         <p class="note full" style="margin:0">Your orders show as paid once Direct Line records your payment.</p></div>`);
-    return `<section class="card card-pad pay-flow" id="pay-flow"><h3 class="sec-title">${list.length ? 'Pay for your orders' : 'Pay Direct Line'}</h3>${list.length ? '' : '<p class="muted">You have no unpaid orders. You can still send a payment, for example in advance.</p>'}
+    return `${pdOn() ? unpaidCard() : ''}<section class="card card-pad pay-flow" id="pay-flow"><h3 class="sec-title">${list.length ? 'Pay for your orders' : 'Pay Direct Line'}${pdAll()}</h3>${list.length ? '' : '<p class="muted">You have no unpaid orders. You can still send a payment, for example in advance.</p>'}
       <form id="transfer-form" novalidate><ol class="pf-steps">${ticks}${send}${upload}</ol></form></section>
       ${heldCard()}
       ${S.transfers.length ? `<section class="card card-pad"><h3 class="sec-title">Your transfer confirmations</h3>${confirmationCards()}</section>` : ''}`;
@@ -1330,21 +1395,22 @@
   }
   function viewPayments() {
     const s = S.me.summary, credit = s.outstanding < 0, adjustments=S.adjustments.filter(a=>!S.storeId||S.orders.some(o=>o.id===a.orderId&&o.storeId===S.storeId));
-    const tab = payTab(), c = S.cancelled, nUnpaid = unpaidOrders().filter(o => !o.coveredByCredit).length;
+    const tab = payTab(), c = S.cancelled, pays = pdPayments(), nUnpaid = unpaidOrders().filter(o => !o.coveredByCredit).length;
     const tabBtn = (id, label, extra = '') => `<button type="button" role="tab" class="pay-tab${tab === id ? ' on' : ''}" aria-selected="${tab === id}" aria-controls="pay-panel" data-pay-tab="${id}"><span>${label}</span>${extra}</button>`;
     const count = n => n ? `<small class="pay-tab-n" data-no-i18n>${n}</small>` : '';
-    const tabs = `<nav class="pay-tabs" role="tablist" aria-label="Payments sections">${tabBtn('pay', S.me.preview ? 'Not paid yet' : 'Pay', count(nUnpaid))}${tabBtn('history', 'Payment history', count(S.payments.length))}${c?.count || c?.refunds?.length ? tabBtn('cancelled', 'Cancelled orders', count(c.count)) : ''}${tabBtn('billing', 'Billing details', S.billing ? '' : '<i class="pay-tab-dot" aria-label="Missing"></i>')}</nav>`;
+    const tabs = `<nav class="pay-tabs" role="tablist" aria-label="Payments sections">${tabBtn('pay', S.me.preview ? 'Not paid yet' : 'Pay', count(nUnpaid))}${tabBtn('history', 'Payment history', count(pays.length))}${c?.count || c?.refunds?.length ? tabBtn('cancelled', 'Cancelled orders', count(pdCancelled().orders.length)) : ''}${tabBtn('billing', 'Billing details', S.billing ? '' : '<i class="pay-tab-dot" aria-label="Missing"></i>')}</nav>`;
     const body = {
       pay: () => payFlow(),
       // Billed / paid / still owed by month from the one ledger (9 Dec 2026). The whole account, so not with one store picked.
-      history: () => `${S.ledgerMonths?.length && !S.storeId ? '<section class="card card-pad mc" data-client-ledger-chart></section>' : ''}<section class="card"><div class="card-head" style="padding-bottom:6px"><h3>Payment history</h3>${S.payments.length > 1 ? sortPick('portal-payments', window.DL.LIST_SORTS.payments) : ''}${S.payments.length ? `<button type="button" class="btn btn-sm" data-pay-excel title="An Excel file with all your payments">${ic('doc')}<span>Download Excel</span></button>` : ''}<form id="invoice-month-form" class="month-receipts"><label class="field"><span>Receipts for a month</span><input type="month" name="month" value="${localDay().slice(0,7)}" required></label><button class="btn btn-sm" type="submit">Download all</button><p data-month-msg class="form-msg"></p></form></div>
-        ${S.payments.length ? `<div class="cpay-list">${sortList(S.payments, 'portal-payments', window.DL.LIST_SORTS.payments).map(paymentRow).join('')}</div>` : empty('wallet', 'No payments yet', 'When we receive a payment from you, we record it here.')}
+      history: () => `${S.ledgerMonths?.length && !S.storeId ? '<section class="card card-pad mc" data-client-ledger-chart></section>' : ''}<section class="card"><div class="card-head" style="padding-bottom:6px"><h3>Payment history${pdTag()}</h3>${pays.length > 1 ? sortPick('portal-payments', window.DL.LIST_SORTS.payments) : ''}${S.payments.length ? `<button type="button" class="btn btn-sm" data-pay-excel title="An Excel file with all your payments">${ic('doc')}<span>Download Excel</span></button>` : ''}<form id="invoice-month-form" class="month-receipts"><label class="field"><span>Receipts for a month</span><input type="month" name="month" value="${localDay().slice(0,7)}" required></label><button class="btn btn-sm" type="submit">Download all</button><p data-month-msg class="form-msg"></p></form></div>
+        ${pays.length ? `<div class="cpay-list" data-pd-pays>${sortList(pays, 'portal-payments', window.DL.LIST_SORTS.payments).map(paymentRow).join('')}</div>${pdOn() ? `<p class="pd-sum-line" data-pd-pays-total><span>Total</span> <b data-no-i18n>${money(pays.reduce((n, p) => n + Math.round(p.amount * 100), 0) / 100)}</b></p>` : ''}` : pdOn() ? '<p class="muted pd-none" data-pd-none>No payments in these dates.</p>' : empty('wallet', 'No payments yet', 'When we receive a payment from you, we record it here.')}
       </section>`,
-      cancelled: () => `${window.DLPayOrders.cancelledBox(c, { creditLeft: creditCents(), balance: S.me.summary?.outstanding, unpaidC: unpaidCents() })}${adjustments.length ? `<details class="card card-pad adj-card"><summary><h3 class="sec-title">Balance adjustments</h3><small class="pay-tab-n" data-no-i18n>${adjustments.length}</small></summary>${adjustments.map(a=>`<div class="confirmation-row"><a href="#/orders" data-open-order="${a.orderId}">${esc(a.orderRef || '#'+a.orderId)}</a><span>${esc(a.note)}</span><b>${money(a.amount)}</b></div>`).join('')}</details>` : ''}`,
+      cancelled: () => pdOn() ? cancelledInDates() : `${window.DLPayOrders.cancelledBox(c, { creditLeft: creditCents(), balance: S.me.summary?.outstanding, unpaidC: unpaidCents() })}${adjustments.length ? `<details class="card card-pad adj-card"><summary><h3 class="sec-title">Balance adjustments</h3><small class="pay-tab-n" data-no-i18n>${adjustments.length}</small></summary>${adjustments.map(a=>`<div class="confirmation-row"><a href="#/orders" data-open-order="${a.orderId}">${esc(a.orderRef || '#'+a.orderId)}</a><span>${esc(a.note)}</span><b>${money(a.amount)}</b></div>`).join('')}</details>` : ''}`,
       billing: () => billingCard(),
     }[tab]();
     // One account statement (12 Nov 2026): billed - paid = to pay / credit, the same block the admin sees.
-    return `${window.DLPayOrders.statement({ summary: s, orders: S.orders, adjustments: S.adjustments, cancelled: c, payments: S.payments.length })}
+    // Dates on top (14 Dec 2026); the statement stays all time and says so while dates are picked.
+    return `${datesCard()}${periodCard()}${window.DLPayOrders.statement({ summary: s, orders: S.orders, adjustments: S.adjustments, cancelled: c, payments: S.payments.length }).replace('</h3>', pdAll() + '</h3>')}
       ${S.storeId ? `<section class="card card-pad"><span>Billed for this store</span>: <b>${money(window.DLClientStoreMath.performance(S.stores,S.orders,S.adjustments).rows.find(s=>s.id===S.storeId)?.billed||0)}</b><p class="muted">Payments cover all stores in this account.</p></section>` : ''}
       ${tabs}
       <div id="pay-panel" role="tabpanel" class="pay-panel">${body}</div>
@@ -1457,6 +1523,17 @@
   document.addEventListener('submit',e=>{if(e.target.matches('[data-period-form]'))e.preventDefault();});
   // Order window: "Add your numbers" opens the folded Etsy numbers form (QA 19 Nov 2026, item 15).
   document.addEventListener('click', e => { const b = e.target.closest?.('[data-open-numbers]'); if (!b) return; const f = document.querySelector('[data-numbers-fold]'); if (!f) return; f.open = true; f.scrollIntoView({ block: 'start', behavior: 'smooth' }); f.querySelector('input')?.focus({ preventScroll: true }); });
+  // Payments: the date filter (14 Dec 2026). A click or change in the picker redraws the page where it was, and the
+  // control that was used keeps the focus (the picker is drawn again, so the old element is gone).
+  function pdEvent(e) {
+    if (S.route !== 'payments' || !window.DLDates.handle(S.pdates, e)) return;
+    const el = e.target, keep = ['data-df-k', 'data-df-step', 'data-df-view', 'data-df-at', 'data-df-from', 'data-df-to'].find(a => el.closest(`[${a}]`));
+    const sel = keep ? `[${keep}="${el.closest(`[${keep}]`).getAttribute(keep)}"]` : el.closest('[data-df-day]') && !el.closest('.df-chip') ? `.df-day[data-df-day="${el.closest('[data-df-day]').dataset.dfDay}"]` : '';
+    const y = scrollY; S.pdRedraw = true; try { renderView(true); } finally { S.pdRedraw = false; }
+    scrollTo({ top: y }); if (sel) document.querySelector(sel)?.focus({ preventScroll: true });
+  }
+  document.addEventListener('click', pdEvent);
+  document.addEventListener('change', pdEvent);
   // Orders list: week / month picker (19 Nov 2026).
   document.addEventListener('change', e => { if (S.route !== 'orders' || !window.DLPeriod.read(S.ordersPeriod, e.target)) return; if (e.target.matches('[data-period-pick]')) renderPeriod(); renderChips(); renderOrdersList(); });
   document.addEventListener('input', e => { const f = e.target.closest?.('[data-rev-form]'); if (!f) return; $$('.field.bad', f).forEach(x => x.classList.remove('bad')); const m = $('[data-rev-msg]', f); m.textContent = ''; m.className = 'form-msg'; });

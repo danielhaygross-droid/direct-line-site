@@ -56,6 +56,17 @@
   document.addEventListener('submit',e=>{if(e.target.matches('[data-period-form]'))e.preventDefault();});
   // Order window: "Add your numbers" opens the folded Etsy numbers form (QA 19 Nov 2026, item 15).
   document.addEventListener('click', e => { const b = e.target.closest?.('[data-open-numbers]'); if (!b) return; const f = document.querySelector('[data-numbers-fold]'); if (!f) return; f.open = true; f.scrollIntoView({ block: 'start', behavior: 'smooth' }); f.querySelector('input')?.focus({ preventScroll: true }); });
+  // Payments: the date filter (14 Dec 2026). A click or change in the picker redraws the page where it was, and the
+  // control that was used keeps the focus (the picker is drawn again, so the old element is gone).
+  function pdEvent(e) {
+    if (S.route !== 'payments' || !window.DLDates.handle(S.pdates, e)) return;
+    const el = e.target, keep = ['data-df-k', 'data-df-step', 'data-df-view', 'data-df-at', 'data-df-from', 'data-df-to'].find(a => el.closest(`[${a}]`));
+    const sel = keep ? `[${keep}="${el.closest(`[${keep}]`).getAttribute(keep)}"]` : el.closest('[data-df-day]') && !el.closest('.df-chip') ? `.df-day[data-df-day="${el.closest('[data-df-day]').dataset.dfDay}"]` : '';
+    const y = scrollY; S.pdRedraw = true; try { renderView(true); } finally { S.pdRedraw = false; }
+    scrollTo({ top: y }); if (sel) document.querySelector(sel)?.focus({ preventScroll: true });
+  }
+  document.addEventListener('click', pdEvent);
+  document.addEventListener('change', pdEvent);
   // Orders list: week / month picker (19 Nov 2026).
   document.addEventListener('change', e => { if (S.route !== 'orders' || !window.DLPeriod.read(S.ordersPeriod, e.target)) return; if (e.target.matches('[data-period-pick]')) renderPeriod(); renderChips(); renderOrdersList(); });
   document.addEventListener('input', e => { const f = e.target.closest?.('[data-rev-form]'); if (!f) return; $$('.field.bad', f).forEach(x => x.classList.remove('bad')); const m = $('[data-rev-msg]', f); m.textContent = ''; m.className = 'form-msg'; });
