@@ -9,6 +9,7 @@
     if (e.kind === 'hold_set') return ['Waiting for final price', 'gold'];
     if (e.kind === 'hold_released') return ['Final price ready', 'mint'];
     if (e.kind === 'cancel_fee') return [Number(e.detail) > 0 ? 'Cancellation fee added' : 'Cancellation fee removed', 'red'];
+    if (e.kind === 'cancel_declined') return ['Cancel request declined', 'red'];
     return ({ price_changed: ['Cost updated', 'gold'], billed: [e.prevBill ? 'Cost updated' : 'Billed', 'gold'], item_prices: ['Price per product added', 'gold'], delayed: ['Possibly delayed', 'orange'],
       delay_cleared: ['No longer delayed', 'mint'], tracking: ['Tracking added', 'mint'], message: ['New reply', 'blue'], created: ['Added by Direct Line', 'gold'], photo: [e.detail === 'removed' ? 'Photo removed' : 'Photo added', 'orange'], claim: ['Claim updated', 'gold'] })[e.kind] || ['Order updated', 'orange'];
   }
@@ -34,6 +35,8 @@
     else if (e.kind === 'hold_released') it = { ...base, icon: 'wallet', tone: 'mint', title: 'Final price ready', text: `${ref} · Now part of your balance.` };
     else if (e.kind === 'item_prices') it = { ...base, icon: 'wallet', tone: 'gold', title: 'Price per product added', text: `${ref} · ⁦${e.detail}⁩` };
     else if (e.kind === 'cancel_fee') it = { ...base, icon: 'wallet', tone: 'red', title: Number(e.detail) > 0 ? 'Cancellation fee added' : 'Cancellation fee removed', text: Number(e.detail) > 0 ? `${ref} · ${money(e.detail)}` : ref };
+    // 15 Dec 2026: the cancel request was declined (e.g. already shipped), with the reason.
+    else if (e.kind === 'cancel_declined') it = { ...base, icon: 'alert', tone: 'red', title: 'Cancel request declined', text: `${ref} · ${e.detail}` };
     else if (e.kind === 'delayed') it = { ...base, icon: 'alert', tone: 'orange', title: 'Order possibly delayed', text: e.detail ? `${ref} · ${e.detail}` : ref };
     else if (e.kind === 'delay_cleared') it = { ...base, icon: 'check', tone: 'mint', title: 'Order no longer delayed', text: ref };
     else if (e.kind === 'tracking') it = { ...base, icon: 'status', tone: 'mint', title: 'Tracking number added', text: `${ref} · ${e.detail}` };

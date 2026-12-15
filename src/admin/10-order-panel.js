@@ -66,7 +66,7 @@
       return;
     }
     info.innerHTML = `
-      <section class="card card-pad">${UI.delayNote(o)}${UI.tracker(o, events)}</section>
+      <section class="card card-pad">${UI.delayNote(o)}${UI.cancelDeclinedNote(o)}${UI.tracker(o, events)}</section>
       ${foldCard('op-media', 'Product photos &amp; link', `${(o.photos || []).length ? `<span>${(o.photos || []).length === 1 ? '1 photo' : o.photos.length + ' photos'}</span>` : '<span>No photo yet</span>'}${o.etsyUrl ? ' · <span>link</span>' : ''}`, productMedia(o, { removable: true, canAdd: (o.photos || []).length < 8 }), ' data-d-media')}
       <section class="card card-pad"><h3 class="sec-title op-status-h"><span>Update status</span><button type="button" class="btn btn-ghost btn-sm" data-remind-supplier="${esc((o.orderRef || '').replace(/^#/, ''))}">Remind supplier</button></h3>
         ${o.status==='cancelled' ? '<p class="note">This order is cancelled. Choose a status to reopen it; its cancellation fee is then removed.</p>' : ''}
