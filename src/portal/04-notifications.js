@@ -36,7 +36,7 @@
     else if (e.kind === 'item_prices') it = { ...base, icon: 'wallet', tone: 'gold', title: 'Price per product added', text: `${ref} · ⁦${e.detail}⁩` };
     else if (e.kind === 'cancel_fee') it = { ...base, icon: 'wallet', tone: 'red', title: Number(e.detail) > 0 ? 'Cancellation fee added' : 'Cancellation fee removed', text: Number(e.detail) > 0 ? `${ref} · ${money(e.detail)}` : ref };
     // 15 Dec 2026: the cancel request was declined (e.g. already shipped), with the reason.
-    else if (e.kind === 'cancel_declined') it = { ...base, icon: 'alert', tone: 'red', title: 'Cancel request declined', text: `${ref} · ${e.detail}` };
+    else if (e.kind === 'cancel_declined') it = { ...base, icon: 'alert', tone: 'red', title: 'Cancel request declined', text: `${ref} · ⁦${e.detail}⁩` };
     else if (e.kind === 'delayed') it = { ...base, icon: 'alert', tone: 'orange', title: 'Order possibly delayed', text: e.detail ? `${ref} · ${e.detail}` : ref };
     else if (e.kind === 'delay_cleared') it = { ...base, icon: 'check', tone: 'mint', title: 'Order no longer delayed', text: ref };
     else if (e.kind === 'tracking') it = { ...base, icon: 'status', tone: 'mint', title: 'Tracking number added', text: `${ref} · ${e.detail}` };
