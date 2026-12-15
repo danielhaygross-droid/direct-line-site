@@ -11,6 +11,7 @@ Erwin builds and runs the **Direct Line** client portal + admin dashboard (owner
 
 ## Where you are
 - **Erwin's computer:** the repo is `C:\Users\erwin\Downloads\Direct Line\direct-line-control\continuation` (git worktree). In Bash: `export PATH="$PATH:/c/Program Files/GitHub CLI"`. Code map: `graphify` (exe `/c/Users/erwin/AppData/Roaming/Python/Python314/Scripts/graphify.exe`, output `graphify-out/`, git-ignored): `graphify query "<question>"`, `graphify explain "<fn>"`; refresh after merges with `graphify update . && graphify cluster-only . --no-label`.
+- **Erwin's computer, second clone (15 Dec 2026):** `%USERPROFILE%\Downloads\Direct Line\direct-line-site` (plain clone of this repo; Windows PowerShell 5.1, so no `&&`; Python is `python`). graphify is installed but not on PATH. Refresh after `git pull`: `$g = Join-Path (python -c "import sysconfig; print(sysconfig.get_path('scripts'))") "graphify.exe"` then `& $g update .` and `& $g cluster-only . --no-label`.
 - **Cloud session:** you have only this repo. Run `npm ci` first. No `../CONTINUE_HERE.md`, no graphify, no local memory: `HANDOFF.md`, this file and `docs/handoff/` are the whole briefing. Some skills/connectors (Google Sheets, PDFs) may be missing; say so and do what the repo allows. Push a `claude/<name>` branch and open the PR as below.
 
 ## Shipping a change (do all of it, don't stop halfway)
