@@ -97,8 +97,8 @@ try {
   // ---- supplier: shipped order warns, decline with a preset reason ----
   for (const [lang, w] of [['en', 1440], ['zh', 390]]) {
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('sup-' + lang + w + ': ' + e.message));
-    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-bell summary');
-    await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${E2.id}"]`).click();
+    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('[data-tab="cxreq"]');
+    await page.locator('[data-tab="cxreq"]').click(); await page.locator(`[data-open="${E2.id}"]:visible`).first().click();
     await page.waitForSelector('#sp-drawer [data-cxl-shipped]');
     if (lang === 'en') assert.match(await page.locator('[data-cxl-shipped]').innerText(), /already shipped/i);
     await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-shipped-warning.png`) });
