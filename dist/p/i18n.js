@@ -231,6 +231,8 @@
     'Delivered date': 'תאריך מסירה',
     'Cancellation reason': 'סיבת הביטול',
     'Cancellation rejected': 'הביטול נדחה',
+    'Cancel request declined': 'בקשת הביטול נדחתה', 'The order goes on as before.': 'ההזמנה ממשיכה כרגיל.',
+    'Already shipped': 'ההזמנה כבר נשלחה', 'Already bought, the seller won’t take it back': 'המוצר כבר נקנה, והמוכר לא מקבל אותו בחזרה',
     'Cancellation approved': 'הביטול אושר',
     'Only admins can set this status. Request cancellation instead.': 'רק מנהלים יכולים לקבוע סטטוס זה. יש לבקש ביטול.',
     'Cancellation cannot be requested for this order.': 'לא ניתן לבקש ביטול עבור הזמנה זו.',

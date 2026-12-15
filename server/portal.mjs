@@ -507,6 +507,8 @@ function orderOut(r) {
     supplierCost: r.supplier_cost == null ? null : Number(r.supplier_cost),
     supplierCancelFee: r.supplier_cancel_fee == null ? null : Number(r.supplier_cancel_fee), keepFee: r.keep_fee || 'auto',
     // The supplier said a cancel request can't be done (4 Dec 2026). Admin only.
+    // The cancel request was declined (15 Dec 2026): the reason, for the client too (no name, no fee).
+    cancelDeclined: r.cancel_reply_at && !['cancellation_requested', 'cancelled'].includes(r.status) ? { why: r.cancel_reply || '', at: Number(r.cancel_reply_at) } : null,
     cancelReply: r.status === 'cancellation_requested' && r.cancel_reply_at ? { why: r.cancel_reply || '', at: Number(r.cancel_reply_at), by: r.cancel_reply_by || '' } : null,
     // Cost per product: the supplier's (admin only) and each product's share of the price (client and admin).
     itemCosts: r.item_costs ? itemCostList(r.item_costs) : null, itemPrices: r.status === 'cancelled' ? null : itemPrices(r),

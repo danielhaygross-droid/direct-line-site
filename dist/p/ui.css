@@ -370,6 +370,8 @@ td .delay-tag{margin:6px 0 0;margin-inline-start:0}
 td .rev-tag{display:flex;width:max-content;margin:6px 0 0;margin-inline-start:0}
 .delay-note{display:grid;gap:4px;margin:0 0 14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--orange) 45%,transparent);border-radius:var(--radius-sm,12px);background:color-mix(in srgb,var(--orange) 9%,var(--surface,#fff));overflow-wrap:anywhere}
 .delay-note b{color:var(--orange)}.delay-note small{color:var(--muted);font-size:12px}
+/* Cancel request declined (15 Dec 2026): same box, red. */
+.delay-note.cancel-declined{border-color:color-mix(in srgb,var(--red) 50%,transparent);background:color-mix(in srgb,var(--red) 9%,var(--surface,#fff))}.delay-note.cancel-declined b{color:var(--red-ink,var(--red))}
 .ship-warn{display:block;margin-top:4px;color:var(--orange);font-size:12px;font-weight:600;white-space:normal}
 .ship-warn-box{margin:12px 0 0;padding:10px 12px;border-radius:var(--radius-sm,12px);background:color-mix(in srgb,var(--orange) 9%,var(--surface,#fff));color:var(--text);font-size:13.5px;line-height:1.5}
 .ship-warn-box b{color:var(--orange)}
