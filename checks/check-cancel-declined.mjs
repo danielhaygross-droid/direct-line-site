@@ -95,7 +95,7 @@ try {
   }
 
   // ---- supplier: shipped order warns, decline with a preset reason ----
-  for (const [lang, w] of [['en', 1440], ['zh', 390]]) {
+  for (const [lang, w] of [['zh', 390], ['en', 1440]]) { // en last: it sends the decline
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('sup-' + lang + w + ': ' + e.message));
     await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-alert [data-cxreq]');
     await page.locator('[data-tab="cxreq"]').click(); await page.locator(`[data-open="${E2.id}"]:visible`).first().click();
