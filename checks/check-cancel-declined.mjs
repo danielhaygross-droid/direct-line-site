@@ -87,7 +87,7 @@ try {
   for (const lang of ['en', 'he']) {
     const { ctx, page } = await session(admin, 1440, 'dl_session'); page.on('pageerror', e => errors.push('admin-' + lang + ': ' + e.message));
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=orders]');
-    await ui.locator('[data-tab=orders]').click(); await ui.waitForSelector(`tr[data-open-order="${E1.id}"]`);
+    await ui.locator('[data-tab=orders]').click(); await ui.locator('[data-filter="all"]').click(); await ui.waitForSelector(`tr[data-open-order="${E1.id}"]`);
     await ui.locator(`tr[data-open-order="${E1.id}"] td.wide`).click(); await ui.waitForSelector('[data-cancel-declined]'); await page.waitForTimeout(400);
     assert.ok((await ui.locator('[data-cancel-declined]').innerText()).includes(WHY), lang + ' admin sees the reason');
     await ui.locator('[data-cancel-declined]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `admin-${lang}-1440-order.png`) });
