@@ -97,7 +97,7 @@ try {
   // ---- supplier: shipped order warns, decline with a preset reason ----
   for (const [lang, w] of [['en', 1440], ['zh', 390]]) {
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('sup-' + lang + w + ': ' + e.message));
-    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('[data-tab="cxreq"]');
+    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-alert [data-cxreq]');
     await page.locator('[data-tab="cxreq"]').click(); await page.locator(`[data-open="${E2.id}"]:visible`).first().click();
     await page.waitForSelector('#sp-drawer [data-cxl-shipped]');
     if (lang === 'en') assert.match(await page.locator('[data-cxl-shipped]').innerText(), /already shipped/i);
@@ -113,7 +113,7 @@ try {
 
   // ---- supplier: close the requests answered before this change, from the banner ----
   { const { ctx, page } = await session(sup, 1440); page.on('pageerror', e => errors.push('sup-close: ' + e.message));
-    await page.goto(`${base}/supplier/?lang=en#orders`); await page.waitForSelector('[data-tab="cxreq"]'); await page.locator('[data-tab="cxreq"]').click();
+    await page.goto(`${base}/supplier/?lang=en#orders`); await page.waitForSelector('.sp-alert [data-cxreq]'); await page.locator('[data-tab="cxreq"]').click();
     await page.waitForSelector('[data-cxl-close-all]'); assert.match(await page.locator('[data-cxl-close-all]').innerText(), /Close the answered ones \(2\)/);
     assert.equal(await page.locator('[data-cxl-reopen]').count(), 0, 'no Accept cancel button on answered rows in the list');
     await page.screenshot({ path: path.join(out, 'sup-en-1440-close-answered.png') });
