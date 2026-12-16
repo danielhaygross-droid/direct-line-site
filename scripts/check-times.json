@@ -30,6 +30,7 @@
  "check-cost-revision.mjs": 24,
  "check-courier-sheet.mjs": 5,
  "check-customer-edit.mjs": 19,
+ "check-cancel-declined.mjs": 30,
  "check-delay-ui.mjs": 24,
  "check-duplicates.mjs": 14,
  "check-earned-profit.mjs": 17,

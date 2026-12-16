@@ -34,6 +34,15 @@ export const QUEUE_SCHEMA = [
 
 const now = () => Math.floor(Date.now() / 1000);
 const norm = v => (v === null || v === undefined ? '' : String(v).trim());
+// Ada typed "can't cancel" reasons in Chinese before the preset buttons (11-12 Dec 2026), and the client read them raw.
+// Known phrases become the English preset, which the portals translate (Erwin, 17 Dec 2026). Other free text stays as typed.
+const ZH_REASON = { 'Already shipped': ['已经发货', '已经发货。', '已发货', '已发货。', '该订单无法取消，已发货。'], 'Already bought, the seller won’t take it back': ['已经购买，卖家不接受退货', '已经购买，卖家不接受退货。'] };
+const toEnglishReason = s => Object.keys(ZH_REASON).find(k => ZH_REASON[k].includes(s)) || s;
+const sqlIn = a => a.map(x => `'${x}'`).join(',');
+export const CANCEL_REASON_SCHEMA = Object.entries(ZH_REASON).flatMap(([en, zh]) => [
+  `UPDATE client_orders SET cancel_reply='${en.replace(/'/g, "''")}' WHERE cancel_reply IN (${sqlIn(zh)})`,
+  `UPDATE order_events SET detail='${en.replace(/'/g, "''")}' WHERE kind='cancel_declined' AND detail IN (${sqlIn(zh)})`]);
+QUEUE_SCHEMA.push(...CANCEL_REASON_SCHEMA); // after the cancel_reply columns above; harmless on every start
 const r2 = v => Math.round(Number(v || 0) * 100) / 100;
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
@@ -76,6 +85,9 @@ function queueOrder(env, o, photos, paid, edits) {
     client: clientLabel({ display_name: o.client_name, username: o.client_username }), shop: norm(o.shop), status: o.status, statusAt: statusAt(o), tab: tabOf(o), ship: shipWord(o),
     cancelRequested: o.status === 'cancellation_requested',
     cancelReply: o.status === 'cancellation_requested' && o.cancel_reply_at ? { why: norm(o.cancel_reply), at: Number(o.cancel_reply_at), by: norm(o.cancel_reply_by) } : null,
+    // What the order was before the request (e.g. shipped): the panel warns before accepting a cancel of a shipped order.
+    cancelFrom: o.status === 'cancellation_requested' ? norm(o.cancellation_previous_status) : '',
+    cancelDeclined: o.cancel_reply_at && !['cancellation_requested', 'cancelled'].includes(o.status) ? { why: norm(o.cancel_reply), at: Number(o.cancel_reply_at) } : null,
     cancelFeeWhy: o.status === 'cancelled' ? norm(o.cancel_fee_reason) : '',
     boughtAt: o.bought_at == null ? null : Number(o.bought_at), boughtBy: norm(o.bought_by),
     qty: Number(o.quantity || 1), product, links: String(o.etsy_url || '').split(/\s+/).filter(Boolean),
@@ -181,7 +193,7 @@ export async function saveCell(DB, env, waitUntil, me, id, field, value) {
     } else if (field === 'cancelAnswer') {
       // The supplier answers a client's cancel request (Erwin, 4 Dec 2026): accept it with their cancellation fee (the
       // order is cancelled at once, the client is told by "Direct Line"), or say it can't be cancelled any more, with a
-      // reason the admins see. Our own fee on the order stays the usual rule (admins decide it, see order-status.mjs).
+      // reason the admins and the client see (the request closes, see below). Our own fee on the order stays the usual rule (admins decide it, see order-status.mjs).
       if (o.status !== 'cancellation_requested') fail(409, 'This order has no open cancel request.');
       const a = value && typeof value === 'object' ? value : fail(400, 'Nothing to save.');
       if (a.accept === true) {
@@ -195,10 +207,14 @@ export async function saveCell(DB, env, waitUntil, me, id, field, value) {
         await DB.prepare("UPDATE client_orders SET cancel_reply='', cancel_reply_at=NULL, cancel_reply_by='', cancel_fee_reason=? WHERE id=?").bind(feeWhy, id).run();
         await adminNote(DB, o, { f: 'cxl_ok', to: fee, ...(feeWhy ? { why: feeWhy } : {}), by: by.slice(0, 60) }, t);
       } else {
-        const why = norm(a.reason).replace(/[\r\n]+/g, ' ');
+        const why = toEnglishReason(norm(a.reason).replace(/[\r\n]+/g, ' '));
         if (!why) fail(400, 'Write why it can’t be cancelled.');
         if (why.length > 300) fail(400, 'Keep the reason under 300 characters.');
-        await DB.prepare('UPDATE client_orders SET cancel_reply=?, cancel_reply_at=?, cancel_reply_by=? WHERE id=?').bind(why, t, by.slice(0, 60), id).run();
+        // 15 Dec 2026 (Erwin): "can't cancel" now closes the request. The order goes back to where it was (e.g. Shipped) and
+        // the client sees "Cancel request declined" with this reason (never the supplier's name). Before, the request stayed
+        // open until an admin rejected it, so answered requests piled up in the supplier's list.
+        await DB.prepare('UPDATE client_orders SET cancel_reply_by=? WHERE id=?').bind(by.slice(0, 60), id).run();
+        await changeStatus(DB, o, 'reject-cancellation', { why }, true, 'admin');
         await adminNote(DB, o, { f: 'cxl_no', why, by: by.slice(0, 60) }, t);
       }
       sheetField = false;
@@ -265,7 +281,7 @@ export async function alerts(DB, me) {
   const seen = Number((await DB.prepare('SELECT notif_seen_at FROM users WHERE id = ?').bind(me.id).first())?.notif_seen_at || 0);
   const q = (where, b = []) => DB.prepare(`SELECT COUNT(*) AS n FROM client_orders o JOIN users u ON u.id = o.client_id AND u.role = 'client' AND NOT u.archived WHERE NOT o.archived ${where}`).bind(...b).first();
   const fresh = Number((await q("AND o.created_at > ? AND o.status IN ('pending','processing','cancellation_requested') AND o.bought_at IS NULL AND COALESCE(o.tracking_number, '') = ''", [seen]))?.n || 0);
-  const cancelReq = Number((await q("AND o.status = 'cancellation_requested'"))?.n || 0);
+  const cancelReq = Number((await q("AND o.status = 'cancellation_requested' AND o.cancel_reply_at IS NULL"))?.n || 0); // answered ones wait for a close, not an answer
   return { newOrders: fresh, cancelRequests: cancelReq, seenAt: seen, items: await alertItems(DB, seen) };
 }
 // What the bell lists (17 Nov 2026, Erwin: the bell only showed a count): newest first, at most 8 of each kind.

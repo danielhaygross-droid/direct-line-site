@@ -44,8 +44,8 @@ const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAus
 const { admin, client } = await seed();
 const store = ok(await call('/client-stores', 'GET', null, client)).stores[0];
 const mk = async (ref, cost) => { const o = ok(await call('/orders', 'POST', { storeId: store.id, orderRef: ref, buyerName: 'Buyer ' + ref, address1: '1 Sample St', destination: 'US', etsyUrl: 'https://example.com/' + ref, photos: [{ filename: 'p.png', data: 'data:image/png;base64,' + png }] }, client)).order; ok(await call('/orders/' + o.id, 'PUT', { productCost: cost, shippingFee: 0 }, admin)); return o; };
-const A = await mk('CX-100', 18), B = await mk('CX-200', 22), C = await mk('CX-300', 25);
-for (const o of [A, B, C]) ok(await call('/orders/' + o.id + '/request-cancellation', 'POST', { reason: 'Customer changed mind' }, client));
+const A = await mk('CX-100', 18), B = await mk('CX-200', 22), C = await mk('CX-300', 25), D = await mk('CX-400', 20);
+for (const o of [A, B, C, D]) ok(await call('/orders/' + o.id + '/request-cancellation', 'POST', { reason: 'Customer changed mind' }, client));
 ok(await call('/admin/users', 'POST', { username: 'sup-ada', name: 'Ada', password: 'supplierpass1', role: 'supplier' }, admin));
 ok(await call('/admin/users', 'POST', { username: 'sup-ye', name: 'Ye', password: 'supplierpass2', role: 'supplier' }, admin));
 const sup = (await call('/login', 'POST', { username: 'sup-ada', password: 'supplierpass1' })).cookie;
@@ -62,15 +62,22 @@ try {
   assert.equal((await call('/admin/supplier-reminders', 'POST', { text: 'x' }, client)).status, 403, 'clients cannot send reminders');
   assert.equal((await call('/admin/supplier-reminders', 'POST', { text: '' }, admin)).status, 400);
 
-  // ---- 1. Can't cancel (API): request stays, admins see the reason (order + bell), clients see nothing of it ----
-  ok(await put(B.id, { accept: false, reason: 'Already shipped to the warehouse' }));
+  // ---- 1. Can't cancel (API). 15 Dec 2026 (Erwin): it declines the request: the order goes back to how it was, the
+  //      request closes, and the client sees "Cancel request declined" with the reason (never the supplier's name). ----
+  ok(await put(B.id, { accept: false, reason: 'Already shipped' }));
   const b1 = await order(B.id);
-  assert.equal(b1.status, 'cancellation_requested'); assert.equal(b1.cancelReply.why, 'Already shipped to the warehouse'); assert.equal(b1.cancelReply.by, 'Ada');
+  assert.equal(b1.status, 'pending', 'declined: back to the status before the request'); assert.equal(b1.cancelReply, null, 'no open request');
+  assert.equal(b1.cancelDeclined.why, 'Already shipped');
   const feed = ok(await call('/admin/notifications', 'GET', null, admin));
   assert.ok(JSON.stringify(feed).includes('cxl_no'), 'admin feed has the answer');
   const cl = ok(await call('/orders', 'GET', null, client)).orders.find(o => o.id === B.id);
-  assert.ok(!('cancelReply' in cl), 'client never gets the supplier answer');
-  assert.ok(!JSON.stringify(ok(await call('/notifications', 'GET', null, client))).includes('Ada'), 'client bell has no supplier');
+  assert.ok(!('cancelReply' in cl), 'client never gets the supplier answer'); assert.equal(cl.cancelDeclined.why, 'Already shipped', 'client gets the reason');
+  const cnotes = JSON.stringify(ok(await call('/notifications', 'GET', null, client)));
+  assert.ok(cnotes.includes('cancel_declined') && cnotes.includes('Already shipped'), 'client bell: cancel declined + reason');
+  assert.ok(!cnotes.includes('Ada'), 'client bell has no supplier');
+  assert.equal((await put(B.id, { accept: false, reason: 'again' })).status, 409, 'the request is closed');
+  // D: answered "can't cancel" before 15 Dec 2026, so its request is still open (as Ada's 20 live rows were).
+  await DB.prepare("UPDATE client_orders SET cancel_reply=?, cancel_reply_at=?, cancel_reply_by='Ada' WHERE id=?").bind('Already shipped to the warehouse', Math.floor(Date.now() / 1000), D.id).run();
 
   // ---- 1b. Floating window (6 Dec 2026): an order opened from the bell on another page opens over that page ----
   for (const [lang, w] of [['en', 1440], ['zh', 390]]) {
@@ -113,10 +120,10 @@ try {
     // B: already answered "can't cancel" -> the panel shows it.
     if (!act && w === 1440) {
       await page.keyboard.press('Escape').catch(() => {}); await page.evaluate(() => document.querySelector('[data-close]')?.click());
-      await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${B.id}"]`).click();
+      await page.locator('.sp-bell summary').click(); await page.locator(`[data-bell-go="cancel:${D.id}"]`).click();
       await page.waitForSelector('#sp-drawer .sp-cxl-reply'); assert.match(await page.locator('.sp-cxl-reply').innerText(), /Already shipped/);
       // 10 Dec 2026: the list row says it was answered, so 35 requests at once are not answered twice.
-      assert.match(await page.locator(`[data-row="${B.id}"] [data-cxl-replied]`).first().innerText(), lang === 'zh' ? /无法取消/ : /Can’t cancel/, 'row shows the reply');
+      assert.match(await page.locator(`[data-row="${D.id}"] [data-cxl-replied]`).first().innerText(), lang === 'zh' ? /无法取消/ : /Can’t cancel/, 'row shows the reply');
       assert.equal(await page.locator(`[data-row="${C.id}"] [data-cxl-replied]`).count(), 0, 'unanswered row has no reply tag');
       await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-replied.png`) });
     }
@@ -126,29 +133,32 @@ try {
   // ---- 2b. "Cancel requests" is a real tab (Erwin, 11 Dec 2026: the old Show them / Show all switch was confusing) ----
   for (const [lang, w] of [['en', 1440], ['zh', 1440], ['en', 390], ['zh', 390]]) {
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('cxtab-' + lang + w + ': ' + e.message));
-    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-alert [data-cxreq]');
-    const alert = await page.locator('.sp-alert').innerText();
-    assert.match(alert, lang === 'zh' ? /2\s*个取消申请[\s\S]*逐个打开订单/ : /2 cancel requests[\s\S]*Open each one to accept the cancel/, 'banner says what to do');
+    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('[data-cx-open] [data-cxreq]');
+    const alert = await page.locator('[data-cx-open]').innerText();
+    assert.match(alert, lang === 'zh' ? /1\s*个取消申请[\s\S]*逐个打开订单/ : /1 cancel request[\s\S]*Open each one to accept the cancel/, 'banner counts only the unanswered request');
+    // 16 Dec 2026 (Ada): the answered one is in a calm line of its own, not in the red count.
+    assert.match(await page.locator('[data-cx-answered]').innerText(), lang === 'zh' ? /1\s*个已回复/ : /1 answered/, 'answered line');
     assert.doesNotMatch(alert, /Wait for Direct Line/, 'banner no longer says wait');
     const tab = page.locator('[data-tab="cxreq"]');
-    assert.match(await tab.innerText(), lang === 'zh' ? /取消申请\s*2/ : /Cancel requests\s*2/, 'tab with count');
+    assert.match(await tab.innerText(), lang === 'zh' ? /取消申请\s*1/ : /Cancel requests\s*1/, 'tab badge counts only unanswered');
     assert.equal(await tab.getAttribute('aria-pressed'), 'false');
-    await page.locator('.sp-alert [data-cxreq]').click(); await page.waitForTimeout(200);
+    await page.locator('[data-cx-open] [data-cxreq]').click(); await page.waitForTimeout(200);
     assert.equal(await page.locator('[data-tab="cxreq"]').getAttribute('aria-pressed'), 'true', 'tab is on');
     assert.equal(await page.locator('[data-tab="new"]').getAttribute('aria-pressed'), 'false', 'other tabs off');
     assert.equal(await page.locator('.sp-alert [data-cxreq]').count(), 0, 'no button while on the tab');
     const rows = await page.locator('[data-row]:visible').evaluateAll(els => els.map(e => Number(e.dataset.row)));
-    assert.deepEqual([...rows].sort(), [B.id, C.id].sort(), 'only the open requests');
+    assert.deepEqual([...rows].sort(), [D.id, C.id].sort(), 'only the open requests');
     // 11 Dec 2026: an Answer column instead of the help line in every row; no tracking / cost per product / domestic boxes.
     assert.equal(await page.locator('[data-row]:visible .sp-warn').count(), 0, 'no help line in the rows');
     assert.match(await page.locator(`[data-row="${C.id}"]:visible`).innerText(), lang === 'zh' ? /未回复[\s\S]*回复/ : /Not answered[\s\S]*Answer/, 'unanswered row: Not answered + Answer button');
-    assert.match(await page.locator(`[data-row="${B.id}"]:visible .sp-ans`).innerText(), /Already shipped to the warehouse/, 'answered row shows the reason');
-    assert.match(await page.locator(`[data-row="${B.id}"]:visible [data-cxl-replied]`).innerText(), lang === 'zh' ? /无法取消/ : /Can’t cancel/, 'answered row: Can’t cancel');
-    // 14 Dec 2026 (Erwin): the supplier can still accept after answering "can't cancel": the answered row keeps a button.
-    assert.match(await page.locator(`[data-row="${B.id}"]:visible [data-cxl-reopen]`).innerText(), lang === 'zh' ? /同意取消/ : /Accept cancel/, 'answered row: Accept cancel button');
+    assert.match(await page.locator(`[data-row="${D.id}"]:visible .sp-ans`).innerText(), /Already shipped to the warehouse/, 'answered row shows the reason');
+    assert.match(await page.locator(`[data-row="${D.id}"]:visible [data-cxl-replied]`).innerText(), lang === 'zh' ? /无法取消/ : /Can’t cancel/, 'answered row: Can’t cancel');
+    // 15 Dec 2026 (Erwin): an answer from before the change closes from the row; no easy Accept cancel next to it.
+    assert.match(await page.locator(`[data-row="${D.id}"]:visible [data-cxl-close]`).innerText(), lang === 'zh' ? /关闭申请/ : /Close request/, 'answered row: Close request button');
+    assert.equal(await page.locator(`[data-row="${D.id}"]:visible [data-cxl-reopen]`).count(), 0, 'no Accept cancel in the row');
     for (const k of ['tracking', 'domestic', 'itemCosts', 'ship', 'courier']) assert.equal(await page.locator(`[data-row]:visible [data-f="${k}"]`).count(), 0, 'no ' + k + ' box on the tab');
     if (w === 1440) { const h = await page.locator('.sp-q thead').innerText(); assert.match(h, lang === 'zh' ? /回复/ : /Answer/i, 'Answer column'); assert.doesNotMatch(h, lang === 'zh' ? /物流单号|单价/ : /Tracking|Cost per product|Domestic/i, 'no tracking or cost per product columns'); }
-    assert.deepEqual(rows, [C.id, B.id], 'unanswered request first');
+    assert.deepEqual(rows, [C.id, D.id], 'unanswered request first');
     assert.equal(await page.locator(`[data-row="${C.id}"]:visible .sp-tag.gold`).count(), 0, 'no New tag on a cancel request');
     assert.equal(await page.locator('.sp-alert-refs').isVisible(), w >= 700, 'order numbers in the banner only on wide screens');
     if (w === 1440) assert.match(await page.locator('.sp-q thead').innerText(), lang === 'zh' ? /取消费/ : /Cancellation fee/i, 'fee column on the tab');
@@ -203,20 +213,20 @@ try {
     const page = await ctx.newPage(); page.on('pageerror', e => errors.push('ad-' + lang + w + ': ' + e.message)); page.on('dialog', d => d.accept().catch(() => {}));
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' }); await ui.waitForSelector('[data-tab=orders]');
     if (send) {
-      await ui.locator('[data-tab=orders]').click(); await ui.locator('[data-filter=cancellation_requested]').click(); await ui.locator(`[data-open-order="${B.id}"]`).click();
+      await ui.locator('[data-tab=orders]').click(); await ui.locator('[data-filter=cancellation_requested]').click(); await ui.locator(`[data-open-order="${D.id}"]`).click();
       await ui.waitForSelector('.cancel-no'); assert.match(await ui.locator('.cancel-no').innerText(), /Supplier can’t cancel: Already shipped/);
       await ui.locator('.cancel-no').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-order-cant-cancel.png`) });
       // 10 Dec 2026: the approve window shows the supplier's refusal too.
-      await ui.locator(`[data-cancel-window="${B.id}"]`).click(); await ui.waitForSelector('[data-cxw-refused]');
+      await ui.locator(`[data-cancel-window="${D.id}"]`).click(); await ui.waitForSelector('[data-cxw-refused]');
       assert.match(await ui.locator('[data-cxw-refused]').innerText(), /Supplier can’t cancel: Already shipped/, 'cancel window shows the refusal');
       await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-cancel-window-refused.png`) });
       await ui.locator('[data-cw-close]').first().click(); await ui.waitForSelector('[data-cxw-refused]', { state: 'detached' });
       // 11 Dec 2026: "Next cancel request" walks through the open requests without closing the panel.
       assert.match(await ui.locator('.drawer:not(.drawer-ghost) .cancel-row [data-next-cancel]').innerText(), /Next cancel request\s*\(1\)/, 'next button with the count of the others');
       await ui.locator('.drawer:not(.drawer-ghost) .cancel-row [data-next-cancel]').click(); await ui.waitForSelector('.drawer:not(.drawer-ghost) .cancel-row [data-remind-supplier="CX-300"]');
-      await ui.locator('.drawer:not(.drawer-ghost) .cancel-row [data-next-cancel]').click(); await ui.waitForSelector('.drawer:not(.drawer-ghost) .cancel-row [data-remind-supplier="CX-200"]');
+      await ui.locator('.drawer:not(.drawer-ghost) .cancel-row [data-next-cancel]').click(); await ui.waitForSelector('.drawer:not(.drawer-ghost) .cancel-row [data-remind-supplier="CX-400"]');
       await ui.locator('.cancel-row [data-remind-supplier]').click(); await ui.waitForSelector('dialog.srw [data-sr-list] ul, dialog.srw [data-sr-list] p');
-      assert.equal(await ui.locator('dialog.srw [name=orders]').inputValue(), 'CX-200', 'order number filled in');
+      assert.equal(await ui.locator('dialog.srw [name=orders]').inputValue(), 'CX-400', 'order number filled in');
       await ui.locator('dialog.srw textarea').fill('Please tell us when you can cancel this one.');
       await ui.locator('dialog.srw [type=submit]').click(); await ui.waitForSelector('dialog.srw .srw-item >> text=Please tell us');
       await page.screenshot({ path: path.join(out, `ad-${lang}-${w}-remind-window.png`) });
@@ -230,7 +240,7 @@ try {
   }
   const list = ok(await call('/admin/supplier-reminders', 'GET', null, admin)).reminders;
   const mineR = list.find(r => /Please tell us/.test(r.text)), yeR = list.find(r => /Only for Ye/.test(r.text));
-  assert.deepEqual(mineR.orders, ['CX-200']); assert.equal(mineR.seenAt, null);
+  assert.deepEqual(mineR.orders, ['CX-400']); assert.equal(mineR.seenAt, null);
   // Ada sees the all-suppliers reminder, not Ye's.
   const adaList = ok(await call('/supplier/reminders', 'GET', null, sup));
   assert.equal(adaList.open.length, 1); assert.equal(adaList.open[0].id, mineR.id);
@@ -240,7 +250,7 @@ try {
   for (const [lang, w, done] of [['en', 1440, false], ['zh', 390, false], ['en', 390, true]]) {
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('supr-' + lang + w + ': ' + e.message));
     await page.goto(`${base}/supplier/?lang=${lang}#billing`); await page.waitForSelector('.sp-rems .sp-rem');
-    assert.match(await page.locator('.sp-rems').innerText(), lang === 'zh' ? /Direct Line 提醒[\s\S]*Please tell us[\s\S]*CX-200/i : /Reminder from Direct Line[\s\S]*Please tell us[\s\S]*CX-200/i);
+    assert.match(await page.locator('.sp-rems').innerText(), lang === 'zh' ? /Direct Line 提醒[\s\S]*Please tell us[\s\S]*CX-400/i : /Reminder from Direct Line[\s\S]*Please tell us[\s\S]*CX-400/i);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
     await page.screenshot({ path: path.join(out, `sup-${lang}-${w}-reminder.png`) });
     if (done) { await page.locator('[data-rem-done]').click(); await page.waitForSelector('.sp-rems', { state: 'detached' }); }

@@ -231,6 +231,8 @@
     'Delivered date': 'תאריך מסירה',
     'Cancellation reason': 'סיבת הביטול',
     'Cancellation rejected': 'הביטול נדחה',
+    'Cancel request declined': 'בקשת הביטול נדחתה', 'The order goes on as before.': 'ההזמנה ממשיכה כרגיל.',
+    'Already shipped': 'ההזמנה כבר נשלחה', 'Already bought, the seller won’t take it back': 'המוצר כבר נקנה, והמוכר לא מקבל אותו בחזרה',
     'Cancellation approved': 'הביטול אושר',
     'Only admins can set this status. Request cancellation instead.': 'רק מנהלים יכולים לקבוע סטטוס זה. יש לבקש ביטול.',
     'Cancellation cannot be requested for this order.': 'לא ניתן לבקש ביטול עבור הזמנה זו.',
@@ -775,7 +777,7 @@
   const cache = new Map();
   function tr(s) {
     if (s == null) return s;
-    const str = String(s), k = str.trim();
+    const str = String(s), k = str.trim().replace(/^\u2066([^\u2066\u2069]*)\u2069$/, '$1');
     if (!k || !/[A-Za-z]/.test(k)) return str;
     if (cache.has(k)) { const v = cache.get(k); return v === null ? str : str.replace(k, v); }
     let v = Object.prototype.hasOwnProperty.call(D, k) ? D[k] : null;
