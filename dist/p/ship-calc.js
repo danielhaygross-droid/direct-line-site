@@ -329,7 +329,7 @@
       try {
         let img; try { img = typeof image === 'string' ? image : await shrinkPhoto(image); } catch (e) { throw new Error(T('Could not open this photo. Try another one.')); }
         let r = await api('/photo', 'POST', { image: img });
-        if (r.crop) r = await api('/photo', 'POST', { image: await cropPhoto(img, r.crop), cropped: true });
+        if (r.crop) r = await api('/photo', 'POST', { image: await cropPhoto(img, r.crop), cropped: true, keyword: r.keyword });
         const cny = Number((opts().fx || {}).CNY) || 0.138;
         box.innerHTML = `<p class="sc-empty">${T('Closest products on 1688. Press Use on the right one.')}</p><ul class="sc-mgrid">${r.matches.map(p => `<li class="sc-match${p.same ? ' is-same' : ''}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sc-noimg"></span>'}${p.same ? `<span class="sc-same">${T('Same product')}</span>` : ''}<p class="sc-mtitle" dir="auto" data-no-i18n>${esc(p.title)}</p><p dir="ltr"><b>${p.price != null ? `${esc('¥' + num2(p.price))} → ${M(round2(p.price * cny))}` : '—'}</b>${p.sales ? `<small class="sc-sold"><span>${T('Sold')}</span> ${esc(p.sales)}</small>` : ''}</p><button type="button" class="btn btn-sm" data-sc-match="${esc(p.offerId)}">${T('Use')}</button></li>`).join('')}</ul>`;
         m.textContent = ''; m.className = 'form-msg';

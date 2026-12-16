@@ -95,16 +95,23 @@ async function picturePart(url) {
 // The small picture 1688 serves for lists (…jpg_220x220.jpg), the full one if that fails.
 const thumbPart = async url => (/\.(jpe?g|png)$/i.test(url) && await picturePart(url + '_220x220.jpg')) || picturePart(url);
 
-// A screenshot of a shop page: the box (0-1000, Gemini's own scale) around the product for sale, or null when the photo is
-// already mostly the product. Tested 17 Dec: a WhatsApp screenshot of the stand matched screen protectors, the stand alone matched the stand.
-async function productBox(part) {
-  const g = await geminiJson([{ text: 'This is a photo or a screenshot of a product for sale (it may show a shop page, text, buttons, prices or small thumbnails). Find the one main product being sold, together with anything shown attached to it, and give its bounding box as box_2d = [ymin, xmin, ymax, xmax] on a 0-1000 scale.' }, part],
-    { type: 'OBJECT', properties: { box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['box_2d'] });
-  const b = g?.box_2d;
-  if (!Array.isArray(b) || b.length !== 4 || !b.every(v => Number.isInteger(v) && v >= 0 && v <= 1000)) return null;
+// A 1688 search word from Gemini or the screen: a few Chinese characters only.
+const cleanKeyword = k => (typeof k === 'string' && /^[㐀-鿿]{2,8}$/.test(k.trim()) ? k.trim() : '');
+// What Gemini sees in the photo: box = the product for sale (0-1000, Gemini's own scale), or null when the photo is already
+// mostly the product; keyword = the kind of product in Chinese. Tested 17 Dec on Daniel's iPad stand: a WhatsApp screenshot matched
+// screen protectors, the stand alone matched the stand; and only with the word 平板支架 did 1688 return the stand for the screenshot.
+async function productLook(part) {
+  const g = await geminiJson([{ text: 'This is a photo or a screenshot of a product for sale (it may show a shop page, text, buttons, prices or small thumbnails). Find the one main product being sold, together with anything shown attached to it, and give its bounding box as box_2d = [ymin, xmin, ymax, xmax] on a 0-1000 scale. Also give keyword: the short, common Chinese name (2 to 4 characters) a 1688 seller would use for this kind of product, for example 平板支架 for a tablet stand or 毛巾架 for a towel rack. Name the product being sold, not the item it holds or shows.' }, part],
+    { type: 'OBJECT', properties: { box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } }, keyword: { type: 'STRING' } }, required: ['box_2d', 'keyword'] });
+  const b = g?.box_2d, keyword = cleanKeyword(g?.keyword);
+  if (!Array.isArray(b) || b.length !== 4 || !b.every(v => Number.isInteger(v) && v >= 0 && v <= 1000)) return { box: null, keyword };
   const [y0, x0, y1, x1] = b, h = y1 - y0, w = x1 - x0;
-  return h >= 80 && w >= 80 && h * w < 0.7 * 1e6 ? b : null; // tiny boxes are noise; a box over 70% of the photo is not worth a crop
+  return { box: h >= 80 && w >= 80 && h * w < 0.7 * 1e6 ? b : null, keyword }; // tiny boxes are noise; over 70% of the photo is not worth a crop
 }
+const toMatches = r => (r.ok ? r.data.products || [] : []).filter(p => /^\d{6,20}$/.test(String(p.offerId))).slice(0, PHOTO_MATCHES).map(p => ({
+  offerId: String(p.offerId), title: String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 160), price: n(p.consignPrice) ?? n(p.price),
+  image: /^https:\/\//.test(String(p.imageUrl || '')) ? String(p.imageUrl) : /^\/\//.test(String(p.imageUrl || '')) ? 'https:' + p.imageUrl : '', sales: Number(p.salesQuantity) || 0,
+}));
 
 // Gemini compares the photo with each 1688 picture: the same product first (same: true), then the most alike.
 async function rankMatches(part, matches) {
@@ -121,25 +128,28 @@ async function rankMatches(part, matches) {
 }
 
 // Photo -> the closest 1688 products. image: a data: URL / plain base64 (the screen shrinks the photo first) or an https image link.
-// A photo that is mostly not the product comes back as { crop } once: the screen cuts it out and sends it again with cropped: true.
-export async function photoSearch(image, { cropped = false } = {}) {
+// A photo that is mostly not the product comes back as { crop, keyword } once: the screen cuts it out and sends it again with
+// cropped: true and the keyword. When Gemini finds no same product in the 20, 1688 is asked once more with the keyword (10 credits).
+export async function photoSearch(image, { cropped = false, keyword = '' } = {}) {
   const raw = String(image || '').trim(), body = { pageSize: PHOTO_MATCHES };
-  let part = null;
+  let part = null, kw = cleanKeyword(keyword);
   if (/^https:\/\/\S+$/i.test(raw) && raw.length <= 2000) body.imageUrl = raw;
   else {
     const b64 = raw.replace(/^data:image\/(png|jpe?g|webp|gif);base64,/i, '');
     if (!b64 || b64.length > MAX_PHOTO_B64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return { ok: false, error: 'Choose a photo (JPG, PNG or WEBP) or paste an image link that starts with https://' };
     body.imageBase64 = b64; part = b64Part(b64);
   }
-  if (part && !cropped) { const box = await productBox(part); if (box) return { ok: true, crop: box }; }
+  if (part && !cropped) { const look = await productLook(part); kw = look.keyword; if (look.box) return { ok: true, crop: look.box, keyword: kw }; }
   const r = await call('imageSearch', body);
   if (!r.ok) return r;
-  const all = (r.data.products || []).filter(p => /^\d{6,20}$/.test(String(p.offerId))).slice(0, PHOTO_MATCHES).map(p => ({
-    offerId: String(p.offerId), title: String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 160), price: n(p.consignPrice) ?? n(p.price),
-    image: /^https:\/\//.test(String(p.imageUrl || '')) ? String(p.imageUrl) : /^\/\//.test(String(p.imageUrl || '')) ? 'https:' + p.imageUrl : '', sales: Number(p.salesQuantity) || 0,
-  }));
+  const all = toMatches(r);
   if (!all.length) return { ok: false, error: NEXSCOPE_MSG.none };
   if (!part && body.imageUrl && process.env.GEMINI_API_KEY) part = await picturePart(raw); // a Taobao/1688 picture link (alicdn only)
-  const ranked = part && process.env.GEMINI_API_KEY ? await rankMatches(part, all) : null;
+  let ranked = part && process.env.GEMINI_API_KEY ? await rankMatches(part, all) : null;
+  if (ranked && kw && !ranked.some(m => m.same)) {
+    const more = toMatches(await call('imageSearch', { ...body, keyword: kw })).filter(m => !all.some(a => a.offerId === m.offerId));
+    const rk = more.length ? await rankMatches(part, more) : null;
+    if (rk && rk.some(m => m.same)) ranked = [...rk.filter(m => m.same), ...ranked, ...rk.filter(m => !m.same)];
+  }
   return ranked ? { ok: true, ranked: true, matches: ranked.slice(0, PHOTO_SHOWN) } : { ok: true, matches: all };
 }

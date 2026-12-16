@@ -310,7 +310,7 @@ export async function routeShipping(request, path, ctx, who) {
   if (sub === '/photo' && method === 'POST') {
     if (!nexscopeReady()) return json({ ok: false, error: NEXSCOPE_MSG.nokey }, 503);
     if (!(await takeRead(DB, who))) return json({ ok: false, error: READS_FULL }, 400);
-    const b = await body(), r = await photoSearch(b.image, { cropped: b.cropped === true });
+    const b = await body(), r = await photoSearch(b.image, { cropped: b.cropped === true, keyword: b.keyword });
     return json(r, r.ok ? 200 : 400);
   }
   if (sub === '/destination' && method === 'POST') {
