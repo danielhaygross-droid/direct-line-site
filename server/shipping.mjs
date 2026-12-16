@@ -5,6 +5,7 @@
 // STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
 
 import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, fetchListingViaReader, shareLinkTarget, taobaoItemUrl, taobaoShareTarget, taobaoPhoneUrl, isTaobaoLoginText, TAOBAO_LOGIN_ERR, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
+import { nexscopeReady, offerIdOf, productDetail, photoSearch, NEXSCOPE_MSG } from './nexscope.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const now = () => Math.floor(Date.now() / 1000);
@@ -141,7 +142,7 @@ export async function shippingCatalog(DB, { admin = false } = {}, at) {
   const o = await readOptions(DB), divisorSetting = Number(await setting(DB, 'volumetric_divisor')) || 6000;
   const rates = await shippingRatesFor(DB, o, at);
   const options = { registration: o.registration, euTax: o.euTax, divisor: o.divisor, divisorEffective: o.divisor || divisorSetting, rounding: o.rounding, peakOn: o.peakOn, peakPerKg: o.peakPerKg, peakFrom: o.peakFrom, peakUntil: o.peakUntil, hidden: o.hidden, densityLight: o.densityLight, densityMedium: o.densityMedium, densityHeavy: o.densityHeavy, packSoft: o.packSoft, packVacuum: o.packVacuum, sizeBased: o.sizeBased, fx: o.fx, fxAuto: o.fxAuto, fxMeta: await readJson(DB, FX_META_KEY, null) };
-  const out = { rates, options, presets: await readPresets(DB), addable: Object.entries(CUSTOM_COUNTRIES).filter(([c]) => !rates[c]) };
+  const out = { rates, options, photo: nexscopeReady(), presets: await readPresets(DB), addable: Object.entries(CUSTOM_COUNTRIES).filter(([c]) => !rates[c]) };
   if (admin) {
     options.ourFee = o.ourFee;
     const ack = Number(await setting(DB, ACK_KEY)) || 0, log = await readLog(DB);
@@ -242,14 +243,23 @@ async function takeRead(DB, who) {
   await DB.prepare('DELETE FROM portal_settings WHERE key LIKE ? AND key NOT LIKE ?').bind(READS_PREFIX + '%', `${READS_PREFIX}${day}:%`).run();
   return true;
 }
+const READS_FULL = `You already read ${READS_PER_DAY} listings today. Try again tomorrow or fill in by hand.`;
+async function from1688(DB, oid, url) {
+  const d = await productDetail(oid);
+  if (!d.ok) return d;
+  const { fx, meta } = await currentFx(DB, await readOptions(DB));
+  return { ok: true, fields: listingToFields(d.listing, fx), fxMeta: meta, link: url, source: '1688' };
+}
 export async function readListing(DB, b, who) {
   let url = String(b?.url || '').trim(); const pasted = String(b?.text || '').trim();
   if (!url && !pasted) return { ok: false, error: 'Paste a link or the listing text.' };
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return { ok: false, error: MESSAGES.nokey };
+  const key = process.env.GEMINI_API_KEY, oid = !pasted && nexscopeReady() ? offerIdOf(url) : null;
+  if (!key && !oid) return { ok: false, error: MESSAGES.nokey };
   if (!pasted) { const bad = listingUrlError(url); if (bad) return { ok: false, error: bad }; }
   // Counted before any page is fetched (QA 3 Dec 2026: blocked pages used to never count, so fetches were unlimited).
-  if (!(await takeRead(DB, who))) return { ok: false, error: `You already read ${READS_PER_DAY} listings today. Try again tomorrow or fill in by hand.` };
+  if (!(await takeRead(DB, who))) return { ok: false, error: READS_FULL };
+  // A 1688 product: its real price, package weight and box size for every option (no page reading, no Gemini).
+  if (oid) { const r = await from1688(DB, oid, url); if (r.ok || !key) return r; }
   let text;
   if (pasted) text = pasted.slice(0, MAX_PASTED);
   else {
@@ -257,7 +267,11 @@ export async function readListing(DB, b, who) {
     let html = await fetchListingHtml(url);
     // a 1688 share link or a Taobao app share link (m.tb.cn): go to the real product page
     const real = shareLinkTarget(html) || (new URL(url).hostname.toLowerCase() === 'm.tb.cn' ? taobaoShareTarget(html) : null);
-    if (real) { url = real; html = await fetchListingHtml(url); }
+    if (real) {
+      const id = nexscopeReady() ? offerIdOf(real) : null;
+      if (id) { const r = await from1688(DB, id, real); if (r.ok) return r; }
+      url = real; html = await fetchListingHtml(url);
+    }
     const taobao = !!taobaoItemUrl(url);
     if (html && !looksBlocked(html) && !(taobao && isTaobaoLoginText(pageToText(html)))) text = pageToText(html);
     else {
@@ -293,6 +307,12 @@ export async function routeShipping(request, path, ctx, who) {
     return done();
   }
   if (sub === '/read' && method === 'POST') { const r = await readListing(DB, await body(), who); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
+  if (sub === '/photo' && method === 'POST') {
+    if (!nexscopeReady()) return json({ ok: false, error: NEXSCOPE_MSG.nokey }, 503);
+    if (!(await takeRead(DB, who))) return json({ ok: false, error: READS_FULL }, 400);
+    const r = await photoSearch((await body()).image);
+    return json(r, r.ok ? 200 : 400);
+  }
   if (sub === '/destination' && method === 'POST') {
     const b = await body(), v = customRateError(b);
     if (typeof v === 'string') return json({ ok: false, error: v }, 400);

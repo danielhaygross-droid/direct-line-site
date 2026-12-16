@@ -81,6 +81,17 @@ details.sc-order[open]>summary{margin-bottom:10px}
 .sc-linkbtn{justify-self:start;padding:6px 0;border:0;background:none;color:var(--text);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;min-height:32px}
 .sc-rtext{display:grid;gap:8px}.sc-rtext[hidden]{display:none}.sc-rtext textarea{width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line-field,var(--line));border-radius:11px;background:var(--surface,#fff);color:var(--text);font:inherit;resize:vertical}.sc-rtext .btn{justify-self:start}
 .sc-read .form-msg{margin:0}
+.sc-photorow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.sc-photorow .sc-empty{margin:0}
+.sc-photobtn{position:relative;cursor:pointer}.sc-photobtn:focus-within{outline:2px solid var(--gold,#c9a45c);outline-offset:2px}
+.sc-file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.sc-matches:empty{display:none}.sc-matches .sc-empty{margin:4px 0 8px}
+.sc-mgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sc-match{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff);min-width:0}
+.sc-match.is-on{border-color:var(--gold,#c9a45c);box-shadow:0 0 0 1px var(--gold,#c9a45c)}
+.sc-match img,.sc-noimg{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--surface-2,#f3efe7)}
+.sc-match p{margin:0;font-size:13px;line-height:1.35}.sc-mtitle{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sc-match .btn{margin-top:auto}.sc-sold{display:block;color:var(--muted);font-weight:400}
+@media (max-width:520px){.sc-mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sc-srctable{background:var(--surface,#fff);border-radius:10px}.sc-table.sc-srctable th,.sc-table.sc-srctable td{white-space:normal;text-align:start;vertical-align:top;overflow-wrap:anywhere}.sc-srctable tbody th{font-weight:600;font-size:13px;color:var(--text)}
 .sc-src{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;white-space:nowrap}.sc-src.is-listing{background:color-mix(in srgb,var(--mint,#2e8b6a) 16%,transparent)}.sc-src.is-est{background:color-mix(in srgb,var(--gold,#c9a45c) 22%,transparent)}
 .sc-rate,.sc-rtitle,.sc-rnote{margin:0;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
