@@ -48,7 +48,10 @@ const flat = s => s.replace(/\s+/g, ' ');
 
 // ---------- stubs ----------
 process.env.GEMINI_API_KEY = 'gem-test-not-real'; process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
-const calls = { gemini: 0, detail: 0, search: 0, image: '', status: 200, page: 0 };
+const calls = { gemini: 0, detail: 0, search: 0, image: '', b64: '', status: 200, page: 0, crop: 0, rank: 0, rankImages: 0, thumbs: [], urls: [] };
+// What Gemini 'sees': box = where the product is in a screenshot (null = the whole photo), same/order = indexes of the 1688 pictures.
+const vision = { box: null, same: [], order: [0, 1], fail: false };
+const jpegSize = b64 => { const b = Buffer.from(b64, 'base64'); for (let i = 2; i < b.length - 9; i++) if (b[i] === 0xff && (b[i + 1] === 0xc0 || b[i + 1] === 0xc2)) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; return null; };
 // skuId 11: seller weight; 12: official weight wins over weight; 13: only Nexscope's AI guess, so no weight.
 const DETAIL = { offerId: '623456789012', subject: '不锈钢毛巾架', subjectTrans: 'Stainless steel towel bar', skuList: [
   { skuId: '11', price: '30.00', fenxiaoPriceInfo: { onePiecePrice: '32.50' }, attributes: [{ attributeName: '长度', value: '40cm', valueTrans: '40 cm' }] },
@@ -60,15 +63,20 @@ const MATCHES = [{ offerId: 623456789012, title: 'Stainless steel towel bar 40-8
   { offerId: '823456789012', title: 'Towel ring', price: '12.8', imageUrl: '' }];
 const reply = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 hooks.fetch = async (url, o = {}) => {
-  const u = String(url);
+  const u = String(url); calls.urls.push(u);
   if (u.startsWith('https://api.nexscope.ai/alibaba1688/')) {
     assert.equal(o.headers.authorization, 'Bearer nx-test-not-real'); assert.ok(!u.includes('nx-test'), 'key never in the URL');
     if (calls.status !== 200) return reply(calls.status, {});
     const b = JSON.parse(o.body);
     if (u.endsWith('/productDetail')) { calls.detail++; assert.equal(typeof b.offerId, 'string', 'offerId sent as a string'); return reply(200, { code: 0, data: { ...DETAIL, offerId: b.offerId } }); }
-    if (u.endsWith('/imageSearch')) { calls.search++; calls.image = b.imageBase64 ? 'b64:' + b.imageBase64.slice(0, 12) : 'url:' + b.imageUrl; assert.ok(b.pageSize <= 10); return reply(200, { code: 0, data: { products: MATCHES } }); }
+    if (u.endsWith('/imageSearch')) { calls.search++; calls.image = b.imageBase64 ? 'b64:' + b.imageBase64.slice(0, 12) : 'url:' + b.imageUrl; calls.b64 = b.imageBase64 || ''; assert.equal(b.pageSize, 20, '20 results for the same 10 credits'); return reply(200, { code: 0, data: { products: MATCHES } }); }
   }
-  if (u.startsWith('https://generativelanguage.googleapis.com/')) { calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
+  if (/^https:\/\/(cbu01|img)\.alicdn\.com\//.test(u)) { calls.thumbs.push(u); return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } }); }
+  if (u.startsWith('https://generativelanguage.googleapis.com/')) {
+    assert.equal(o.headers['x-goog-api-key'], 'gem-test-not-real'); const parts = JSON.parse(o.body).contents[0].parts, t = parts[0].text || '';
+    if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000] }) }] } }] }); }
+    if (t.startsWith('Picture A')) { calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ same: vision.same, order: vision.order }) }] } }] }); }
+    calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
   if (u.startsWith('https://open.er-api.com/')) return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } });
   if (u.startsWith('https://detail.1688.com/')) { calls.page++; return new Response('<html><title>captcha</title></html>', { status: 200, headers: { 'content-type': 'text/html' } }); }
   if (u.startsWith('https://r.jina.ai/')) { calls.page++; return new Response('Towel bar 1688 page text. Price ¥10. '.repeat(10)); }
@@ -111,6 +119,27 @@ assert.deepEqual(r.matches.map(m => m.offerId), ['623456789012', '723456789012',
 assert.equal(r.matches[0].image, 'https://cbu01.alicdn.com/img/a.jpg', '//links get https'); assert.equal(r.matches[0].price, 32.5, 'the dropshipping price'); assert.equal(r.matches[0].sales, 1200); assert.equal(r.matches[2].image, '');
 ok(await photo(sup, 'supplier', { image: 'https://example-shop.com/p/towel.webp' })); assert.equal(calls.image, 'url:https://example-shop.com/p/towel.webp', 'an image link is passed on');
 assert.ok(!/7\.77|ourFee|commission|profit/i.test(JSON.stringify(r)), 'supplier photo answer has no fee');
+assert.ok(!calls.urls.some(u => u.includes('example-shop.com')), 'our server never opens a picture link someone typed');
+// Gemini compares the photo with the 1688 pictures: the same product first (1688 itself sorts by sales)
+await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run(); // many photo calls below
+vision.same = [1]; vision.order = [1, 0]; let k = { ...calls };
+r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') }));
+assert.deepEqual(r.matches.map(m => [m.offerId, m.same]), [['723456789012', true], ['623456789012', false], ['823456789012', false]], 'the same product first');
+assert.equal(r.ranked, true); assert.equal(calls.rank, k.rank + 1); assert.equal(calls.rankImages, 3, 'the photo + the 2 product pictures (one has none)');
+assert.ok(calls.thumbs.slice(-2).every(u => u.endsWith('.jpg_220x220.jpg')), 'small 1688 pictures ' + calls.thumbs.slice(-2));
+// a screenshot: cut to the product first (no 1688 call), then the cut photo is searched once, without a second cut
+vision.box = [100, 200, 600, 700]; k = { ...calls };
+r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.crop, [100, 200, 600, 700]); assert.equal(r.matches, undefined); assert.equal(calls.search, k.search, 'not searched before the cut');
+r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: true })); assert.equal(calls.crop, k.crop + 1, 'cut once'); assert.equal(calls.search, k.search + 1); assert.equal(r.matches.length, 3);
+for (const box of [[0, 0, 50, 50], [-5, 0, 500, 500], [0, 0, 1200, 500], [1, 2, 3], 'x', [0, 0, 950, 950]]) { vision.box = box; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.crop, undefined, 'no cut for ' + JSON.stringify(box)); assert.equal(r.matches.length, 3); }
+vision.box = null; vision.same = [99, -1, 'x', 0]; vision.order = [7, 'y'];
+r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.matches.map(m => [m.offerId, m.same]), [['623456789012', true], ['723456789012', false], ['823456789012', false]], 'bad numbers from Gemini are dropped');
+vision.fail = true; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.ranked, undefined); assert.deepEqual(r.matches.map(m => m.offerId), ['623456789012', '723456789012', '823456789012'], 'Gemini down: 1688 order'); vision.fail = false;
+delete process.env.GEMINI_API_KEY; k = { ...calls }; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') }));
+assert.equal(calls.crop + calls.rank, k.crop + k.rank, 'no Gemini key: no Gemini call'); assert.equal(r.matches.length, 3); process.env.GEMINI_API_KEY = 'gem-test-not-real';
+vision.same = [0]; vision.order = [1, 0]; r = ok(await photo(sup, 'supplier', { image: 'https://img.alicdn.com/imgextra/i1/taobao-item.jpg' }));
+assert.equal(r.ranked, true, 'a Taobao picture link is compared too'); assert.equal(r.matches[0].same, true); assert.ok(calls.thumbs.includes('https://img.alicdn.com/imgextra/i1/taobao-item.jpg'));
+vision.same = []; vision.order = [0, 1];
 // it counts toward the 30 reads a day
 let used = 0; for (let i = 0; i < 40; i++) { const y = await photo(admin, 'admin', { image: PNG.toString('base64') }); if (y.status !== 200) { assert.match(y.data.error, /30 listings/); break; } used++; }
 assert.equal(used, 30, 'photo searches share the 30 a day'); await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run();
@@ -121,13 +150,17 @@ ok(await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012
 process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
 
 // ---------- screens ----------
-const FROM = { en: 'from 1688', he: 'מ-1688', zh: '来自1688' };
+const FROM = { en: 'from 1688', he: 'מ-1688', zh: '来自1688' }, SAME = { en: 'Same product', he: 'אותו מוצר', zh: '同款' };
 async function flow(ui, page, tag, lang, w) {
   assert.equal(await ui.locator('[data-sc-photo]').count(), 1, tag + ': photo button shown');
   await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-photo-button.png`) });
+  vision.box = [250, 250, 750, 750]; vision.same = [0]; const k = { ...calls };
   await ui.locator('[data-sc-photo]').setInputFiles({ name: 'towel.png', mimeType: 'image/png', buffer: PNG });
   await ui.waitForSelector('.sc-match', { timeout: 8000 }).catch(async () => { throw new Error(tag + ': no matches: ' + await ui.locator('[data-sc-rmsg]').innerText()); });
   assert.match(calls.image, /^b64:\/9j\//, tag + ': the photo is sent shrunk as a JPEG');
+  assert.equal(calls.crop, k.crop + 1, tag + ': Gemini found the product'); assert.equal(calls.search, k.search + 1, tag + ': one 1688 search');
+  const sz = jpegSize(calls.b64); assert.ok(sz && sz[0] >= 8 && sz[0] <= 10 && sz[1] >= 8 && sz[1] <= 10, tag + ': only the product part (16 px photo, half of it + margin) is searched ' + sz); vision.box = null;
+  assert.equal(await ui.locator('.sc-match.is-same').count(), 1, tag + ': one same product'); assert.equal((await ui.locator('.sc-match').first().locator('.sc-same').innerText()).trim(), SAME[lang], tag + ': its badge comes first');
   const cards = await ui.locator('.sc-match').allInnerTexts(); assert.equal(cards.length, 3, tag + ' ' + cards);
   assert.ok(/¥32\.50/.test(cards[0]) && /4\.51/.test(cards[0]) && /1200/.test(cards[0]) && /towel bar/i.test(cards[0]), tag + ': yuan and dollar price, sales ' + cards[0]);
   assert.equal(await ui.locator('.sc-match img').count(), 2, tag + ': product pictures'); assert.ok(await ui.locator('.sc-match img').first().evaluate(i => i.complete && i.naturalWidth > 0), tag + ': picture loads under the page rules');
@@ -148,6 +181,12 @@ async function flow(ui, page, tag, lang, w) {
   // an image link in the link box searches by photo too
   const s1 = calls.search; await ui.locator('[data-sc-rurl]').fill('https://example-shop.com/p/towel.jpg?w=800'); await ui.locator('[data-sc-read]').click();
   await ui.waitForFunction(n => document.querySelectorAll('.sc-match').length === n, 3); assert.equal(calls.search, s1 + 1); assert.equal(calls.image, 'url:https://example-shop.com/p/towel.jpg?w=800');
+  // a screenshot pasted into the link box searches by photo
+  const s2 = calls.search; await ui.locator('[data-sc-rurl]').fill('');
+  await ui.locator('[data-sc-rurl]').evaluate((el, b64) => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
+  for (let i = 0; i < 80 && calls.search === s2; i++) await ui.waitForTimeout(100);
+  assert.equal(calls.search, s2 + 1, tag + ': a pasted screenshot is searched'); assert.match(calls.image, /^b64:\/9j\//); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), '', tag + ': nothing pasted as text');
+  await ui.waitForSelector('.sc-match');
 }
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
@@ -169,6 +208,6 @@ try {
   // no key: no photo button
   delete process.env.NEXSCOPE_API_KEY;
   { const ctx = await session(sup, 1440), page = await ctx.newPage(); await page.goto(`${base}/supplier/?lang=en#calculator`); await page.waitForSelector('.sc-sup [data-calc]'); assert.equal(await page.locator('[data-sc-photo]').count(), 0, 'no key: no photo button'); await ctx.close(); }
-  console.log('PASS calc 1688: 1688 links give real price + package weight + box size per option (official weight wins, AI guess never used, no Gemini), falls back to the page reader, photo search (validated, shrunk to JPEG, counted in the 30 a day, no fee for the supplier), screens admin EN/HE + supplier EN/中文 at 1440 + 390');
+  console.log('PASS calc 1688: 1688 links give real price + package weight + box size per option (official weight wins, AI guess never used, no Gemini), falls back to the page reader, photo search (validated, shrunk to JPEG, 20 results, screenshots cut to the product, the same product first with a badge, pasted screenshots, works without Gemini, counted in the 30 a day, no fee for the supplier), screens admin EN/HE + supplier EN/中文 at 1440 + 390');
 } finally { await browser.close(); server.close(); }
 console.log('Screenshots:', out_);
