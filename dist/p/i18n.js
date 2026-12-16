@@ -777,7 +777,7 @@
   const cache = new Map();
   function tr(s) {
     if (s == null) return s;
-    const str = String(s), k = str.trim();
+    const str = String(s), k = str.trim().replace(/^\u2066([^\u2066\u2069]*)\u2069$/, '$1');
     if (!k || !/[A-Za-z]/.test(k)) return str;
     if (cache.has(k)) { const v = cache.get(k); return v === null ? str : str.replace(k, v); }
     let v = Object.prototype.hasOwnProperty.call(D, k) ? D[k] : null;
