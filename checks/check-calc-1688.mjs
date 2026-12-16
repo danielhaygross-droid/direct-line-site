@@ -1,0 +1,174 @@
+// Calculator with real 1688 data (17 Dec 2026): a 1688 link gives every option's real price, package weight and box size;
+// "Find by photo" shows the closest 1688 products and Use reads the chosen one. Nexscope and Gemini are stubbed: no real network.
+//   node checks/check-calc-1688.mjs   (run from the repo root)
+import { createRequire } from 'node:module';
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { DB, env, call, seed } from './lib.mjs';
+import { route } from '../api/index.mjs';
+import { hooks } from '../server/listing-reader.mjs';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../dist'), out_ = path.join(process.env.CHECKS_OUT || (await import('node:os')).tmpdir(), 'direct-line-checks', 'calc-1688');
+await mkdir(out_, { recursive: true });
+const CSP = "default-src 'self'; connect-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'"; // as on Vercel
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  try {
+    if (url.pathname === '/test-admin.html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html data-theme=light><body style=margin:0><iframe name=admin src="/admin/?lang=${url.searchParams.get('lang') || 'en'}" style="width:100%;height:100vh;border:0"></iframe></body></html>`); return; }
+    if (url.pathname.startsWith('/api/')) {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      const resp = await route(new Request(url, { method: req.method, headers: req.headers, ...(!['GET', 'HEAD'].includes(req.method) ? { body: Buffer.concat(chunks) } : {}) }), { db: DB, env });
+      res.writeHead(resp.status, Object.fromEntries(resp.headers)); res.end(Buffer.from(await resp.arrayBuffer())); return;
+    }
+    const file = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname;
+    const data = await readFile(path.join(root, file));
+    res.writeHead(200, { 'content-type': ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' })[path.extname(file)] || 'application/octet-stream', 'content-security-policy': CSP });
+    res.end(data);
+  } catch (e) { if (!res.headersSent) res.writeHead(404); res.end('not found'); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true });
+// A small real photo (red square), and the 1688 product pictures served locally instead of from alicdn.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGElEQVR4nGP4z8BAEmIY1TCqYVTDcNUAAHZp/wHXyfOYAAAAAElFTkSuQmCC', 'base64');
+const session = async (cookie, width) => {
+  const ctx = await browser.newContext({ viewport: { width, height: 950 }, reducedMotion: 'reduce' });
+  await ctx.addCookies([{ name: cookie.split('=')[0], value: decodeURIComponent(cookie.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' }]);
+  await ctx.route(/alicdn\.com/, r => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  return ctx;
+};
+const ok = r => { assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data; };
+const { admin, client } = await seed();
+const flat = s => s.replace(/\s+/g, ' ');
+
+// ---------- stubs ----------
+process.env.GEMINI_API_KEY = 'gem-test-not-real'; process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
+const calls = { gemini: 0, detail: 0, search: 0, image: '', status: 200, page: 0 };
+// skuId 11: seller weight; 12: official weight wins over weight; 13: only Nexscope's AI guess, so no weight.
+const DETAIL = { offerId: '623456789012', subject: '不锈钢毛巾架', subjectTrans: 'Stainless steel towel bar', skuList: [
+  { skuId: '11', price: '30.00', fenxiaoPriceInfo: { onePiecePrice: '32.50' }, attributes: [{ attributeName: '长度', value: '40cm', valueTrans: '40 cm' }] },
+  { skuId: '12', price: '35.00', fenxiaoPriceInfo: { onePiecePrice: '38.00' }, attributes: [{ attributeName: '长度', value: '60cm', valueTrans: '60 cm' }] },
+  { skuId: '13', price: '40.00', consignPrice: '45.00', attributes: [{ attributeName: '长度', value: '80cm' }] }],
+  shippingInfo: { weight: 0.9, pkgSizeSource: 'seller', skuShippingDetails: [{ skuId: '11', weight: 0.82, length: 45, width: 10, height: 6 }, { skuId: '12', weight: 1.0, officialWeight: 1.1, length: 65, width: 10, height: 6 }, { skuId: '13', aiWeight: 1.4 }] } };
+const MATCHES = [{ offerId: 623456789012, title: 'Stainless steel towel bar 40-80cm', price: '30.00', consignPrice: '32.50', imageUrl: '//cbu01.alicdn.com/img/a.jpg', salesQuantity: 1200 },
+  { offerId: 'not-an-id', title: 'broken row' }, { offerId: '723456789012', title: 'Black shower rack', price: '28', imageUrl: 'https://cbu01.alicdn.com/img/b.jpg' },
+  { offerId: '823456789012', title: 'Towel ring', price: '12.8', imageUrl: '' }];
+const reply = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+hooks.fetch = async (url, o = {}) => {
+  const u = String(url);
+  if (u.startsWith('https://api.nexscope.ai/alibaba1688/')) {
+    assert.equal(o.headers.authorization, 'Bearer nx-test-not-real'); assert.ok(!u.includes('nx-test'), 'key never in the URL');
+    if (calls.status !== 200) return reply(calls.status, {});
+    const b = JSON.parse(o.body);
+    if (u.endsWith('/productDetail')) { calls.detail++; assert.equal(typeof b.offerId, 'string', 'offerId sent as a string'); return reply(200, { code: 0, data: { ...DETAIL, offerId: b.offerId } }); }
+    if (u.endsWith('/imageSearch')) { calls.search++; calls.image = b.imageBase64 ? 'b64:' + b.imageBase64.slice(0, 12) : 'url:' + b.imageUrl; assert.ok(b.pageSize <= 10); return reply(200, { code: 0, data: { products: MATCHES } }); }
+  }
+  if (u.startsWith('https://generativelanguage.googleapis.com/')) { calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
+  if (u.startsWith('https://open.er-api.com/')) return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } });
+  if (u.startsWith('https://detail.1688.com/')) { calls.page++; return new Response('<html><title>captcha</title></html>', { status: 200, headers: { 'content-type': 'text/html' } }); }
+  if (u.startsWith('https://r.jina.ai/')) { calls.page++; return new Response('Towel bar 1688 page text. Price ¥10. '.repeat(10)); }
+  throw new Error('unexpected fetch ' + u);
+};
+const read = (cookie, role, body) => call(`/${role}/shipping/read`, 'POST', body, cookie);
+const photo = (cookie, role, body) => call(`/${role}/shipping/photo`, 'POST', body, cookie);
+
+// ---------- server rules ----------
+ok(await call('/admin/users', 'POST', { username: 'sup-ye', name: 'Ye', password: 'supplierpass1', role: 'supplier' }, admin));
+const sup = (await call('/login', 'POST', { username: 'sup-ye', password: 'supplierpass1' })).cookie;
+ok(await call('/admin/shipping/options', 'POST', { ourFee: 7.77 }, admin));
+assert.equal(ok(await call('/supplier/shipping', 'GET', null, sup)).photo, true, 'the screen is told photo search is on');
+for (const [c, role] of [[client, 'admin'], [client, 'supplier'], [sup, 'admin']]) assert.ok([401, 403, 404].includes((await photo(c, role, { image: PNG.toString('base64') })).status), `${role} photo is not for this login`);
+assert.equal(calls.search, 0, 'a refused login never reaches 1688');
+let r = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html?spm=a26352.13672862.0' }));
+assert.equal(calls.gemini, 0, 'a 1688 link needs no Gemini'); assert.equal(calls.page, 0, 'and no page fetch'); assert.equal(calls.detail, 1);
+assert.equal(r.source, '1688'); assert.equal(r.fields.title, 'Stainless steel towel bar');
+assert.equal(r.fields.price.original, 32.5, 'the one-piece price of the cheapest option'); assert.equal(r.fields.price.currency, 'CNY');
+assert.ok(Math.abs(r.fields.price.rate - 1 / 7.2) < 1e-6); assert.equal(r.fields.price.usd, Math.round(32.5 / 7.2 * 100) / 100);
+assert.deepEqual(r.fields.weight, { kg: 0.9, of: 'package' }); assert.deepEqual(r.fields.size, { cm: [45, 10, 6], of: 'package' });
+assert.deepEqual(r.fields.variants.map(v => [v.name, v.original, v.weightKg]), [['40 cm', 32.5, 0.82], ['60 cm', 38, 1.1], ['80cm', 45, null]], 'each option: its price and real weight (official wins, AI guess never used)');
+assert.ok(!/nx-test|7\.77|ourFee|commission|profit/i.test(JSON.stringify(r)), 'no key and no fee in the answer');
+// m.1688.com and ?offerId= links are 1688 products too
+ok(await read(sup, 'supplier', { url: 'https://m.1688.com/offer/623456789012.html' })); ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/page/index.html?offerId=623456789012' }));
+assert.equal(calls.detail, 3); assert.equal(calls.gemini, 0);
+// 1688 down: the normal page reader takes over (Gemini key set); without Gemini the 1688 error is shown
+calls.status = 500; r = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' })); assert.equal(r.fields.title, 'Read by Gemini'); assert.equal(r.source, undefined);
+delete process.env.GEMINI_API_KEY; let x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /1688 reader is busy/);
+calls.status = 401; x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /not set up correctly \(check NEXSCOPE_API_KEY/);
+x = await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/1.html' }); assert.match(x.data.error, /GEMINI_API_KEY missing/, 'other shops still need Gemini');
+process.env.GEMINI_API_KEY = 'gem-test-not-real'; calls.status = 200;
+// photo search
+const s0 = calls.search;
+for (const bad of [{}, { image: 'not base64 !!' }, { image: 'http://x.com/a.jpg' }, { image: 'A'.repeat(2_000_004) }]) { x = await photo(sup, 'supplier', bad); assert.equal(x.status, 400, JSON.stringify(bad).slice(0, 40)); assert.match(x.data.error, /Choose a photo/); }
+assert.equal(calls.search, s0, 'a bad photo never reaches 1688');
+r = ok(await photo(sup, 'supplier', { image: 'data:image/jpeg;base64,' + PNG.toString('base64') }));
+assert.equal(calls.image, 'b64:' + PNG.toString('base64').slice(0, 12), 'only the base64 part is sent');
+assert.deepEqual(r.matches.map(m => m.offerId), ['623456789012', '723456789012', '823456789012'], 'rows without a real id are dropped');
+assert.equal(r.matches[0].image, 'https://cbu01.alicdn.com/img/a.jpg', '//links get https'); assert.equal(r.matches[0].price, 32.5, 'the dropshipping price'); assert.equal(r.matches[0].sales, 1200); assert.equal(r.matches[2].image, '');
+ok(await photo(sup, 'supplier', { image: 'https://example-shop.com/p/towel.webp' })); assert.equal(calls.image, 'url:https://example-shop.com/p/towel.webp', 'an image link is passed on');
+assert.ok(!/7\.77|ourFee|commission|profit/i.test(JSON.stringify(r)), 'supplier photo answer has no fee');
+// it counts toward the 30 reads a day
+let used = 0; for (let i = 0; i < 40; i++) { const y = await photo(admin, 'admin', { image: PNG.toString('base64') }); if (y.status !== 200) { assert.match(y.data.error, /30 listings/); break; } used++; }
+assert.equal(used, 30, 'photo searches share the 30 a day'); await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run();
+// no Nexscope key: no photo button, 1688 links go the old way
+delete process.env.NEXSCOPE_API_KEY; const d0 = calls.detail;
+assert.equal(ok(await call('/admin/shipping', 'GET', null, admin)).photo, false); x = await photo(admin, 'admin', { image: PNG.toString('base64') }); assert.equal(x.status, 503); assert.match(x.data.error, /NEXSCOPE_API_KEY missing/);
+ok(await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012.html' })); assert.equal(calls.detail, d0, 'no key: 1688 data service not called');
+process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
+
+// ---------- screens ----------
+const FROM = { en: 'from 1688', he: 'מ-1688', zh: '来自1688' };
+async function flow(ui, page, tag, lang, w) {
+  assert.equal(await ui.locator('[data-sc-photo]').count(), 1, tag + ': photo button shown');
+  await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-photo-button.png`) });
+  await ui.locator('[data-sc-photo]').setInputFiles({ name: 'towel.png', mimeType: 'image/png', buffer: PNG });
+  await ui.waitForSelector('.sc-match', { timeout: 8000 }).catch(async () => { throw new Error(tag + ': no matches: ' + await ui.locator('[data-sc-rmsg]').innerText()); });
+  assert.match(calls.image, /^b64:\/9j\//, tag + ': the photo is sent shrunk as a JPEG');
+  const cards = await ui.locator('.sc-match').allInnerTexts(); assert.equal(cards.length, 3, tag + ' ' + cards);
+  assert.ok(/¥32\.50/.test(cards[0]) && /4\.51/.test(cards[0]) && /1200/.test(cards[0]) && /towel bar/i.test(cards[0]), tag + ': yuan and dollar price, sales ' + cards[0]);
+  assert.equal(await ui.locator('.sc-match img').count(), 2, tag + ': product pictures'); assert.ok(await ui.locator('.sc-match img').first().evaluate(i => i.complete && i.naturalWidth > 0), tag + ': picture loads under the page rules');
+  if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': matches: no horizontal scroll');
+  await ui.locator('[data-sc-matches]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-matches.png`) });
+  const d0 = calls.detail; await ui.locator('[data-sc-match="623456789012"]').click();
+  await ui.waitForSelector('.sc-vartable'); assert.equal(calls.detail, d0 + 1, tag + ': Use reads that 1688 product');
+  assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), 'https://detail.1688.com/offer/623456789012.html');
+  assert.equal(await ui.locator('.sc-match.is-on').count(), 1, tag + ': the chosen match is marked');
+  const calc = ui.locator('[data-calc]');
+  assert.equal(await calc.locator('[name=weight]').inputValue(), '0.82', tag + ': the cheapest option and its real weight'); assert.equal(await calc.locator('[name=price]').inputValue(), '4.51');
+  const tbl = flat(await ui.locator('.sc-srctable').innerText()); assert.ok(tbl.includes(FROM[lang]) && tbl.includes('¥32.50 → $4.51'), tag + ': says the data is from 1688 ' + tbl);
+  const vrows = await ui.locator('.sc-vartable tbody tr').allInnerTexts(); assert.equal(vrows.length, 3); assert.ok(/1\.1 kg/.test(vrows[1]) && !/kg/.test(vrows[2]), tag + ': each option shows its real weight ' + vrows);
+  await ui.locator('[data-sc-var="1"]').click(); await ui.waitForTimeout(150); assert.equal(await calc.locator('[name=weight]').inputValue(), '1.1', tag + ': the 60 cm option uses its own weight');
+  if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': read: no horizontal scroll');
+  await ui.locator('[data-sc-rsrc]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-read-1688.png`) });
+  await ui.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });
+  // an image link in the link box searches by photo too
+  const s1 = calls.search; await ui.locator('[data-sc-rurl]').fill('https://example-shop.com/p/towel.jpg?w=800'); await ui.locator('[data-sc-read]').click();
+  await ui.waitForFunction(n => document.querySelectorAll('.sc-match').length === n, 3); assert.equal(calls.search, s1 + 1); assert.equal(calls.image, 'url:https://example-shop.com/p/towel.jpg?w=800');
+}
+try {
+  for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
+    const tag = `admin-${lang}-${w}`, ctx = await session(admin, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
+    await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
+    await flow(ui, page, tag, lang, w);
+    if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('.sc-photobtn').innerText()) && /המוצרים הכי דומים/.test(await ui.locator('[data-sc-matches]').innerText()), tag + ': Hebrew');
+    assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
+  }
+  for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
+    const tag = `supplier-${lang}-${w}`, ctx = await session(sup, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
+    await flow(page, page, tag, lang, w);
+    if (lang === 'zh') assert.ok(/按图片查找/.test(await page.locator('.sc-photobtn').innerText()), tag + ': Chinese');
+    assert.ok(!/7\.77|Client pays|our fee/i.test(await page.locator('.sc-sup').innerText()), tag + ': no fee on the supplier screen');
+    assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
+  }
+  // no key: no photo button
+  delete process.env.NEXSCOPE_API_KEY;
+  { const ctx = await session(sup, 1440), page = await ctx.newPage(); await page.goto(`${base}/supplier/?lang=en#calculator`); await page.waitForSelector('.sc-sup [data-calc]'); assert.equal(await page.locator('[data-sc-photo]').count(), 0, 'no key: no photo button'); await ctx.close(); }
+  console.log('PASS calc 1688: 1688 links give real price + package weight + box size per option (official weight wins, AI guess never used, no Gemini), falls back to the page reader, photo search (validated, shrunk to JPEG, counted in the 30 a day, no fee for the supplier), screens admin EN/HE + supplier EN/中文 at 1440 + 390');
+} finally { await browser.close(); server.close(); }
+console.log('Screenshots:', out_);
