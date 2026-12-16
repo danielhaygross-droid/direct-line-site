@@ -311,7 +311,7 @@
     }
     // ----- a photo -> the same product on 1688, with its real weight and price (Erwin + Daniel, 17 Dec 2026) -----
     // The photo is shrunk to 800 px here (a data: URL, allowed by the page rules) so the upload stays small.
-    async function shrink(file) {
+    async function shrinkPhoto(file) {
       const src = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(file); });
       const img = new Image(); await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = src; });
       const k = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
@@ -322,7 +322,7 @@
       const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), ctl = el.querySelectorAll('[data-sc-read],[data-sc-photo]');
       ctl.forEach(b => { b.disabled = true; }); box.innerHTML = ''; m.textContent = T('Looking for the product…'); m.className = 'form-msg';
       try {
-        let img; try { img = typeof image === 'string' ? image : await shrink(image); } catch (e) { throw new Error(T('Could not open this photo. Try another one.')); }
+        let img; try { img = typeof image === 'string' ? image : await shrinkPhoto(image); } catch (e) { throw new Error(T('Could not open this photo. Try another one.')); }
         const r = await api('/photo', 'POST', { image: img }), cny = Number((opts().fx || {}).CNY) || 0.138;
         box.innerHTML = `<p class="sc-empty">${T('Closest products on 1688. Press Use on the right one.')}</p><ul class="sc-mgrid">${r.matches.map(p => `<li class="sc-match">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sc-noimg"></span>'}<p class="sc-mtitle" dir="auto" data-no-i18n>${esc(p.title)}</p><p dir="ltr"><b>${p.price != null ? `${esc('¥' + num2(p.price))} → ${M(round2(p.price * cny))}` : '—'}</b>${p.sales ? `<small class="sc-sold"><span>${T('Sold')}</span> ${esc(p.sales)}</small>` : ''}</p><button type="button" class="btn btn-sm" data-sc-match="${esc(p.offerId)}">${T('Use')}</button></li>`).join('')}</ul>`;
         m.textContent = ''; m.className = 'form-msg';
