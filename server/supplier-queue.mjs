@@ -76,6 +76,9 @@ function queueOrder(env, o, photos, paid, edits) {
     client: clientLabel({ display_name: o.client_name, username: o.client_username }), shop: norm(o.shop), status: o.status, statusAt: statusAt(o), tab: tabOf(o), ship: shipWord(o),
     cancelRequested: o.status === 'cancellation_requested',
     cancelReply: o.status === 'cancellation_requested' && o.cancel_reply_at ? { why: norm(o.cancel_reply), at: Number(o.cancel_reply_at), by: norm(o.cancel_reply_by) } : null,
+    // What the order was before the request (e.g. shipped): the panel warns before accepting a cancel of a shipped order.
+    cancelFrom: o.status === 'cancellation_requested' ? norm(o.cancellation_previous_status) : '',
+    cancelDeclined: o.cancel_reply_at && !['cancellation_requested', 'cancelled'].includes(o.status) ? { why: norm(o.cancel_reply), at: Number(o.cancel_reply_at) } : null,
     cancelFeeWhy: o.status === 'cancelled' ? norm(o.cancel_fee_reason) : '',
     boughtAt: o.bought_at == null ? null : Number(o.bought_at), boughtBy: norm(o.bought_by),
     qty: Number(o.quantity || 1), product, links: String(o.etsy_url || '').split(/\s+/).filter(Boolean),
@@ -181,7 +184,7 @@ export async function saveCell(DB, env, waitUntil, me, id, field, value) {
     } else if (field === 'cancelAnswer') {
       // The supplier answers a client's cancel request (Erwin, 4 Dec 2026): accept it with their cancellation fee (the
       // order is cancelled at once, the client is told by "Direct Line"), or say it can't be cancelled any more, with a
-      // reason the admins see. Our own fee on the order stays the usual rule (admins decide it, see order-status.mjs).
+      // reason the admins and the client see (the request closes, see below). Our own fee on the order stays the usual rule (admins decide it, see order-status.mjs).
       if (o.status !== 'cancellation_requested') fail(409, 'This order has no open cancel request.');
       const a = value && typeof value === 'object' ? value : fail(400, 'Nothing to save.');
       if (a.accept === true) {
@@ -198,7 +201,11 @@ export async function saveCell(DB, env, waitUntil, me, id, field, value) {
         const why = norm(a.reason).replace(/[\r\n]+/g, ' ');
         if (!why) fail(400, 'Write why it can’t be cancelled.');
         if (why.length > 300) fail(400, 'Keep the reason under 300 characters.');
-        await DB.prepare('UPDATE client_orders SET cancel_reply=?, cancel_reply_at=?, cancel_reply_by=? WHERE id=?').bind(why, t, by.slice(0, 60), id).run();
+        // 15 Dec 2026 (Erwin): "can't cancel" now closes the request. The order goes back to where it was (e.g. Shipped) and
+        // the client sees "Cancel request declined" with this reason (never the supplier's name). Before, the request stayed
+        // open until an admin rejected it, so answered requests piled up in the supplier's list.
+        await DB.prepare('UPDATE client_orders SET cancel_reply_by=? WHERE id=?').bind(by.slice(0, 60), id).run();
+        await changeStatus(DB, o, 'reject-cancellation', { why }, true, 'admin');
         await adminNote(DB, o, { f: 'cxl_no', why, by: by.slice(0, 60) }, t);
       }
       sheetField = false;
@@ -265,7 +272,7 @@ export async function alerts(DB, me) {
   const seen = Number((await DB.prepare('SELECT notif_seen_at FROM users WHERE id = ?').bind(me.id).first())?.notif_seen_at || 0);
   const q = (where, b = []) => DB.prepare(`SELECT COUNT(*) AS n FROM client_orders o JOIN users u ON u.id = o.client_id AND u.role = 'client' AND NOT u.archived WHERE NOT o.archived ${where}`).bind(...b).first();
   const fresh = Number((await q("AND o.created_at > ? AND o.status IN ('pending','processing','cancellation_requested') AND o.bought_at IS NULL AND COALESCE(o.tracking_number, '') = ''", [seen]))?.n || 0);
-  const cancelReq = Number((await q("AND o.status = 'cancellation_requested'"))?.n || 0);
+  const cancelReq = Number((await q("AND o.status = 'cancellation_requested' AND o.cancel_reply_at IS NULL"))?.n || 0); // answered ones wait for a close, not an answer
   return { newOrders: fresh, cancelRequests: cancelReq, seenAt: seen, items: await alertItems(DB, seen) };
 }
 // What the bell lists (17 Nov 2026, Erwin: the bell only showed a count): newest first, at most 8 of each kind.

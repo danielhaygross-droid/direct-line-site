@@ -87,6 +87,12 @@ export async function changeStatus(DB, order, action, body, admin, actorName) {
     SELECT * FROM changed`).bind(change.status,change.previous,change.reason,t,change.status,t,change.status,change.status,t,change.status,t,order.id,order.status,
       actor,change.status,t,actor,decision,t,decision,change.fee,t,change.fee).first();
   if(!row)throw new Error('The order changed. Refresh and try again.');
+  // A declined cancel request (Erwin, 15 Dec 2026: the supplier declines it with a reason and the client is told clearly):
+  // the reason stays on the order (cancelDeclined) and the client gets a bell item with it. A new request clears it.
+  if(action==='reject-cancellation'){const why=String(body?.why||order.cancel_reply||'').replace(/[\r\n]+/g,' ').trim().slice(0,300);
+    if(why){await DB.prepare('UPDATE client_orders SET cancel_reply=?,cancel_reply_at=? WHERE id=?').bind(why,t,row.id).run();row.cancel_reply=why;row.cancel_reply_at=t;
+      await DB.prepare("INSERT INTO order_events(order_id,client_id,kind,actor,detail,created_at) VALUES (?,?,'cancel_declined','admin',?,?)").bind(row.id,row.client_id,why,t).run();}}
+  if(row.status==='cancellation_requested'&&row.cancel_reply_at){await DB.prepare("UPDATE client_orders SET cancel_reply='',cancel_reply_at=NULL,cancel_reply_by='' WHERE id=?").bind(row.id).run();row.cancel_reply='';row.cancel_reply_at=null;row.cancel_reply_by='';}
   // Our fee: the admin's choice when cancelling; back to the usual rule when the order is reopened.
   const keep=row.status==='cancelled'?(admin&&KEEP_FEE.includes(body?.keepFee)?body.keepFee:null):order.status==='cancelled'?'auto':null;
   if(keep&&keep!==row.keep_fee){await DB.prepare('UPDATE client_orders SET keep_fee=? WHERE id=?').bind(keep,row.id).run();row.keep_fee=keep;}
