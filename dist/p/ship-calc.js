@@ -96,7 +96,7 @@
           <h4>${T('Read a product listing')}</h4>
           <p class="sc-empty">${T('Paste a product link from any shop (AliExpress, Alibaba, Taobao, 1688, Amazon, Temu, Shein, Etsy, eBay...). The calculator fills in only what the listing says and estimates the rest.')}</p>
           <div class="sc-readrow"><input type="url" name="rurl" data-sc-rurl inputmode="url" autocomplete="off" maxlength="4000" placeholder="https://www.aliexpress.com/item/..." aria-label="${esc(T('Product link'))}"><button type="button" class="btn btn-primary" data-sc-read>${T('Read')}</button></div>
-          ${cfg.data.photo ? `<div class="sc-photorow"><label class="btn sc-photobtn"><input type="file" accept="image/*" data-sc-photo class="sc-file"><span>${T('Find by photo')}</span></label><span class="sc-empty">${T('Finds the same product on 1688 with its real weight and price.')}</span></div>` : ''}
+          ${cfg.data.photo ? `<div class="sc-photorow"><label class="btn sc-photobtn"><input type="file" accept="image/*" data-sc-photo class="sc-file"><span>${T('Find by photo')}</span></label><span class="sc-empty">${T('Finds the same product on 1688 with its real weight and price. A screenshot works too: paste it in the link box.')}</span></div>` : ''}
           <button type="button" class="sc-linkbtn" data-sc-rtoggle aria-expanded="false">${T('Paste the listing text instead')}</button>
           <div class="sc-rtext" data-sc-rtext hidden><textarea name="rtext" rows="5" maxlength="30000" data-sc-rtextarea placeholder="${esc(T('Paste the product page text here: title, price, size, weight, packaging'))}" aria-label="${esc(T('Listing text'))}"></textarea><button type="button" class="btn btn-primary" data-sc-readtext>${T('Read the text')}</button></div>
           <p class="form-msg" data-sc-rmsg role="status"></p>
@@ -311,20 +311,27 @@
     }
     // ----- a photo -> the same product on 1688, with its real weight and price (Erwin + Daniel, 17 Dec 2026) -----
     // The photo is shrunk to 800 px here (a data: URL, allowed by the page rules) so the upload stays small.
+    const loadImg = src => new Promise((ok, no) => { const img = new Image(); img.onload = () => ok(img); img.onerror = no; img.src = src; });
+    const toJpeg = (img, sx, sy, sw, sh, k) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k)); c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85); };
     async function shrinkPhoto(file) {
-      const src = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(file); });
-      const img = new Image(); await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = src; });
-      const k = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85);
+      const img = await loadImg(await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(file); }));
+      return toJpeg(img, 0, 0, img.naturalWidth, img.naturalHeight, Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight)));
+    }
+    // A screenshot: the server says where the product is (box_2d, 0-1000) and the search runs again on that part only.
+    async function cropPhoto(src, [y0, x0, y1, x1]) {
+      const img = await loadImg(src), W = img.naturalWidth, H = img.naturalHeight, p = 30; // a small margin around the product
+      const sx = Math.max(0, (x0 - p) / 1000 * W), sy = Math.max(0, (y0 - p) / 1000 * H), sw = Math.min(W, (x1 + p) / 1000 * W) - sx, sh = Math.min(H, (y1 + p) / 1000 * H) - sy;
+      return toJpeg(img, sx, sy, sw, sh, 1);
     }
     async function runPhoto(image) {
       const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), ctl = el.querySelectorAll('[data-sc-read],[data-sc-photo]');
       ctl.forEach(b => { b.disabled = true; }); box.innerHTML = ''; m.textContent = T('Looking for the product…'); m.className = 'form-msg';
       try {
         let img; try { img = typeof image === 'string' ? image : await shrinkPhoto(image); } catch (e) { throw new Error(T('Could not open this photo. Try another one.')); }
-        const r = await api('/photo', 'POST', { image: img }), cny = Number((opts().fx || {}).CNY) || 0.138;
-        box.innerHTML = `<p class="sc-empty">${T('Closest products on 1688. Press Use on the right one.')}</p><ul class="sc-mgrid">${r.matches.map(p => `<li class="sc-match">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sc-noimg"></span>'}<p class="sc-mtitle" dir="auto" data-no-i18n>${esc(p.title)}</p><p dir="ltr"><b>${p.price != null ? `${esc('¥' + num2(p.price))} → ${M(round2(p.price * cny))}` : '—'}</b>${p.sales ? `<small class="sc-sold"><span>${T('Sold')}</span> ${esc(p.sales)}</small>` : ''}</p><button type="button" class="btn btn-sm" data-sc-match="${esc(p.offerId)}">${T('Use')}</button></li>`).join('')}</ul>`;
+        let r = await api('/photo', 'POST', { image: img });
+        if (r.crop) r = await api('/photo', 'POST', { image: await cropPhoto(img, r.crop), cropped: true });
+        const cny = Number((opts().fx || {}).CNY) || 0.138;
+        box.innerHTML = `<p class="sc-empty">${T('Closest products on 1688. Press Use on the right one.')}</p><ul class="sc-mgrid">${r.matches.map(p => `<li class="sc-match${p.same ? ' is-same' : ''}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sc-noimg"></span>'}${p.same ? `<span class="sc-same">${T('Same product')}</span>` : ''}<p class="sc-mtitle" dir="auto" data-no-i18n>${esc(p.title)}</p><p dir="ltr"><b>${p.price != null ? `${esc('¥' + num2(p.price))} → ${M(round2(p.price * cny))}` : '—'}</b>${p.sales ? `<small class="sc-sold"><span>${T('Sold')}</span> ${esc(p.sales)}</small>` : ''}</p><button type="button" class="btn btn-sm" data-sc-match="${esc(p.offerId)}">${T('Use')}</button></li>`).join('')}</ul>`;
         m.textContent = ''; m.className = 'form-msg';
       } catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
       ctl.forEach(b => { b.disabled = false; });
@@ -341,7 +348,11 @@
       q('[data-sc-options]').addEventListener('click', openOptions);
       q('[data-sc-read]').addEventListener('click', () => runRead(false));
       q('[data-sc-readtext]').addEventListener('click', () => runRead(true));
-      if (q('[data-sc-photo]')) q('[data-sc-photo]').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) runPhoto(f); });
+      if (q('[data-sc-photo]')) {
+        q('[data-sc-photo]').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) runPhoto(f); });
+        // A screenshot from WhatsApp or a shop page can be pasted straight into the link box.
+        q('[data-sc-rurl]').addEventListener('paste', e => { const f = [...(e.clipboardData || {}).files || []].find(x => /^image\//.test(x.type)); if (f) { e.preventDefault(); runPhoto(f); } });
+      }
       q('[data-sc-matches]').addEventListener('click', e => {
         const b = e.target.closest('[data-sc-match]'); if (!b) return;
         el.querySelectorAll('.sc-match.is-on').forEach(x => x.classList.remove('is-on')); b.closest('.sc-match').classList.add('is-on');

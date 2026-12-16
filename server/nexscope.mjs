@@ -1,10 +1,12 @@
 // 1688 data for the shipping calculator (Erwin + Daniel, 17 Dec 2026: "the correct price and the actual weight, not just estimated").
 // Nexscope reads 1688 for us: every option's real price (CNY), the seller's package weight and box size, and a photo search.
 // The key comes only from process.env.NEXSCOPE_API_KEY and is never logged or returned. Tests replace `hooks.fetch`.
-import { hooks, cleanListing } from './listing-reader.mjs';
+import { hooks, cleanListing, DEFAULT_MODEL } from './listing-reader.mjs';
 
 const BASE = 'https://api.nexscope.ai/alibaba1688/', TIMEOUT_MS = 20000;
-export const PHOTO_MATCHES = 6, MAX_PHOTO_B64 = 2_000_000;
+// 1688 sorts photo results by sales, not by likeness (tested 17 Dec: the exact stand came 15th of 20), so we ask for 20
+// (same 10 credits as 6) and let Gemini put the same product first; the screen then shows the best PHOTO_SHOWN.
+export const PHOTO_MATCHES = 20, PHOTO_SHOWN = 8, MAX_PHOTO_B64 = 2_000_000;
 export const NEXSCOPE_MSG = {
   nokey: 'The 1688 reader is not set up yet (NEXSCOPE_API_KEY missing in Vercel).',
   setup: 'The 1688 reader is not set up correctly (check NEXSCOPE_API_KEY in Vercel).',
@@ -64,20 +66,80 @@ export async function productDetail(offerId) {
   return r.ok ? { ok: true, listing: detailToListing(r.data) } : r;
 }
 
+// ---------- Gemini looks at the pictures (Erwin, 17 Dec 2026: "I want the calculator to find it") ----------
+// Without a Gemini key, or when Gemini fails, the photo search still works: no crop and 1688's own order.
+async function geminiJson(parts, schema) {
+  const key = process.env.GEMINI_API_KEY; if (!key) return null;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    const res = await hooks.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(process.env.GEMINI_MODEL || DEFAULT_MODEL)}:generateContent`, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema } }) });
+    if (!res.ok) return null;
+    const d = await res.json();
+    return JSON.parse(d?.candidates?.[0]?.content?.parts?.map(p => p?.text || '').join('') || 'null');
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+const MIME = { '/9j/': 'image/jpeg', iVBOR: 'image/png', UklGR: 'image/webp', R0lGO: 'image/gif' };
+const b64Part = b64 => { const k = Object.keys(MIME).find(p => b64.startsWith(p)); return k ? { inlineData: { mimeType: MIME[k], data: b64 } } : null; };
+// Only 1688's own picture server is opened by our server (the photo results), never a link someone typed.
+async function picturePart(url) {
+  let u; try { u = new URL(url); } catch { return null; }
+  if (u.protocol !== 'https:' || !/(^|\.)alicdn\.com$/i.test(u.hostname)) return null;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const res = await hooks.fetch(url, { signal: ctl.signal });
+    const buf = res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+    return buf && buf.length <= 1_500_000 ? b64Part(buf.toString('base64')) : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+// The small picture 1688 serves for lists (…jpg_220x220.jpg), the full one if that fails.
+const thumbPart = async url => (/\.(jpe?g|png)$/i.test(url) && await picturePart(url + '_220x220.jpg')) || picturePart(url);
+
+// A screenshot of a shop page: the box (0-1000, Gemini's own scale) around the product for sale, or null when the photo is
+// already mostly the product. Tested 17 Dec: a WhatsApp screenshot of the stand matched screen protectors, the stand alone matched the stand.
+async function productBox(part) {
+  const g = await geminiJson([{ text: 'This is a photo or a screenshot of a product for sale (it may show a shop page, text, buttons, prices or small thumbnails). Find the one main product being sold, together with anything shown attached to it, and give its bounding box as box_2d = [ymin, xmin, ymax, xmax] on a 0-1000 scale.' }, part],
+    { type: 'OBJECT', properties: { box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['box_2d'] });
+  const b = g?.box_2d;
+  if (!Array.isArray(b) || b.length !== 4 || !b.every(v => Number.isInteger(v) && v >= 0 && v <= 1000)) return null;
+  const [y0, x0, y1, x1] = b, h = y1 - y0, w = x1 - x0;
+  return h >= 80 && w >= 80 && h * w < 0.7 * 1e6 ? b : null; // tiny boxes are noise; a box over 70% of the photo is not worth a crop
+}
+
+// Gemini compares the photo with each 1688 picture: the same product first (same: true), then the most alike.
+async function rankMatches(part, matches) {
+  const thumbs = await Promise.all(matches.map(m => (m.image ? thumbPart(m.image) : null)));
+  const idx = thumbs.map((t, i) => (t ? i : -1)).filter(i => i >= 0);
+  if (!idx.length) return null;
+  const g = await geminiJson([{ text: `Picture A is the product a customer wants. Products 0 to ${idx.length - 1} are offers on a wholesale site. List in "same" the products that are the SAME item as picture A (same design and shape; colour, angle and background may differ), best first. List in "order" all products from most to least alike to picture A.` },
+    { text: 'Picture A:' }, part, ...idx.flatMap((i, k) => [{ text: `Product ${k}:` }, thumbs[i]])],
+  { type: 'OBJECT', properties: { same: { type: 'ARRAY', items: { type: 'INTEGER' } }, order: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['same', 'order'] });
+  if (!g) return null;
+  const pick = v => (Array.isArray(v) ? v.filter(k => Number.isInteger(k) && k >= 0 && k < idx.length).map(k => idx[k]) : []);
+  const same = new Set(pick(g.same)), seen = new Set();
+  return [...same, ...pick(g.order), ...matches.keys()].filter(i => !seen.has(i) && seen.add(i)).map(i => ({ ...matches[i], same: same.has(i) }));
+}
+
 // Photo -> the closest 1688 products. image: a data: URL / plain base64 (the screen shrinks the photo first) or an https image link.
-export async function photoSearch(image) {
+// A photo that is mostly not the product comes back as { crop } once: the screen cuts it out and sends it again with cropped: true.
+export async function photoSearch(image, { cropped = false } = {}) {
   const raw = String(image || '').trim(), body = { pageSize: PHOTO_MATCHES };
+  let part = null;
   if (/^https:\/\/\S+$/i.test(raw) && raw.length <= 2000) body.imageUrl = raw;
   else {
     const b64 = raw.replace(/^data:image\/(png|jpe?g|webp|gif);base64,/i, '');
     if (!b64 || b64.length > MAX_PHOTO_B64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return { ok: false, error: 'Choose a photo (JPG, PNG or WEBP) or paste an image link that starts with https://' };
-    body.imageBase64 = b64;
+    body.imageBase64 = b64; part = b64Part(b64);
   }
+  if (part && !cropped) { const box = await productBox(part); if (box) return { ok: true, crop: box }; }
   const r = await call('imageSearch', body);
   if (!r.ok) return r;
-  const matches = (r.data.products || []).filter(p => /^\d{6,20}$/.test(String(p.offerId))).slice(0, PHOTO_MATCHES).map(p => ({
+  const all = (r.data.products || []).filter(p => /^\d{6,20}$/.test(String(p.offerId))).slice(0, PHOTO_MATCHES).map(p => ({
     offerId: String(p.offerId), title: String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 160), price: n(p.consignPrice) ?? n(p.price),
     image: /^https:\/\//.test(String(p.imageUrl || '')) ? String(p.imageUrl) : /^\/\//.test(String(p.imageUrl || '')) ? 'https:' + p.imageUrl : '', sales: Number(p.salesQuantity) || 0,
   }));
-  return matches.length ? { ok: true, matches } : { ok: false, error: NEXSCOPE_MSG.none };
+  if (!all.length) return { ok: false, error: NEXSCOPE_MSG.none };
+  if (!part && body.imageUrl && process.env.GEMINI_API_KEY) part = await picturePart(raw); // a Taobao/1688 picture link (alicdn only)
+  const ranked = part && process.env.GEMINI_API_KEY ? await rankMatches(part, all) : null;
+  return ranked ? { ok: true, ranked: true, matches: ranked.slice(0, PHOTO_SHOWN) } : { ok: true, matches: all };
 }
