@@ -195,7 +195,8 @@ for (const lang of ['en', 'he']) for (const width of [1440, 390]) {
   // Admin: one client's Money > Payments
   await ui.locator('[data-tab=clients]').click(); await ui.waitForTimeout(300);
   await page.evaluate(cid => frames[0].postMessage({ type: 'dl-open-client', id: cid, tab: 'payments' }, location.origin), id);
-  await ui.waitForSelector(`[data-client-ledger="${id}"] svg`);
+  await ui.waitForSelector(`[data-client-ledger="${id}"] svg`); // the chart keys render after the svg; reading at once was flaky in CI (17 Dec)
+  await ui.waitForFunction(i => /Billed|חויב/.test(document.querySelector(`[data-client-ledger="${i}"]`)?.innerText || ''), id);
   const cl = await ui.locator(`[data-client-ledger="${id}"]`).innerText();
   assert.ok(/Billed|חויב/.test(cl) && /Still owed|עוד חוב/.test(cl), tag + ' client panel chart keys: ' + cl.slice(0, 200));
   await page.screenshot({ path: path.join(out, `${tag}-admin-client.png`) });
