@@ -27,6 +27,7 @@ Erwin builds and runs the **Direct Line** client portal + admin dashboard (owner
 - Use the commit/PR attribution lines the session's system reminder gives. Update `HANDOFF.md` in the same PR.
 
 ## Save usage (standard for every session)
+- **Ponytail on every coding task** (Erwin, 17 Dec 2026): load the `ponytail` skill (`.claude/skills/ponytail/`, MIT, DietrichGebert) at the start of any code work and keep it on: smallest complete change, reuse what exists, never cut validation/security/tests.
 - Graphify first (`graphify query "<question>"` from `continuation/`), then a tight Grep, then Read with offset/limit; never read whole `dist` bundles.
 - Cheaper subagents when it fits (sonnet / haiku): `report-writer`, `design-reviewer`, `sheet-checker`, Explore. Do the building yourself.
 - Use the skills and md files (`HANDOFF.md`, `docs/handoff/`, `.claude/skills/`) instead of re-deriving how things work.

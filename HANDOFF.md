@@ -353,6 +353,7 @@ These are the rules sessions keep missing. Fuller detail is in `CLAUDE.md` and t
 
 ## 7. Installed skills and agents (use them; check the session's skill list for new ones — a cloud session may not have the Erwin-installed ones)
 - `update-tester` agent (`.claude/agents/update-tester.md`, 6 Dec 2026): tests every update in every portal + landing page before merge (EN/HE/中文, 1440 + 390, every way in and out), then live; reports PASS/FAIL per portal and its own fix/feature Suggestions. Required before every merge (CLAUDE.md). First run caught the phone Back button and Edit order bugs in PR #292.
+- `ponytail` (repo `.claude/skills/ponytail/`, 17 Dec) — "lazy senior dev" ruleset: smallest complete change, reuse first, one small test for real logic. **Load it in every session before code work** (Erwin, 17 Dec). Full plugin (cost band, `/ponytail-review`) is optional: `/plugin marketplace add DietrichGebert/ponytail` then `/plugin install ponytail@ponytail`.
 **Direct Line work**
 - `direct-line-qa` (repo `.claude/skills/`, 19 Nov) — hands-on QA / UX scan of all three portals: every screen and control, EN/HE/中文, 1440/390, light/dark, measured layout. Use for any QA request and after every UI change. Written after Erwin found the paid-pill clash and the missing "add courier" himself after a screenshot-only scan.
 - `webapp-testing` (repo `.claude/skills/`, Anthropic, Apache 2.0) — Python Playwright testing of a local web app; our own checks use Node Playwright on PGlite (`checks/lib.mjs`).
