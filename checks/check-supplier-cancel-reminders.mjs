@@ -133,14 +133,16 @@ try {
   // ---- 2b. "Cancel requests" is a real tab (Erwin, 11 Dec 2026: the old Show them / Show all switch was confusing) ----
   for (const [lang, w] of [['en', 1440], ['zh', 1440], ['en', 390], ['zh', 390]]) {
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('cxtab-' + lang + w + ': ' + e.message));
-    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('.sp-alert [data-cxreq]');
-    const alert = await page.locator('.sp-alert').innerText();
-    assert.match(alert, lang === 'zh' ? /2\s*个取消申请[\s\S]*逐个打开订单/ : /2 cancel requests[\s\S]*Open each one to accept the cancel/, 'banner says what to do');
+    await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('[data-cx-open] [data-cxreq]');
+    const alert = await page.locator('[data-cx-open]').innerText();
+    assert.match(alert, lang === 'zh' ? /1\s*个取消申请[\s\S]*逐个打开订单/ : /1 cancel request[\s\S]*Open each one to accept the cancel/, 'banner counts only the unanswered request');
+    // 16 Dec 2026 (Ada): the answered one is in a calm line of its own, not in the red count.
+    assert.match(await page.locator('[data-cx-answered]').innerText(), lang === 'zh' ? /1\s*个已回复/ : /1 answered/, 'answered line');
     assert.doesNotMatch(alert, /Wait for Direct Line/, 'banner no longer says wait');
     const tab = page.locator('[data-tab="cxreq"]');
-    assert.match(await tab.innerText(), lang === 'zh' ? /取消申请\s*2/ : /Cancel requests\s*2/, 'tab with count');
+    assert.match(await tab.innerText(), lang === 'zh' ? /取消申请\s*1/ : /Cancel requests\s*1/, 'tab badge counts only unanswered');
     assert.equal(await tab.getAttribute('aria-pressed'), 'false');
-    await page.locator('.sp-alert [data-cxreq]').click(); await page.waitForTimeout(200);
+    await page.locator('[data-cx-open] [data-cxreq]').click(); await page.waitForTimeout(200);
     assert.equal(await page.locator('[data-tab="cxreq"]').getAttribute('aria-pressed'), 'true', 'tab is on');
     assert.equal(await page.locator('[data-tab="new"]').getAttribute('aria-pressed'), 'false', 'other tabs off');
     assert.equal(await page.locator('.sp-alert [data-cxreq]').count(), 0, 'no button while on the tab');
