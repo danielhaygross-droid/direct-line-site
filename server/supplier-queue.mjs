@@ -272,7 +272,7 @@ export async function alerts(DB, me) {
   const seen = Number((await DB.prepare('SELECT notif_seen_at FROM users WHERE id = ?').bind(me.id).first())?.notif_seen_at || 0);
   const q = (where, b = []) => DB.prepare(`SELECT COUNT(*) AS n FROM client_orders o JOIN users u ON u.id = o.client_id AND u.role = 'client' AND NOT u.archived WHERE NOT o.archived ${where}`).bind(...b).first();
   const fresh = Number((await q("AND o.created_at > ? AND o.status IN ('pending','processing','cancellation_requested') AND o.bought_at IS NULL AND COALESCE(o.tracking_number, '') = ''", [seen]))?.n || 0);
-  const cancelReq = Number((await q("AND o.status = 'cancellation_requested'"))?.n || 0);
+  const cancelReq = Number((await q("AND o.status = 'cancellation_requested' AND o.cancel_reply_at IS NULL"))?.n || 0); // answered ones wait for a close, not an answer
   return { newOrders: fresh, cancelRequests: cancelReq, seenAt: seen, items: await alertItems(DB, seen) };
 }
 // What the bell lists (17 Nov 2026, Erwin: the bell only showed a count): newest first, at most 8 of each kind.

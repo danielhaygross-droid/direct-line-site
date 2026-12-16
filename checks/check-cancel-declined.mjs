@@ -113,7 +113,14 @@ try {
 
   // ---- supplier: close the requests answered before this change, from the banner ----
   { const { ctx, page } = await session(sup, 1440); page.on('pageerror', e => errors.push('sup-close: ' + e.message));
-    await page.goto(`${base}/supplier/?lang=en#orders`); await page.waitForSelector('.sp-alert [data-cxreq]'); await page.locator('[data-tab="cxreq"]').click();
+    // Ada's report (16 Dec): answered requests don't count as open: no red banner, no tab badge, no bell count.
+    assert.equal(ok(await call('/supplier/alerts', 'GET', null, sup)).cancelRequests, 0, 'bell: answered requests are not open');
+    await page.goto(`${base}/supplier/?lang=en#orders`); await page.waitForSelector('[data-cx-answered] [data-cxreq]');
+    assert.equal(await page.locator('[data-cx-open]').count(), 0, 'no red "don\'t buy or ship" banner when all are answered');
+    assert.match(await page.locator('[data-cx-answered]').innerText(), /2 answered[\s\S]*can.t be cancelled/);
+    assert.equal(await page.locator('[data-tab="cxreq"] .sp-badge').count(), 0, 'tab badge only counts unanswered requests');
+    await page.screenshot({ path: path.join(out, 'sup-en-1440-answered-banner.png') });
+    await page.locator('[data-tab="cxreq"]').click();
     await page.waitForSelector('[data-cxl-close-all]'); assert.match(await page.locator('[data-cxl-close-all]').innerText(), /Close the answered ones \(2\)/);
     assert.equal(await page.locator('[data-cxl-reopen]').count(), 0, 'no Accept cancel button on answered rows in the list');
     await page.screenshot({ path: path.join(out, 'sup-en-1440-close-answered.png') });
