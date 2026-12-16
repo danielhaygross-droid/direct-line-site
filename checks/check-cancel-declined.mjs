@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { DB, env, call, seed } from './lib.mjs';
 import { route } from '../api/index.mjs';
+import { CANCEL_REASON_SCHEMA } from '../server/supplier-queue.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -45,7 +46,8 @@ for (const o of [E1, E3, E4]) ok(await call('/orders/' + o.id + '/request-cancel
 await DB.prepare("UPDATE client_orders SET status='cancellation_requested', cancellation_previous_status='shipped', cancellation_reason='Customer changed mind' WHERE id=?").bind(E2.id).run();
 // E3, E4: answered "can't cancel" before this change, so the request is still open.
 const t0 = Math.floor(Date.now() / 1000);
-for (const o of [E3, E4]) await DB.prepare("UPDATE client_orders SET cancel_reply='Already shipped', cancel_reply_at=?, cancel_reply_by='Ada' WHERE id=?").bind(t0, o.id).run();
+// E3 like Ada's live rows: typed in Chinese (17 Dec: the client must read it in English / Hebrew).
+for (const [o, why] of [[E3, '已经发货。'], [E4, 'Already shipped']]) await DB.prepare("UPDATE client_orders SET cancel_reply=?, cancel_reply_at=?, cancel_reply_by='Ada' WHERE id=?").bind(why, t0, o.id).run();
 ok(await call('/admin/users', 'POST', { username: 'sup-ada', name: 'Ada', password: 'supplierpass1', role: 'supplier' }, admin));
 const sup = (await call('/login', 'POST', { username: 'sup-ada', password: 'supplierpass1' })).cookie;
 const cookieOf = c => ({ name: c.split('=')[0], value: decodeURIComponent(c.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' });
@@ -129,6 +131,29 @@ try {
     await ctx.close(); }
   for (const o of [E3, E4]) { const x = await order(o.id); assert.equal(x.status, 'pending', 'closed'); assert.equal(x.cancelDeclined?.why, 'Already shipped'); }
   console.log('PASS close the answered ones');
+
+  // ---- 17 Dec: Chinese reasons already sent to clients are rewritten once to the English preset ----
+  await DB.prepare("UPDATE client_orders SET cancel_reply='该订单无法取消，已发货。' WHERE id=?").bind(E4.id).run();
+  await DB.prepare("UPDATE order_events SET detail='已经发货' WHERE order_id=? AND kind='cancel_declined'").bind(E4.id).run();
+  for (const sql of CANCEL_REASON_SCHEMA) await DB.prepare(sql).run();
+  for (const sql of CANCEL_REASON_SCHEMA) await DB.prepare(sql).run(); // runs on every start: must stay harmless
+  assert.equal((await order(E4.id)).cancelDeclined?.why, 'Already shipped', 'old Chinese reason rewritten');
+  assert.ok(!JSON.stringify(ok(await call('/notifications', 'GET', null, client))).includes('已'), 'no Chinese left in the client bell');
+  for (const lang of ['he', 'en']) {
+    const { ctx, page } = await session(client, 390, 'dl_session'); page.on('pageerror', e => errors.push('portal-zh-' + lang + ': ' + e.message));
+    await page.goto(`${base}/portal/?lang=${lang}#/orders`); await page.waitForSelector(`tr[data-open-order="${E3.id}"]`); await page.waitForTimeout(300);
+    await page.locator(`tr[data-open-order="${E3.id}"]`).scrollIntoViewIfNeeded(); await page.locator(`tr[data-open-order="${E3.id}"]`).click();
+    await page.waitForSelector('[data-cancel-declined]'); await page.waitForTimeout(400);
+    const note = await page.locator('[data-cancel-declined]').innerText(), word = lang === 'he' ? 'ההזמנה כבר נשלחה' : 'Already shipped';
+    assert.ok(note.includes(word) && !/[\u4e00-\u9fff]/.test(note), lang + ' order: reason in the client language: ' + note);
+    await page.locator('[data-cancel-declined]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `portal-${lang}-390-zh-reason.png`) });
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    await page.locator('[data-bell]').first().click(); await page.waitForTimeout(500);
+    const bell = await page.locator('body').innerText();
+    assert.ok(bell.includes(word) && !/[\u4e00-\u9fff]/.test(bell), lang + ' bell: reason in the client language');
+    await page.screenshot({ path: path.join(out, `portal-${lang}-390-zh-bell.png`) });
+    await ctx.close(); }
+  console.log('PASS Chinese reasons reach the client in English / Hebrew');
 
   // ---- a new request clears the old decline ----
   ok(await call('/orders/' + E1.id + '/request-cancellation', 'POST', { reason: 'Asked again' }, client));

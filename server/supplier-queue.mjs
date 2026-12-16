@@ -34,6 +34,15 @@ export const QUEUE_SCHEMA = [
 
 const now = () => Math.floor(Date.now() / 1000);
 const norm = v => (v === null || v === undefined ? '' : String(v).trim());
+// Ada typed "can't cancel" reasons in Chinese before the preset buttons (11-12 Dec 2026), and the client read them raw.
+// Known phrases become the English preset, which the portals translate (Erwin, 17 Dec 2026). Other free text stays as typed.
+const ZH_REASON = { 'Already shipped': ['已经发货', '已经发货。', '已发货', '已发货。', '该订单无法取消，已发货。'], 'Already bought, the seller won’t take it back': ['已经购买，卖家不接受退货', '已经购买，卖家不接受退货。'] };
+const toEnglishReason = s => Object.keys(ZH_REASON).find(k => ZH_REASON[k].includes(s)) || s;
+const sqlIn = a => a.map(x => `'${x}'`).join(',');
+export const CANCEL_REASON_SCHEMA = Object.entries(ZH_REASON).flatMap(([en, zh]) => [
+  `UPDATE client_orders SET cancel_reply='${en.replace(/'/g, "''")}' WHERE cancel_reply IN (${sqlIn(zh)})`,
+  `UPDATE order_events SET detail='${en.replace(/'/g, "''")}' WHERE kind='cancel_declined' AND detail IN (${sqlIn(zh)})`]);
+QUEUE_SCHEMA.push(...CANCEL_REASON_SCHEMA); // after the cancel_reply columns above; harmless on every start
 const r2 = v => Math.round(Number(v || 0) * 100) / 100;
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
@@ -198,7 +207,7 @@ export async function saveCell(DB, env, waitUntil, me, id, field, value) {
         await DB.prepare("UPDATE client_orders SET cancel_reply='', cancel_reply_at=NULL, cancel_reply_by='', cancel_fee_reason=? WHERE id=?").bind(feeWhy, id).run();
         await adminNote(DB, o, { f: 'cxl_ok', to: fee, ...(feeWhy ? { why: feeWhy } : {}), by: by.slice(0, 60) }, t);
       } else {
-        const why = norm(a.reason).replace(/[\r\n]+/g, ' ');
+        const why = toEnglishReason(norm(a.reason).replace(/[\r\n]+/g, ' '));
         if (!why) fail(400, 'Write why it can’t be cancelled.');
         if (why.length > 300) fail(400, 'Keep the reason under 300 characters.');
         // 15 Dec 2026 (Erwin): "can't cancel" now closes the request. The order goes back to where it was (e.g. Shipped) and
