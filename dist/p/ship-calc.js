@@ -205,7 +205,7 @@
     // ----- variants: every option of the listing with its own price and full cost to the chosen country -----
     // A variant's own weight wins; one without a weight uses the listing's weight (or the weight typed by hand), never another variant's.
     const baseWeight = () => (st.readBaseWeight != null ? st.readBaseWeight : input().weightKg);
-    const variantInput = v => ({ ...input(), weightKg: v && v.weightKg ? v.weightKg : baseWeight() });
+    const variantInput = v => ({ ...input(), weightKg: v && v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight() });
     const variantCost = v => { const q = quote(cfg.data, variantInput(v)); return q && v.usd != null ? { ship: q.total, cost: round2(v.usd + q.total) } : q ? { ship: q.total, cost: null } : null; };
     function variants() {
       const box = el.querySelector('[data-sc-vars]'), list = st.read ? st.read.fields.variants || [] : []; if (!box) return;
@@ -222,7 +222,7 @@
     function useVariant(n) {
       const v = st.read && (st.read.fields.variants || [])[n], f = el.querySelector('[data-calc]'); if (!v) return;
       st.variant = n; f.price.value = v.usd != null ? v.usd : '';
-      f.weight.value = v.weightKg ? v.weightKg : baseWeight();
+      f.weight.value = v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight();
       remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare();
     }
     // ----- copy as plain text -----
@@ -273,11 +273,12 @@
       }
       const size = d.size ? ltr(d.size.cm.join(' × ') + ' cm') + of(d.size.of) + ` · <span>${T('for reference only, not used in the price')}</span>` : `<span>${T('not on the listing')}</span>`;
       const weight = d.weight ? ltr(d.weight.kg + ' kg') + of(d.weight.of) : st.readEst ? ltr('≈ ' + st.readEst + ' kg') + ` (<span>${T('not on the listing, estimated from the size and material')}</span>)` : `<span>${T('not on the listing: type the weight')}</span>`;
+      const pk = d.pack && d.pack.kg ? ` + ${ltr(d.pack.kg + ' kg')} (<span>${T('packaging, estimated by AI')}</span>)` : '';
       box.innerHTML = `<table class="sc-table sc-srctable"><thead><tr><th>${T('What was read')}</th><th>${T('Value')}</th><th>${T('Source')}</th></tr></thead><tbody>
-        ${row('Price', price, priceSrc)}${row('Size', size, d.size ? from : 'estimated')}${row('Weight', weight, d.weight ? from : 'estimated')}
+        ${row('Price', price, priceSrc)}${row('Size', size, d.size ? from : 'estimated')}${row('Weight', weight + pk, d.weight ? from : 'estimated')}
         ${row('Product type', `<span>${T(KIND_LABEL[d.category] || KIND_LABEL.general)}</span>`, 'estimated')}
         ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, 'estimated')}</tbody></table>${rate}
-        ${d.title ? `<p class="sc-rtitle" dir="auto" data-no-i18n>${esc(d.title)}</p>` : ''}${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}<p class="sc-empty">${T('You can change any field above.')}</p>`;
+        ${d.title ? `<p class="sc-rtitle" dir="auto" data-no-i18n>${esc(d.title)}</p>` : ''}${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}${d.pack && d.pack.kg && d.pack.reason ? `<p class="sc-rnote" dir="auto" data-no-i18n data-sc-packnote>${esc(d.pack.reason)}</p>` : ''}<p class="sc-empty">${T('You can change any field above.')}</p>`;
     }
     function applyRead(r) {
       const f = el.querySelector('[data-calc]'), d = r.fields;
@@ -291,7 +292,8 @@
       const o = opts(), dens = { light: o.densityLight ?? 0.05, medium: o.densityMedium ?? 0.2, heavy: o.densityHeavy ?? 0.6 }[d.material];
       const vol = d.size ? d.size.cm.reduce((a, b) => a * b, 1) : 0;
       st.readEst = !d.weight && vol > 0 && dens ? Math.max(0.01, Math.round(vol * dens / 1000 * 100) / 100) : 0;
-      fill({ category: d.category, weight: d.weight ? d.weight.kg : st.readEst || '', l: '', w: '', h: '', material: d.material, packing: 'rigid' });
+      st.pack = (d.pack && d.pack.kg) || 0; // packing for the trip abroad, added to every listed weight
+      fill({ category: d.category, weight: d.weight ? round3(d.weight.kg + st.pack) : st.readEst ? round3(st.readEst + st.pack) : '', l: '', w: '', h: '', material: d.material, packing: 'rigid' });
       st.readBaseWeight = f.weight.value;
       if (st.variant != null) useVariant(st.variant); // its own weight too, when the listing gives one
       sources();
@@ -302,7 +304,7 @@
       if (!(useText ? body.text : body.url).trim()) { m.textContent = T(useText ? 'Paste the listing text first.' : 'Paste a link first.'); m.className = 'form-msg err'; return; }
       if (!useText && cfg.data.photo && /^https:\/\/\S+\.(jpe?g|png|webp)(\?\S*)?$/i.test(body.url.trim())) return runPhoto(body.url.trim());
       btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg';
-      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); applyRead(r); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
+      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
       catch (ex) {
         m.textContent = ex.message; m.className = 'form-msg err';
         if (!useText) { const tb = q('[data-sc-rtext]'); tb.hidden = false; const tg = q('[data-sc-rtoggle]'); tg.setAttribute('aria-expanded', 'true'); tg.textContent = T('Use a link instead'); }

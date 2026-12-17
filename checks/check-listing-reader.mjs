@@ -48,6 +48,7 @@ const reply = (status, data) => new Response(JSON.stringify(data), { status, hea
 hooks.fetch = async (url, o = {}) => {
   const u = String(url);
   if (u.startsWith('https://generativelanguage.googleapis.com/')) {
+    if (JSON.parse(o.body).contents[0].parts[0].text.startsWith('A forwarder')) return reply(200, { candidates: [{ content: { parts: [{ text: '{"extraKg":0,"reason":""}' }] } }] }); // packaging: none here
     calls.gemini++; assert.equal(o.headers['x-goog-api-key'], 'test-key-not-real'); assert.ok(!u.includes('test-key'));
     if (calls.force429) return reply(429, {});
     calls.lastPrompt = JSON.parse(o.body).contents[0].parts[0].text;
@@ -87,7 +88,7 @@ ok(await read(sup, 'supplier', { text: PILLOW_TEXT })); assert.equal(calls.fx, 1
 let cat = ok(await call('/supplier/shipping', 'GET', null, sup)); assert.ok(Math.abs(cat.options.fx.PHP - 1 / 57.7) < 1e-5, 'the refreshed rate is stored in the options'); assert.equal(cat.options.fxAuto, true);
 // link rules
 const g0 = calls.gemini;
-for (const bad of ['https://foo.internal/item/1', 'http://www.aliexpress.com/item/1.html', 'https://127.0.0.1/x', 'https://localhost/x']) { const x = await read(sup, 'supplier', { url: bad }); assert.equal(x.status, 400, bad); assert.equal(x.data.ok, false); }
+for (const bad of ['https://foo.internal/item/1', 'https://127.0.0.1/x', 'https://localhost/x', 'http://localhost/x', 'ftp://www.aliexpress.com/item/1.html']) { const x = await read(sup, 'supplier', { url: bad }); assert.equal(x.status, 400, bad); assert.equal(x.data.ok, false); }
 assert.equal(calls.page, 0, 'no refused link is fetched'); assert.equal(calls.gemini, g0);
 let x = ok(await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/1005001.html' }));
 assert.deepEqual(x.fields.size, { cm: [12, 12, 32], of: 'package' }, 'package size wins'); assert.deepEqual(x.fields.weight, { kg: 0.35, of: 'package' }); assert.equal(x.fields.category, 'battery'); assert.equal(x.fields.price.usd, 12.5);

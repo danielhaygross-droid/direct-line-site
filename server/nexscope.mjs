@@ -79,6 +79,18 @@ async function geminiJson(parts, schema) {
     return JSON.parse(d?.candidates?.[0]?.content?.parts?.map(p => p?.text || '').join('') || 'null');
   } catch { return null; } finally { clearTimeout(timer); }
 }
+// Erwin, 17 Dec 2026: the listing gives the product's weight (or the seller's box); the parcel weighs more once it is packed for the
+// trip abroad (Ye: a 1 kg stand ships as 1.5 kg). Gemini judges the extra kg from what the product is; 0 when it can't.
+export async function packagingKg(f) {
+  const w = f.weight?.kg ?? (f.variants || []).find(v => v.weightKg)?.weightKg;
+  if (!(w > 0) && !f.size) return { kg: 0 };
+  const g = await geminiJson([{ text: 'A forwarder in China ships one of this product to a customer abroad by air. Estimate how many kg the packing adds on top of the weight below: the outer carton, bubble wrap and filler, plus the retail box when the weight is only the product\'s own. Fragile, bulky or awkwardly shaped items need more. Example: a metal tablet stand listed at 1 kg ships at about 1.5 kg (extraKg 0.5). reason: one short sentence in English.\n'
+    + `Product: ${f.title || ''}\nType: ${f.category || ''}, material: ${f.material || ''}\nWeight: ${w > 0 ? `${w} kg (${f.weight?.of || 'product'})` : 'not given'}\nSize: ${f.size ? `${f.size.cm.join(' x ')} cm (${f.size.of})` : 'not given'}` }],
+  { type: 'OBJECT', properties: { extraKg: { type: 'NUMBER' }, reason: { type: 'STRING' } }, required: ['extraKg', 'reason'] });
+  const kg = Number(g?.extraKg);
+  if (!(kg > 0) || kg > Math.max(2, (w || 0) * 2)) return { kg: 0 }; // nonsense answers are ignored
+  return { kg: Math.round(kg * 100) / 100, reason: String(g.reason || '').replace(/\s+/g, ' ').trim().slice(0, 200) };
+}
 const MIME = { '/9j/': 'image/jpeg', iVBOR: 'image/png', UklGR: 'image/webp', R0lGO: 'image/gif' };
 const b64Part = b64 => { const k = Object.keys(MIME).find(p => b64.startsWith(p)); return k ? { inlineData: { mimeType: MIME[k], data: b64 } } : null; };
 // Only 1688's own picture server is opened by our server (the photo results), never a link someone typed.

@@ -144,6 +144,28 @@ test('variants: every named option with its own price, in dollars', () => {
 // by the old box, as he pasted it).
 const ERWIN_TAOBAO = 'https://item.taobao.com/item.htm?ali_trackid=2%3Amm_26632943_457000242_108858100157%2Cas1885d419d2383437db14cb9fa1fe8b879%3A1797237187071_556545474_0&bxsign=tbkM4ZUEuRjufaYseKyH8D8xbYLam2bMDTjp_jlREcbhy23ymBgYNB5R0Sb7IR94VL14NKGn9kNfwBlv_3cFAWK0hTN2wpHPU7QGUqCRTOfCQGw2OXk7r2PaoT_eFxEdZ96UYYo_nI8fb8lk27oKqPFIvDIVSeWR9-BqK7FENj-VJOPfTRbutZI7MHODEku-Npp&id=695187295066&pvid=bcf16598-e8f0-4612-8c51-092fd53fc340&relationId=2719376805&rid=2719376805&scm=1007.15348.109552.0_117761_bcf16598-e8f0-4612-8c51-092fd53fc340&skuId=5105868151540&spm=undefined.topbrand_item&unid=as1885d419d2383437db14cb9fa1fe8';
 
+test('any pasted link is cut to the product part (Erwin, 17 Dec 2026)', async () => {
+  const { productUrl } = await import('../server/listing-reader.mjs');
+  const cases = [
+    [ERWIN_TAOBAO, 'https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540'],
+    ['【淘宝】https://item.taobao.com/item.htm?id=612345678901&spm=a1z0d 「Tablet stand」点击链接直接打开', 'https://item.taobao.com/item.htm?id=612345678901'],
+    ['https://m.tb.cn/h.5abc?tk=xyz', 'https://m.tb.cn/h.5abc?tk=xyz'],
+    ['https://www.amazon.com/Tablet-Stand-Adjustable/dp/b08abc1234/ref=sr_1_3?crid=2X&keywords=stand&qid=1&sr=8-3&th=1', 'https://www.amazon.com/dp/B08ABC1234'],
+    ['https://www.amazon.co.uk/gp/product/B08ABC1234?psc=1', 'https://www.amazon.co.uk/dp/B08ABC1234'],
+    ['https://he.aliexpress.com/item/1005006123456789.html?spm=a2g0o.productlist&algo_pvid=abc&pdp_npi=4', 'https://he.aliexpress.com/item/1005006123456789.html'],
+    ['https://www.etsy.com/il-en/listing/1234567890/wooden-hourglass?ga_order=most_relevant&ref=sr_gallery-1-3&click_key=abc', 'https://www.etsy.com/listing/1234567890'],
+    ['https://www.ebay.com/itm/Stand-for-iPad/123456789012?hash=item1&_trkparms=x', 'https://www.ebay.com/itm/123456789012'],
+    ['https://m.1688.com/offer/800612116311.html?spm=a26352&sk=consign', 'https://detail.1688.com/offer/800612116311.html'],
+    ['https://shop.example-store.com/products/desk-lamp?variant=4455667788&utm_source=fb&fbclid=AbC&_pos=1&_sid=9&srsltid=x#reviews', 'https://shop.example-store.com/products/desk-lamp?variant=4455667788'],
+    ['www.temu.com/goods.html?goods_id=601099512345678&_x_ads_channel=x&refer_page_name=home', 'https://www.temu.com/goods.html?goods_id=601099512345678'],
+    ['http://item.taobao.com/item.htm?id=612345678901', 'https://item.taobao.com/item.htm?id=612345678901'],
+  ];
+  for (const [raw, want] of cases) { assert.equal(productUrl(raw), want, raw.slice(0, 60)); assert.equal(listingUrlError(productUrl(raw)), null); }
+  // Not a usable link: returned as typed, so the usual "paste a full link" message still explains it.
+  for (const bad of ['', 'hello', 'https://localhost/x', 'https://10.0.0.1/item']) assert.equal(productUrl(bad), bad.trim());
+  assert.ok(listingUrlError(productUrl('https://localhost/x')));
+});
+
 test('Taobao / Tmall links: only the item id and the chosen option are kept', async () => {
   const { taobaoItemUrl, taobaoShareTarget, taobaoPhoneUrl, isTaobaoLoginText } = await import('../server/listing-reader.mjs');
   assert.equal(listingUrlError(ERWIN_TAOBAO), null);
@@ -197,7 +219,7 @@ test('readListing: Taobao behind its login → the page reader tries the item pa
   };
   try {
     const r = await readListing(fakeDb(), { url: ERWIN_TAOBAO }, { admin: true, by: 'x' });
-    assert.deepEqual(r, { ok: false, needText: true, error: TAOBAO_LOGIN_ERR });
+    assert.deepEqual(r, { ok: false, needText: true, link: 'https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540', error: TAOBAO_LOGIN_ERR });
     assert.ok(seen.includes(READER_BASE + 'https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066'), 'the phone page is tried');
     phoneOk = true;
     const r2 = await readListing(fakeDb(), { url: ERWIN_TAOBAO }, { admin: true, by: 'x' });

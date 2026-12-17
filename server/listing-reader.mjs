@@ -85,9 +85,33 @@ export function taobaoShareTarget(html) {
   for (const m of s.matchAll(/https?:\/\/[a-z0-9.-]*(?:taobao|tmall)\.com\/[^\s"'<>\\]+/gi)) { const t = taobaoItemUrl(m[0].replace(/^http:/i, 'https:')); if (t) return t; }
   return null;
 }
+// Erwin, 17 Dec 2026: every pasted link is cut to the part that names the product before it is read (long tracking codes
+// make shops answer with login or robot pages). Also takes the link out of a pasted share message ("【淘宝】... https://m.tb.cn/...")
+// and adds a missing https://. A link that still isn't valid comes back unchanged, so listingUrlError explains it.
+const SHOP_PATHS = [
+  [/(^|\.)amazon\.[a-z.]+$/, /\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?=[/?]|$)/i, (h, id) => `https://${h}/dp/${id.toUpperCase()}`],
+  [/(^|\.)aliexpress\.[a-z.]+$/, /\/item\/(\d{6,20})\.html/, (h, id) => `https://${h}/item/${id}.html`],
+  [/(^|\.)etsy\.com$/, /\/listing\/(\d{5,15})/, (h, id) => `https://www.etsy.com/listing/${id}`],
+  [/(^|\.)ebay\.[a-z.]+$/, /\/itm\/(?:[^/]+\/)?(\d{9,15})/, (h, id) => `https://${h}/itm/${id}`],
+  [/(^|\.)1688\.com$/, /\/offer\/(\d{6,20})\.html/, (h, id) => `https://detail.1688.com/offer/${id}.html`],
+];
+// Other shops (Shopify stores, Temu, Shein, Walmart...): keep the path and the product's own settings (?variant=...), drop tracking.
+const TRACKING = /^(_|utm_|spm$|scm$|pvid$|fbclid$|gclid$|msclkid$|igshid$|mc_[ce]id$|ref_?$|tag$|share|trackid|aff_|clickid$|srsltid$|src_|refer_)/i;
+export function productUrl(raw) {
+  let s = String(raw || '').trim();
+  const m = /https?:\/\/[^\s<>"'，。、）)】]+/i.exec(s);
+  if (m) s = m[0]; else if (/^[a-z0-9-]+(\.[a-z0-9-]+)+\/\S*$/i.test(s)) s = 'https://' + s;
+  s = s.replace(/^http:/i, 'https:');
+  const c = cleanUrl(s); if (!c) return String(raw || '').trim();
+  const tb = taobaoItemUrl(s); if (tb) return tb;
+  for (const [h, p, f] of SHOP_PATHS) { const id = h.test(c.host) && (p.exec(c.u.pathname) || [])[1]; if (id) return f(c.host, id); }
+  for (const k of [...new Set(c.u.searchParams.keys())]) if (TRACKING.test(k) || c.u.searchParams.get(k).length > 150) c.u.searchParams.delete(k);
+  c.u.hash = '';
+  return c.u.toString();
+}
 // The phone version of the item page: the page reader tries it too when the desktop page is behind Taobao's login.
 export const taobaoPhoneUrl = clean => { const m = /[?&]id=(\d+)/.exec(clean || ''); return m ? `https://h5.m.taobao.com/awp/core/detail.htm?id=${m[1]}` : null; };
-export const TAOBAO_LOGIN_ERR = 'Taobao shows this item only after a login, so it could not be read. Open the link, copy the page text and paste it below.';
+export const TAOBAO_LOGIN_ERR = 'Taobao shows this item only after a login, so it could not be read. Use Find by photo with a screenshot of the product, or open the link, copy the page text and paste it below.';
 // Taobao's login page (what a logged-out reader gets instead of the item): login words and no price on it.
 export const isTaobaoLoginText = t => { const s = String(t || '').slice(0, 8000); return /login\.taobao\.com|login\.tmall\.com|passport\.taobao|密码登录|短信登录|扫码登录|Password login|SMS login/i.test(s) && !/[¥￥]\s?\d/.test(s); };
 
