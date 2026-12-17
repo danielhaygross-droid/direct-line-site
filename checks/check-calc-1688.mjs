@@ -226,6 +226,7 @@ async function flow(ui, page, tag, lang, w) {
   assert.equal(calls.search, s2 + 1, tag + ': a pasted screenshot is searched'); assert.match(calls.image, /^b64:\/9j\//); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), '', tag + ': nothing pasted as text');
   await ui.waitForSelector('.sc-match:not(.sc-skel)');
   if (lang === 'he') assert.match(await ui.locator('[data-sc-matches]').innerText(), /המוצרים הכי דומים/, tag + ': Hebrew results heading');
+  assert.equal(await ui.locator('.sc-brand, [data-sc-photoprice]').count(), 0, tag + ': no brand note or photo price for an unbranded photo');
   // the AI comparison busy every time: results still show, with a note and the reason
   vision.busy = 3; await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('[data-sc-why]', { timeout: 15000 }); assert.match(await ui.locator('[data-sc-why]').innerText(), /HTTP 503/, tag + ': failed comparison says why'); assert.ok(await ui.locator('.sc-match:not(.sc-skel)').count() > 0, tag + ': results still shown'); vision.busy = 0;
@@ -242,6 +243,10 @@ async function flow(ui, page, tag, lang, w) {
   await ui.locator('[data-sc-matches]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-brand.png`) });
   await pb.click(); assert.equal(await ui.locator('[data-calc] [name=price]').inputValue(), want, tag + ': the photo price goes into the product price');
   if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no sideways scroll with the brand note');
+  // a brand but no price in the photo: the note, no price button
+  await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run(); // the daily limit, not under test here
+  Object.assign(vision, { price: 0, currency: '' }); await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
+  await ui.waitForSelector('[data-sc-photoprice]', { state: 'detached', timeout: 15000 }); await ui.waitForSelector('.sc-brand', { timeout: 15000 }); assert.ok((await ui.locator('.sc-brand').innerText()).includes('Satechi'), tag + ': brand note without a price');
   Object.assign(vision, { brand: '', price: 0, currency: '', same: [0] });
 }
 try {
