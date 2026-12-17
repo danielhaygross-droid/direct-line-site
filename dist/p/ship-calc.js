@@ -96,7 +96,7 @@
           <h4>${T('Read a product listing')}</h4>
           <p class="sc-empty">${T('Paste a product link from any shop (AliExpress, Alibaba, Taobao, 1688, Amazon, Temu, Shein, Etsy, eBay...). The calculator fills in only what the listing says and estimates the rest.')}</p>
           <div class="sc-readrow"><input type="url" name="rurl" data-sc-rurl inputmode="url" autocomplete="off" maxlength="4000" placeholder="https://www.aliexpress.com/item/..." aria-label="${esc(T('Product link'))}"><button type="button" class="btn btn-primary" data-sc-read>${T('Read')}</button></div>
-          ${cfg.data.photo ? `<div class="sc-photorow"><label class="btn sc-photobtn"><input type="file" accept="image/*" data-sc-photo class="sc-file"><span>${T('Find by photo')}</span></label>${navigator.clipboard && navigator.clipboard.read ? `<button type="button" class="btn" data-sc-pastephoto>${T('Paste photo')}</button>` : ''}<span class="sc-empty">${T('Finds the same product on 1688 with its real weight and price. Copied a photo or a screenshot? Press Paste photo, or Ctrl+V anywhere here.')}</span></div>` : ''}
+          ${cfg.data.photo ? `<label class="sc-drop" data-sc-drop><input type="file" accept="image/*" data-sc-photo class="sc-file"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg><span><b>${T('Find by photo')}</b><small>${T('Drag a photo here, paste it with Ctrl+V, or click to upload a file. Finds the same product on 1688 with its real weight and price.')}</small></span></label>` : ''}
           <button type="button" class="sc-linkbtn" data-sc-rtoggle aria-expanded="false">${T('Paste the listing text instead')}</button>
           <div class="sc-rtext" data-sc-rtext hidden><textarea name="rtext" rows="5" maxlength="30000" data-sc-rtextarea placeholder="${esc(T('Paste the product page text here: title, price, size, weight, packaging'))}" aria-label="${esc(T('Listing text'))}"></textarea><button type="button" class="btn btn-primary" data-sc-readtext>${T('Read the text')}</button></div>
           <p class="form-msg" data-sc-rmsg role="status"></p>
@@ -327,7 +327,7 @@
       return toJpeg(img, sx, sy, sw, sh, 1);
     }
     async function runPhoto(image) {
-      const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), ctl = el.querySelectorAll('[data-sc-read],[data-sc-photo],[data-sc-pastephoto]');
+      const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), ctl = el.querySelectorAll('[data-sc-read],[data-sc-photo]');
       ctl.forEach(b => { b.disabled = true; }); box.innerHTML = ''; m.textContent = ''; m.className = 'form-msg';
       try {
         let img; try { img = typeof image === 'string' ? image : await shrinkPhoto(image); } catch (e) { throw new Error(T('Could not open this photo. Try another one.')); }
@@ -341,18 +341,11 @@
       } catch (ex) { box.innerHTML = ''; m.textContent = ex.message; m.className = 'form-msg err'; }
       ctl.forEach(b => { b.disabled = false; });
     }
-    // A copied photo: Ctrl+V anywhere on the page while the calculator shows, or the Paste photo button (phones).
+    // A copied photo: Ctrl+V anywhere on the page while the calculator shows (like Google Lens). Dropping a photo on the box works natively: the file input covers it.
     const clipImage = e => [...((e.clipboardData || {}).files || [])].find(x => /^image\//.test(x.type));
     function onPaste(e) {
       if (!el.isConnected) return document.removeEventListener('paste', onPaste);
       const f = el.offsetParent !== null && el.querySelector('[data-sc-photo]') && clipImage(e); if (f) { e.preventDefault(); runPhoto(f); }
-    }
-    async function pastePhoto() {
-      const m = el.querySelector('[data-sc-rmsg]');
-      try {
-        for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => /^image\//.test(x)); if (t) return runPhoto(new File([await it.getType(t)], 'pasted', { type: t })); }
-        throw 0;
-      } catch (e) { m.textContent = T('No copied photo found. Copy a photo or a screenshot first, then press Paste photo.'); m.className = 'form-msg err'; }
     }
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');
@@ -368,7 +361,8 @@
       q('[data-sc-readtext]').addEventListener('click', () => runRead(true));
       if (q('[data-sc-photo]')) {
         q('[data-sc-photo]').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) runPhoto(f); });
-        if (q('[data-sc-pastephoto]')) q('[data-sc-pastephoto]').addEventListener('click', pastePhoto);
+        const drop = q('[data-sc-drop]'), hot = on => () => drop.classList.toggle('is-hot', on);
+        ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, hot(true))); ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, hot(false)));
         if (!el.dataset.scPaste) { el.dataset.scPaste = '1'; document.addEventListener('paste', onPaste); }
       }
       q('[data-sc-matches]').addEventListener('click', e => {
