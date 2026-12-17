@@ -48,7 +48,7 @@ const flat = s => s.replace(/\s+/g, ' ');
 
 // ---------- stubs ----------
 process.env.GEMINI_API_KEY = 'gem-test-not-real'; process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
-const calls = { gemini: 0, detail: 0, search: 0, image: '', b64: '', status: 200, page: 0, crop: 0, rank: 0, rankImages: 0, thumbs: [], urls: [] };
+const calls = { pack: [], gemini: 0, detail: 0, search: 0, image: '', b64: '', status: 200, page: 0, crop: 0, rank: 0, rankImages: 0, thumbs: [], urls: [] };
 // What Gemini 'sees': box = where the product is in a screenshot (null = the whole photo), same/order = indexes of the 1688 pictures.
 // keyword = the Chinese word Gemini gives for the kind of product; sameKw = same products among the results of the search with that word.
 const vision = { box: null, same: [], order: [0, 1], fail: false, keyword: '', sameKw: [] };
@@ -76,6 +76,7 @@ hooks.fetch = async (url, o = {}) => {
   if (/^https:\/\/(cbu01|img)\.alicdn\.com\//.test(u)) { calls.thumbs.push(u); return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } }); }
   if (u.startsWith('https://generativelanguage.googleapis.com/')) {
     assert.equal(o.headers['x-goog-api-key'], 'gem-test-not-real'); const parts = JSON.parse(o.body).contents[0].parts, t = parts[0].text || '';
+    if (t.startsWith('A forwarder')) { calls.pack.push(t); return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ extraKg: 0.4, reason: 'Outer carton and bubble wrap for a long metal bar.' }) }] } }] }); }
     if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000], keyword: vision.keyword }) }] } }] }); }
     if (t.startsWith('Picture A')) { calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(/Products 0 to 0 /.test(t) ? { same: vision.sameKw, order: [0] } : { same: vision.same, order: vision.order }) }] } }] }); }
     calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
@@ -97,6 +98,9 @@ assert.equal(calls.search, 0, 'a refused login never reaches 1688');
 let r = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html?spm=a26352.13672862.0' }));
 assert.equal(calls.gemini, 0, 'a 1688 link needs no Gemini'); assert.equal(calls.page, 0, 'and no page fetch'); assert.equal(calls.detail, 1);
 assert.equal(r.source, '1688'); assert.equal(r.fields.title, 'Stainless steel towel bar');
+// Erwin, 17 Dec 2026: the listed weight + the packing for the trip abroad (judged by Gemini from the product), and a clean link.
+assert.deepEqual(r.fields.pack, { kg: 0.4, reason: 'Outer carton and bubble wrap for a long metal bar.' }); assert.equal(r.link, 'https://detail.1688.com/offer/623456789012.html', 'tracking codes cut off');
+assert.ok(/Stainless steel towel bar/.test(calls.pack[0]) && /0\.9 kg \(package\)/.test(calls.pack[0]), 'Gemini is told the product and its listed weight');
 assert.equal(r.fields.price.original, 32.5, 'the one-piece price of the cheapest option'); assert.equal(r.fields.price.currency, 'CNY');
 assert.ok(Math.abs(r.fields.price.rate - 1 / 7.2) < 1e-6); assert.equal(r.fields.price.usd, Math.round(32.5 / 7.2 * 100) / 100);
 assert.deepEqual(r.fields.weight, { kg: 0.9, of: 'package' }); assert.deepEqual(r.fields.size, { cm: [45, 10, 6], of: 'package' });
@@ -163,7 +167,7 @@ ok(await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012
 process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
 
 // ---------- screens ----------
-const FROM = { en: 'from 1688', he: 'מ-1688', zh: '来自1688' }, SAME = { en: 'Same product', he: 'אותו מוצר', zh: '同款' };
+const PACK = { en: 'packaging, estimated by AI', he: 'אריזה, הערכה של AI', zh: '包装，AI估算' }, FROM = { en: 'from 1688', he: 'מ-1688', zh: '来自1688' }, SAME = { en: 'Same product', he: 'אותו מוצר', zh: '同款' };
 async function flow(ui, page, tag, lang, w) {
   assert.equal(await ui.locator('[data-sc-photo]').count(), 1, tag + ': photo button shown');
   await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-photo-button.png`) });
@@ -184,10 +188,12 @@ async function flow(ui, page, tag, lang, w) {
   assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), 'https://detail.1688.com/offer/623456789012.html');
   assert.equal(await ui.locator('.sc-match.is-on').count(), 1, tag + ': the chosen match is marked');
   const calc = ui.locator('[data-calc]');
-  assert.equal(await calc.locator('[name=weight]').inputValue(), '0.82', tag + ': the cheapest option and its real weight'); assert.equal(await calc.locator('[name=price]').inputValue(), '4.51');
+  assert.equal(await calc.locator('[name=weight]').inputValue(), '1.22', tag + ': the cheapest option: its real weight 0.82 + 0.4 kg packaging'); assert.equal(await calc.locator('[name=price]').inputValue(), '4.51');
   const tbl = flat(await ui.locator('.sc-srctable').innerText()); assert.ok(tbl.includes(FROM[lang]) && tbl.includes('¥32.50 → $4.51'), tag + ': says the data is from 1688 ' + tbl);
-  const vrows = await ui.locator('.sc-vartable tbody tr').allInnerTexts(); assert.equal(vrows.length, 3); assert.ok(/1\.1 kg/.test(vrows[1]) && !/kg/.test(vrows[2]), tag + ': each option shows its real weight ' + vrows);
-  await ui.locator('[data-sc-var="1"]').click(); await ui.waitForTimeout(150); assert.equal(await calc.locator('[name=weight]').inputValue(), '1.1', tag + ': the 60 cm option uses its own weight');
+  assert.ok(tbl.includes('0.9 kg') && tbl.includes('+ 0.4 kg') && tbl.includes(PACK[lang]), tag + ': the packaging is shown next to the listed weight ' + tbl);
+  assert.equal(await ui.locator('[data-sc-packnote]').innerText(), 'Outer carton and bubble wrap for a long metal bar.', tag + ': and why');
+  const vrows = await ui.locator('.sc-vartable tbody tr').allInnerTexts(); assert.equal(vrows.length, 3); assert.ok(/1\.22 kg/.test(vrows[0]) && /1\.5 kg/.test(vrows[1]) && !/kg/.test(vrows[2]), tag + ': each option shows its packed weight (real + 0.4 kg) ' + vrows);
+  await ui.locator('[data-sc-var="1"]').click(); await ui.waitForTimeout(150); assert.equal(await calc.locator('[name=weight]').inputValue(), '1.5', tag + ': the 60 cm option uses its own weight 1.1 + 0.4 kg packaging'); const rowCost = (await ui.locator('.sc-vartable tr.is-on td').nth(2).innerText()).trim(); assert.ok(flat(await ui.locator('[data-calc-out]').innerText()).includes(rowCost), tag + ': the option row costs the same as the result (packaging included) ' + rowCost);
   if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': read: no horizontal scroll');
   await ui.locator('[data-sc-rsrc]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-read-1688.png`) });
   await ui.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });

@@ -4,8 +4,8 @@
 // Everything lives in portal_settings; the constants below are the defaults, so nothing changes until someone edits.
 // STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
 
-import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, fetchListingHtml, fetchListingViaReader, shareLinkTarget, taobaoItemUrl, taobaoShareTarget, taobaoPhoneUrl, isTaobaoLoginText, TAOBAO_LOGIN_ERR, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
-import { nexscopeReady, offerIdOf, productDetail, photoSearch, NEXSCOPE_MSG } from './nexscope.mjs';
+import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, productUrl, fetchListingHtml, fetchListingViaReader, shareLinkTarget, taobaoItemUrl, taobaoShareTarget, taobaoPhoneUrl, isTaobaoLoginText, TAOBAO_LOGIN_ERR, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
+import { nexscopeReady, offerIdOf, productDetail, photoSearch, packagingKg, NEXSCOPE_MSG } from './nexscope.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const now = () => Math.floor(Date.now() / 1000);
@@ -248,11 +248,13 @@ async function from1688(DB, oid, url) {
   const d = await productDetail(oid);
   if (!d.ok) return d;
   const { fx, meta } = await currentFx(DB, await readOptions(DB));
-  return { ok: true, fields: listingToFields(d.listing, fx), fxMeta: meta, link: url, source: '1688' };
+  const fields = listingToFields(d.listing, fx); fields.pack = await packagingKg(fields);
+  return { ok: true, fields, fxMeta: meta, link: url, source: '1688' };
 }
 export async function readListing(DB, b, who) {
   let url = String(b?.url || '').trim(); const pasted = String(b?.text || '').trim();
   if (!url && !pasted) return { ok: false, error: 'Paste a link or the listing text.' };
+  if (!pasted) url = productUrl(url);
   const key = process.env.GEMINI_API_KEY, oid = !pasted && nexscopeReady() ? offerIdOf(url) : null;
   if (!key && !oid) return { ok: false, error: MESSAGES.nokey };
   if (!pasted) { const bad = listingUrlError(url); if (bad) return { ok: false, error: bad }; }
@@ -277,13 +279,14 @@ export async function readListing(DB, b, who) {
     else {
       text = await fetchListingViaReader(url); // site blocked our server: try the free page reader
       if (!text && taobao) text = await fetchListingViaReader(taobaoPhoneUrl(url)); // Taobao: the phone page as well
-      if (!text) return { ok: false, needText: true, error: taobao ? TAOBAO_LOGIN_ERR : 'The page could not be read. Paste the listing text instead.' };
+      if (!text) return { ok: false, needText: true, link: url, error: taobao ? TAOBAO_LOGIN_ERR : 'The page could not be read. Paste the listing text instead.' };
     }
   }
   const g = await callGemini(text, key, process.env.GEMINI_MODEL || DEFAULT_MODEL);
   if (!g.ok) return g;
   const { fx, meta } = await currentFx(DB, await readOptions(DB));
-  return { ok: true, fields: listingToFields(g.listing, fx), fxMeta: meta, ...(pasted ? {} : { link: url }) };
+  const fields = listingToFields(g.listing, fx); fields.pack = await packagingKg(fields);
+  return { ok: true, fields, fxMeta: meta, ...(pasted ? {} : { link: url }) };
 }
 
 // Routes for both logins. ctx.admin = true for /admin/shipping..., false for /supplier/shipping... (caller decides who may get here).

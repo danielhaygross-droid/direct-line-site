@@ -71,7 +71,7 @@
   async function api(path, { method = 'GET', body } = {}) {
     const r = await fetch('/api/portal' + path, { method, credentials: 'same-origin', headers: { 'x-dl-portal': 'supplier', ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.ok === false) { const e = new Error(t(data.error || 'Something went wrong.')); e.status = r.status; throw e; }
+    if (!r.ok || data.ok === false) { const e = new Error(t(data.error || 'Something went wrong.')); e.status = r.status; e.data = data; throw e; }
     return data;
   }
   const ICON = {
