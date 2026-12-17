@@ -328,7 +328,13 @@ export async function routeShipping(request, path, ctx, who) {
   }
   if (sub === '/history' && method === 'POST') {
     const e = cleanHistoryEntry(await body()); if (!e) return json({ ok: false, error: 'Nothing to save.' }, 400);
-    await DB.prepare('INSERT INTO calc_history (at, by_name, role, data) VALUES (?, ?, ?, ?)').bind(now(), String(who.by).slice(0, 60), admin || who.notify === false ? 'admin' : 'supplier', JSON.stringify(e)).run();
+    const by = String(who.by).slice(0, 60), role = admin || who.notify === false ? 'admin' : 'supplier';
+    // Still editing the same quote (same person, product and country, recently): update that row instead of adding near-copies.
+    const last = await DB.prepare('SELECT id, at, data FROM calc_history WHERE by_name = ? AND role = ? ORDER BY id DESC LIMIT 1').bind(by, role).first();
+    let p = {}; try { p = last ? JSON.parse(last.data) : {}; } catch (x) { /* new row */ }
+    const same = last && ['country', 'title', 'variant', 'link'].every(k => (p[k] || '') === (e[k] || '')) && now() - Number(last.at) <= (e.title ? 600 : 60);
+    if (same) await DB.prepare('UPDATE calc_history SET at = ?, data = ? WHERE id = ?').bind(now(), JSON.stringify(e), last.id).run();
+    else await DB.prepare('INSERT INTO calc_history (at, by_name, role, data) VALUES (?, ?, ?, ?)').bind(now(), by, role, JSON.stringify(e)).run();
     return json({ ok: true });
   }
   if (sub === '/read' && method === 'POST') { const r = await readListing(DB, await body(), who); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }

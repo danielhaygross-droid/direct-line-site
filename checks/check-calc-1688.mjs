@@ -101,6 +101,7 @@ ok(await call('/admin/shipping/options', 'POST', { ourFee: 7.77 }, admin));
   const e = h.data.history[0]; assert.equal(e.country, 'US'); assert.equal(e.title, 'Wooden mouse base'); assert.equal(e.link, '', 'history: only https links are kept'); assert.equal(e.role, 'admin'); assert.ok(e.by, 'history: says who');
   assert.ok(!/7\.77|fee/i.test(JSON.stringify(h.data)), 'history: the supplier never gets our fee ' + JSON.stringify(e));
   ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1 }, sup)); const h2 = await call('/admin/shipping/history', 'GET', undefined, admin);
+  ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1.5 }, sup)); assert.equal((await call('/admin/shipping/history', 'GET', undefined, admin)).data.history.length, 2, 'history: an edit of the same quote updates its row');
   assert.equal(h2.data.history[0].by, 'Ye'); assert.equal(h2.data.history[0].role, 'supplier'); assert.equal(h2.data.history.length, 2, 'history: admins see the supplier quote too'); }
 assert.equal(ok(await call('/supplier/shipping', 'GET', null, sup)).photo, true, 'the screen is told photo search is on');
 for (const [c, role] of [[client, 'admin'], [client, 'supplier'], [sup, 'admin']]) assert.ok([401, 403, 404].includes((await photo(c, role, { image: PNG.toString('base64') })).status), `${role} photo is not for this login`);
@@ -223,7 +224,7 @@ async function flow(ui, page, tag, lang, w) {
   await ui.waitForFunction(c => [...document.querySelectorAll('.sc-hist li')].some(li => li.innerText.includes(c) && /towel/i.test(li.innerText)), rowCost, { timeout: 8000 });
   const hist = flat(await ui.locator('.sc-shared').innerText()); assert.match(hist, { en: /Calculator history/, he: /היסטוריית המחשבון/, zh: /计算器记录/ }[lang], tag + ': history heading in the page language');
   assert.ok(hist.includes(tag.startsWith('supplier') ? 'Ye' : 'Wooden mouse base') && hist.includes('Wooden mouse base'), tag + ': everyone’s quotes are listed, with names ' + hist.slice(0, 300));
-  if (tag.startsWith('supplier')) assert.ok(!/7\.77|Client pays/i.test(hist), tag + ': no fee in the history');
+  if (tag.startsWith('supplier')) assert.ok(hist.includes('Admin') && !/7\.77|Client pays/i.test(hist), tag + ': the supplier sees the admin quotes too, and no fee');
   await ui.locator('.sc-shared').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-history.png`) });
   if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': read: no horizontal scroll');
   await ui.locator('[data-sc-rsrc]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-read-1688.png`) });
