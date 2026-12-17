@@ -220,7 +220,7 @@ async function flow(ui, page, tag, lang, w) {
   // the AI comparison busy every time: results still show, with a note and the reason
   vision.busy = 3; await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('[data-sc-why]', { timeout: 15000 }); assert.match(await ui.locator('[data-sc-why]').innerText(), /HTTP 503/, tag + ': failed comparison says why'); assert.ok(await ui.locator('.sc-match:not(.sc-skel)').count() > 0, tag + ': results still shown'); vision.busy = 0;
-  if (lang !== 'en') assert.ok(!/Sorted by sales/.test(await ui.locator('[data-sc-matches] .sc-empty').innerText()), tag + ': the note is translated');
+  assert.match(await ui.locator('[data-sc-matches] .sc-empty').innerText(), { en: /^Sorted by sales on 1688/, he: /^ממוין לפי מכירות ב-1688/, zh: /^按1688销量排序/ }[lang], tag + ': the note in the page language');
 }
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
