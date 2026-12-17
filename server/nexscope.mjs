@@ -68,16 +68,17 @@ export async function productDetail(offerId) {
 
 // ---------- Gemini looks at the pictures (Erwin, 17 Dec 2026: "I want the calculator to find it") ----------
 // Without a Gemini key, or when Gemini fails, the photo search still works: no crop and 1688's own order.
-async function geminiJson(parts, schema) {
+// ms: comparing 21 pictures takes longer than one (17 Dec live: the ranking timed out and 1688's sales order was shown).
+async function geminiJson(parts, schema, ms = TIMEOUT_MS) {
   const key = process.env.GEMINI_API_KEY; if (!key) return null;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
   try {
     const res = await hooks.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(process.env.GEMINI_MODEL || DEFAULT_MODEL)}:generateContent`, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema } }) });
-    if (!res.ok) return null;
+    if (!res.ok) { console.warn('gemini failed: HTTP', res.status); return null; }
     const d = await res.json();
     return JSON.parse(d?.candidates?.[0]?.content?.parts?.map(p => p?.text || '').join('') || 'null');
-  } catch { return null; } finally { clearTimeout(timer); }
+  } catch (e) { console.warn('gemini failed:', e?.name === 'AbortError' ? `timeout ${ms} ms` : 'bad answer'); return null; } finally { clearTimeout(timer); }
 }
 // Erwin, 17 Dec 2026: the listing gives the product's weight (or the seller's box); the parcel weighs more once it is packed for the
 // trip abroad (Ye: a 1 kg stand ships as 1.5 kg). Gemini judges the extra kg from what the product is; 0 when it can't.
@@ -130,9 +131,9 @@ async function rankMatches(part, matches) {
   const thumbs = await Promise.all(matches.map(m => (m.image ? thumbPart(m.image) : null)));
   const idx = thumbs.map((t, i) => (t ? i : -1)).filter(i => i >= 0);
   if (!idx.length) return null;
-  const g = await geminiJson([{ text: `Picture A is the product a customer wants. Products 0 to ${idx.length - 1} are offers on a wholesale site. List in "same" the products that are the SAME item as picture A (same design and shape; colour, angle and background may differ), best first. List in "order" all products from most to least alike to picture A.` },
+  const g = await geminiJson([{ text: `Picture A is the product a customer wants. Products 0 to ${idx.length - 1} are offers on a wholesale site. List in "same" the products that are the SAME item as picture A (same design and shape; colour, angle, background, logo and brand may differ), best first. List in "order" all products from most to least alike to picture A. Judge by the build, not the product type alone: the overall shape and size, how it connects or is held (for example a cable versus plugs fixed to the body), and the number and layout of ports, buttons, arms or parts. A product of the same type but a different build comes after every product with the same build.` },
     { text: 'Picture A:' }, part, ...idx.flatMap((i, k) => [{ text: `Product ${k}:` }, thumbs[i]])],
-  { type: 'OBJECT', properties: { same: { type: 'ARRAY', items: { type: 'INTEGER' } }, order: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['same', 'order'] });
+  { type: 'OBJECT', properties: { same: { type: 'ARRAY', items: { type: 'INTEGER' } }, order: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['same', 'order'] }, 45000);
   if (!g) return null;
   const pick = v => (Array.isArray(v) ? v.filter(k => Number.isInteger(k) && k >= 0 && k < idx.length).map(k => idx[k]) : []);
   const same = new Set(pick(g.same)), seen = new Set();

@@ -432,7 +432,7 @@
     'from listing': '来自页面',
     'from 1688': '来自1688',
     'Find by photo': '按图片查找', 'packaging, estimated by AI': '包装，AI估算',
-    'Finds the same product on 1688 with its real weight and price. A screenshot works too: paste it in the link box.': '在1688上找到同款商品及其真实重量和价格。也可以用截图：把它粘贴到链接框里。',
+    'Finds the same product on 1688 with its real weight and price. Copied a photo or a screenshot? Press Paste photo, or Ctrl+V anywhere here.': '在1688上找到同款商品及其真实重量和价格。已复制图片或截图？点“粘贴图片”，或在这里任意位置按 Ctrl+V。', 'Paste photo': '粘贴图片', 'Comparing your photo with products on 1688.': '正在把你的图片和1688上的商品对比。', 'No copied photo found. Copy a photo or a screenshot first, then press Paste photo.': '没有找到已复制的图片。请先复制图片或截图，再点“粘贴图片”。',
     'Same product': '同款',
     'Looking for the product…': '正在查找商品…',
     'Could not open this photo. Try another one.': '无法打开这张图片。请换一张试试。',
