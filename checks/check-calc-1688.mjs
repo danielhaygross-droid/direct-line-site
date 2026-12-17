@@ -167,7 +167,7 @@ ok(await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012
 process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
 
 // ---------- screens ----------
-const BUSY = { en: 'Comparing your photo with products on 1688.', he: 'משווה את התמונה שלכם למוצרים ב-1688.', zh: '正在把你的图片和1688上的商品对比。' }, NOCLIP = { en: /No copied photo found/, he: /לא נמצאה תמונה מועתקת/, zh: /没有找到已复制的图片/ };
+const BUSY = { en: 'Comparing your photo with products on 1688.', he: 'משווה את התמונה שלכם למוצרים ב-1688.', zh: '正在把你的图片和1688上的商品对比。' }, DROP = { en: /Drag a photo here, paste it with Ctrl\+V/, he: /גררו תמונה לכאן, הדביקו עם Ctrl\+V/, zh: /把图片拖到这里，按 Ctrl\+V 粘贴/ };
 const PACK = { en: 'packaging, estimated by AI', he: 'אריזה, הערכה של AI', zh: '包装，AI估算' }, FROM = { en: 'from 1688', he: 'מ-1688', zh: '来自1688' }, SAME = { en: 'Same product', he: 'אותו מוצר', zh: '同款' };
 async function flow(ui, page, tag, lang, w) {
   assert.equal(await ui.locator('[data-sc-photo]').count(), 1, tag + ': photo button shown');
@@ -202,7 +202,8 @@ async function flow(ui, page, tag, lang, w) {
   const s1 = calls.search; await ui.locator('[data-sc-rurl]').fill('https://example-shop.com/p/towel.jpg?w=800'); await ui.locator('[data-sc-read]').click();
   await ui.waitForFunction(n => document.querySelectorAll('.sc-match:not(.sc-skel)').length === n, 3); assert.equal(calls.search, s1 + 1); assert.equal(calls.image, 'url:https://example-shop.com/p/towel.jpg?w=800');
   // a copied photo pasted anywhere on the page (Ctrl+V, nothing focused) searches by photo, with a clear busy card
-  assert.ok(await ui.locator('[data-sc-pastephoto]').isVisible(), tag + ': Paste photo button');
+  const drop = ui.locator('[data-sc-drop]'); assert.ok(await drop.isVisible(), tag + ': photo drop box'); assert.match(await drop.innerText(), DROP[lang], tag + ': drop box says drag, Ctrl+V or upload');
+  if (lang === 'en' && w === 1440) { const bb = await drop.boundingBox(), fb = await ui.locator('[data-sc-photo]').boundingBox(); assert.ok(fb.width >= bb.width - 4 && fb.height >= bb.height - 4, tag + ': the file input covers the whole box, so a click or a dropped photo anywhere on it works'); }
   const s2 = calls.search; await ui.locator('[data-sc-rurl]').fill(''); vision.slow = true;
   await ui.evaluate(b64 => { document.activeElement && document.activeElement.blur(); const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('.sc-searching .sc-busy', { timeout: 3000 }); assert.equal(await ui.locator('.sc-searching img').count(), 1, tag + ': the pasted photo is shown while searching'); assert.equal(await ui.locator('.sc-skel').count(), 6, tag + ': empty cards where results come');
@@ -211,13 +212,6 @@ async function flow(ui, page, tag, lang, w) {
   for (let i = 0; i < 80 && calls.search === s2; i++) await ui.waitForTimeout(100);
   assert.equal(calls.search, s2 + 1, tag + ': a pasted screenshot is searched'); assert.match(calls.image, /^b64:\/9j\//); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), '', tag + ': nothing pasted as text');
   await ui.waitForSelector('.sc-match:not(.sc-skel)');
-  // the Paste photo button (phones): reads the clipboard; no photo copied -> a clear message, no search
-  const setClip = withImage => ui.evaluate(([b64, img]) => { navigator.clipboard.read = async () => img ? [{ types: ['text/plain', 'image/png'], getType: async () => new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/png' }) }] : [{ types: ['text/plain'], getType: async () => new Blob(['hi']) }]; }, [PNG.toString('base64'), withImage]);
-  const s3 = calls.search; await setClip(false); await ui.locator('[data-sc-pastephoto]').click(); await ui.waitForTimeout(300);
-  assert.equal(calls.search, s3, tag + ': nothing copied: no search'); assert.match(await ui.locator('[data-sc-rmsg]').innerText(), NOCLIP[lang], tag + ': nothing copied: says so');
-  await setClip(true); await ui.locator('[data-sc-pastephoto]').click();
-  for (let i = 0; i < 80 && calls.search === s3; i++) await ui.waitForTimeout(100);
-  assert.equal(calls.search, s3 + 1, tag + ': Paste photo searches the copied photo'); assert.match(calls.image, /^b64:\/9j\//); await ui.waitForSelector('.sc-match:not(.sc-skel)');
 }
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
@@ -225,14 +219,14 @@ try {
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
     await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
     await flow(ui, page, tag, lang, w);
-    if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('.sc-photobtn').innerText()) && /המוצרים הכי דומים/.test(await ui.locator('[data-sc-matches]').innerText()), tag + ': Hebrew');
+    if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('[data-sc-drop] b').innerText()) && /המוצרים הכי דומים/.test(await ui.locator('[data-sc-matches]').innerText()), tag + ': Hebrew');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }
   for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
     const tag = `supplier-${lang}-${w}`, ctx = await session(sup, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
     await flow(page, page, tag, lang, w);
-    if (lang === 'zh') assert.ok(/按图片查找/.test(await page.locator('.sc-photobtn').innerText()), tag + ': Chinese');
+    if (lang === 'zh') assert.ok(/按图片查找/.test(await page.locator('[data-sc-drop] b').innerText()), tag + ': Chinese');
     assert.ok(!/7\.77|Client pays|our fee/i.test(await page.locator('.sc-sup').innerText()), tag + ': no fee on the supplier screen');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }
