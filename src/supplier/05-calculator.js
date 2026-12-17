@@ -77,7 +77,7 @@
     'not on the listing': '页面上没有',
     'from listing': '来自页面',
     'from 1688': '来自1688',
-    'Find by photo': '按图片查找', 'Sorted by sales on 1688: the AI photo comparison failed, so these may not match. Try again in a minute.': '按1688销量排序：AI图片对比失败，结果可能不准确。请一分钟后再试。', 'packaging, estimated by AI': '包装，AI估算',
+    'Find by photo': '按图片查找', 'Options in your photo': '图片中的选项', 'Press Use on a 1688 product to see its own options with their prices.': '在1688商品上点“使用”可查看它自己的选项和价格。', 'Sorted by sales on 1688: the AI photo comparison failed, so these may not match. Try again in a minute.': '按1688销量排序：AI图片对比失败，结果可能不准确。请一分钟后再试。', 'packaging, estimated by AI': '包装，AI估算',
     'Drag a photo here, paste it with Ctrl+V, or click to upload a file. Finds the same product on 1688 with its real weight and price.': '把图片拖到这里，按 Ctrl+V 粘贴，或点击上传文件。在1688上找到同款商品及其真实重量和价格。', 'Comparing your photo with products on 1688.': '正在把你的图片和1688上的商品对比。', 
     'Same product': '同款',
     'Branded product:': '品牌商品：',

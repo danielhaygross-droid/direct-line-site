@@ -53,7 +53,7 @@ export function detailToListing(d) {
   });
   const prices = variants.map(v => v.price).filter(Boolean);
   const first = variants.find(v => v.price === Math.min(...prices)) || variants[0] || {};
-  const price = prices.length ? Math.min(...prices) : n(d?.saleInfo?.fenxiaoSaleInfo?.onePiecePrice) ?? n(d?.saleInfo?.retailPrice);
+  const price = prices.length ? Math.min(...prices) : n(d?.saleInfo?.fenxiaoSaleInfo?.onePiecePrice) ?? n(d?.saleInfo?.retailPrice) ?? n(d?.saleInfo?.priceRanges?.[0]?.price); // one-option offers have no skuList: the price is in priceRanges (18 Dec, a ¥97 mouse base read as no price)
   return cleanListing({
     title: d?.subjectTrans || d?.subject || '', price, currency: 'CNY', variants,
     packageWeightKg: realKg(ship) ?? first.weightKg ?? null, packageSizeCm: first.sizeCm || (ship.skuShippingDetails || []).map(dimsOf).find(Boolean) || null,
@@ -128,8 +128,8 @@ const cleanKeyword = k => (typeof k === 'string' && /^[㐀-鿿]{2,8}$/.test(k.tr
 // mostly the product; keyword = the kind of product in Chinese. Tested 17 Dec on Daniel's iPad stand: a WhatsApp screenshot matched
 // screen protectors, the stand alone matched the stand; and only with the word 平板支架 did 1688 return the stand for the screenshot.
 async function productLook(part) {
-  const g = await geminiJson([{ text: 'This is a photo or a screenshot of a product for sale (it may show a shop page, text, buttons, prices or small thumbnails). Find the one main product being sold, together with anything shown attached to it, and give its bounding box as box_2d = [ymin, xmin, ymax, xmax] on a 0-1000 scale. Also give keyword: the short, common Chinese name (2 to 4 characters) a 1688 seller would use for this kind of product, for example 平板支架 for a tablet stand or 毛巾架 for a towel rack. Name the product being sold, not the item it holds or shows. Give brand: the brand name printed on the product or named in its title, in Latin letters as written (for example Satechi), or an empty string when it has none or you are not sure. Give price and currency: the selling price shown for this product on the page (the main price, not a crossed-out or coupon price), with currency CNY for ¥ or 元 and USD for $, or price 0 and an empty currency when no price is shown.' }, part],
-    { type: 'OBJECT', properties: { box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } }, keyword: { type: 'STRING' }, brand: { type: 'STRING' }, price: { type: 'NUMBER' }, currency: { type: 'STRING' } }, required: ['box_2d', 'keyword', 'brand', 'price', 'currency'] });
+  const g = await geminiJson([{ text: 'This is a photo or a screenshot of a product for sale (it may show a shop page, text, buttons, prices or small thumbnails). Find the one main product being sold, together with anything shown attached to it, and give its bounding box as box_2d = [ymin, xmin, ymax, xmax] on a 0-1000 scale. Also give keyword: the short, common Chinese name (2 to 4 characters) a 1688 seller would use for this kind of product, for example 平板支架 for a tablet stand or 毛巾架 for a towel rack. Name the product being sold, not the item it holds or shows. Give brand: the brand name printed on the product or named in its title, in Latin letters as written (for example Satechi), or an empty string when it has none or you are not sure. Give price and currency: the selling price shown for this product on the page (the main price, not a crossed-out or coupon price), with currency CNY for ¥ or 元 and USD for $, or price 0 and an empty currency when no price is shown. Give options: the names of the choices the page offers for this product (colour, size, model, plug and so on, for example 红樱桃 USB-C), each one exactly as written, at most 12, or an empty list when no choices are shown.' }, part],
+    { type: 'OBJECT', properties: { box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } }, keyword: { type: 'STRING' }, brand: { type: 'STRING' }, price: { type: 'NUMBER' }, currency: { type: 'STRING' }, options: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['box_2d', 'keyword', 'brand', 'price', 'currency', 'options'] });
   const b = g?.box_2d, keyword = cleanKeyword(g?.keyword), look = cleanLook(g);
   if (!Array.isArray(b) || b.length !== 4 || !b.every(v => Number.isInteger(v) && v >= 0 && v <= 1000)) return { box: null, keyword, look };
   const [y0, x0, y1, x1] = b, h = y1 - y0, w = x1 - x0;
@@ -140,7 +140,8 @@ async function productLook(part) {
 const cleanBrand = v => (typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9 &.'+-]{1,29}$/.test(v.trim()) && !/^(none|unknown|n\/?a|generic|no brand)$/i.test(v.trim()) ? v.trim() : '');
 function cleanLook(g) {
   const brand = cleanBrand(g?.brand), cur = ['CNY', 'USD'].includes(g?.currency) ? g.currency : '', price = cur && Number.isFinite(g?.price) && g.price > 0 && g.price < 1e6 ? Math.round(g.price * 100) / 100 : 0;
-  return { brand, ...(price ? { price, currency: cur } : {}) };
+  const options = [...new Set((Array.isArray(g?.options) ? g.options : []).filter(o => typeof o === 'string').map(o => o.trim()).filter(o => o && o.length <= 60 && !/[<>]/.test(o)))].slice(0, 12);
+  return { brand, ...(price ? { price, currency: cur } : {}), ...(options.length > 1 ? { options } : {}) };
 }
 // A branded product is the same item only when the 1688 title names that brand: same-looking offers without it are copies.
 const namesBrand = (title, brand) => !brand || title.toLowerCase().includes(brand.toLowerCase());
