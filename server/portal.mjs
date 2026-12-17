@@ -223,7 +223,7 @@ export const SCHEMA = [
 // /admin/overview so the admin pages can work out shipping. Clients never receive them.
 // Total = rate × chargeable kg + $4 registration (+ $4 EU tax where marked).
 SCHEMA.push(...TERMS_SCHEMA, ...FILE_SCHEMA, ...STATUS_SCHEMA, ...INVOICE_SCHEMA, ...PRODUCT_SCHEMA, ...CLAIM_SCHEMA, ...STORE_SCHEMA, ...STORAGE_SCHEMA, ...LOGIN_LIMIT_SCHEMA, ...SUPPLIER_SHEET_SCHEMA, ...HANDOFF_SCHEMA);
-SCHEMA.push(...QUOTE_SHEET_SCHEMA, ...SAVED_PRICE_SCHEMA);
+SCHEMA.push(...QUOTE_SHEET_SCHEMA, ...SAVED_PRICE_SCHEMA, ...CALC_HISTORY_SCHEMA);
 // Supplier receipts (16 Nov 2026), after portal_files and client_payments exist.
 SCHEMA.push(...RECEIPT_SCHEMA);
 // "Log in as client": every change an admin makes while logged in as a client is kept here (who it was for, what, when).
@@ -259,7 +259,7 @@ SCHEMA.push(`WITH flag AS (INSERT INTO portal_settings (key, value) VALUES ('tea
     AND encode(sha256(convert_to(LOWER(username), 'UTF8')), 'hex') = '243a5a4f4e3a27de86391f07cf058a7b0b73ce46069bf84df749306298560f4f'`);
 
 // Shipping rates, the peak surcharge, the calculator Options and the supplier / admin calculator routes live in server/shipping.mjs.
-import { SHIPPING_RATES, SHIPPING_PEAK, shippingRatesNow, CUSTOM_RATES_KEY, CUSTOM_COUNTRIES, customShippingRates, shippingRatesForAdmin, customRateError, shippingCatalog, routeShipping } from './shipping.mjs';
+import { SHIPPING_RATES, SHIPPING_PEAK, shippingRatesNow, CUSTOM_RATES_KEY, CUSTOM_COUNTRIES, customShippingRates, shippingRatesForAdmin, customRateError, shippingCatalog, routeShipping, CALC_HISTORY_SCHEMA } from './shipping.mjs';
 export { SHIPPING_RATES, SHIPPING_PEAK, shippingRatesNow, CUSTOM_RATES_KEY, CUSTOM_COUNTRIES, customShippingRates, shippingRatesForAdmin, customRateError };
 // Bank details clients see on Payments → "How to pay" (item #5). Editable in admin Fees & settings.
 export function addressError(body) {
