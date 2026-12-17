@@ -291,6 +291,19 @@ export async function readListing(DB, b, who) {
 
 // Routes for both logins. ctx.admin = true for /admin/shipping..., false for /supplier/shipping... (caller decides who may get here).
 // who = { admin, by (display name), notify (an admin working in the supplier portal does not raise the "supplier changed" notice) }.
+// Shared calculator history (Erwin, 18 Dec 2026): admins and suppliers both see who quoted what and the result.
+// Product + shipping only: our fee is never stored here, because suppliers read this list.
+export const CALC_HISTORY_SCHEMA = [
+  'CREATE TABLE IF NOT EXISTS calc_history (id SERIAL PRIMARY KEY, at INTEGER NOT NULL, by_name TEXT NOT NULL, role TEXT NOT NULL, data TEXT NOT NULL)',
+];
+export function cleanHistoryEntry(b) {
+  const s = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const num = v => { if (v === '' || v === null || v === undefined) return null; const x = Number(v); return Number.isFinite(x) && x >= 0 && x <= 100000 ? r2(x) : null; };
+  const country = s(b?.country, 4).toUpperCase(), shipping = num(b?.shipping), link = s(b?.link, 300);
+  if (!/^[A-Z]{2,4}$/.test(country) || shipping === null) return null;
+  return { country, category: KINDS.includes(b.category) ? b.category : 'general', weight: num(b.weight), l: num(b.l), w: num(b.w), h: num(b.h),
+    price: num(b.price), shipping, title: s(b.title, 120), variant: s(b.variant, 80), link: /^https:\/\//.test(link) ? link : '' };
+}
 export async function routeShipping(request, path, ctx, who) {
   const m = /^\/(admin|supplier)\/shipping(\/[a-z/]*)?$/.exec(path); if (!m) return null;
   if ((m[1] === 'admin') !== !!who.admin) return null;
@@ -308,6 +321,21 @@ export async function routeShipping(request, path, ctx, who) {
       await addLog(DB, who, r.notes.join('; '));
     }
     return done();
+  }
+  if (sub === '/history' && method === 'GET') {
+    const rows = ((await DB.prepare('SELECT at, by_name, role, data FROM calc_history ORDER BY id DESC LIMIT 50').all()).results) || [];
+    return json({ ok: true, history: rows.map(r => { let d = {}; try { d = JSON.parse(r.data); } catch (e) { /* skip */ } return { ...d, at: Number(r.at), by: r.by_name, role: r.role }; }) });
+  }
+  if (sub === '/history' && method === 'POST') {
+    const e = cleanHistoryEntry(await body()); if (!e) return json({ ok: false, error: 'Nothing to save.' }, 400);
+    const by = String(who.by).slice(0, 60), role = admin || who.notify === false ? 'admin' : 'supplier';
+    // Still editing the same quote (same person, product and country, recently): update that row instead of adding near-copies.
+    const last = await DB.prepare('SELECT id, at, data FROM calc_history WHERE by_name = ? AND role = ? ORDER BY id DESC LIMIT 1').bind(by, role).first();
+    let p = {}; try { p = last ? JSON.parse(last.data) : {}; } catch (x) { /* new row */ }
+    const same = last && ['country', 'title', 'variant', 'link'].every(k => (p[k] || '') === (e[k] || '')) && now() - Number(last.at) <= (e.title ? 600 : 60);
+    if (same) await DB.prepare('UPDATE calc_history SET at = ?, data = ? WHERE id = ?').bind(now(), JSON.stringify(e), last.id).run();
+    else await DB.prepare('INSERT INTO calc_history (at, by_name, role, data) VALUES (?, ?, ?, ?)').bind(now(), by, role, JSON.stringify(e)).run();
+    return json({ ok: true });
   }
   if (sub === '/read' && method === 'POST') { const r = await readListing(DB, await body(), who); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
   if (sub === '/photo' && method === 'POST') {

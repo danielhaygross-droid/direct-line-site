@@ -129,6 +129,7 @@
           <div class="full set-actions"><button class="btn btn-primary" type="submit">${T('Save destination')}</button><button class="btn" type="button" data-dest-cancel>${T('Cancel')}</button><p class="form-msg" data-dest-msg></p></div>
           <p class="note full">${T('Type the real rate per kg. The Q4 +$1 is not added to custom destinations.')}</p>
         </form>
+        <div class="sc-sec sc-shared" data-sc-shared>${sharedHtml()}</div>
         ${customs.length ? `<div class="dest-list"><h4>${T('Custom destinations')}</h4>${customs.map(c => `<div class="dest-row"><span>${esc(T(nameOf(R, c)))} (${c})</span><small dir="ltr">${M(R[c].general)} / ${M(R[c].battery)} / ${M(R[c].cosmetic)} ${T('per kg')}</small>${R[c].eu ? `<small>${T('EU tax')}</small>` : ''}${admin ? `<button type="button" class="btn btn-sm" data-dest-remove="${c}">${T('Remove')}</button>` : ''}</div>`).join('')}</div>` : ''}
         ${admin && (cfg.data.log || []).length ? `<details class="sc-log"><summary>${T('Change log')}</summary><ul>${cfg.data.log.map(e => `<li data-no-i18n>${esc(e.text)} · ${esc(e.by)} (${esc(e.role)}) · ${esc(new Date(e.at * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</li>`).join('')}</ul></details>` : ''}
       </div>`;
@@ -194,9 +195,21 @@
       const e = { country: i.country, category: i.category, weight: i.weightKg, l: i.lengthCm, w: i.widthCm, h: i.heightCm, material: i.material, packing: i.packing, total: q.total };
       if (history[0] && ['country', 'category', 'weight', 'l', 'w', 'h', 'material', 'packing'].every(k => (history[0][k] || '') === (e[k] || ''))) { history[0].total = e.total; } else history.unshift(e);
       history = history.slice(0, 10); saveHistory(); refreshChips();
+      const f = el.querySelector('[data-calc]'), pr = f.price && f.price.value.trim() !== '' ? Number(f.price.value) : null, v = st.read && st.variant != null ? (st.read.fields.variants || [])[st.variant] : null;
+      const sh = { country: e.country, category: e.category, weight: e.weight, l: e.l, w: e.w, h: e.h, price: pr >= 0 ? pr : null, shipping: q.total, title: st.read ? st.read.fields.title || '' : '', variant: v ? v.name : '', link: st.read ? st.readUrl || '' : '' }, key = JSON.stringify(sh);
+      if (key !== st.sharedKey) { st.sharedKey = key; api('/history', 'POST', sh).then(loadShared, () => {}); }
     }
+    // Shared history (Erwin, 18 Dec 2026): everyone's last quotes, with who made them. Product + shipping only, never our fee.
+    const sharedHtml = () => {
+      const list = st.shared || [];
+      const row = h => { const cost = h.price != null ? h.price + h.shipping : null, prod = h.title || h.variant ? `<span class="sc-hprod" dir="auto" data-no-i18n>${h.link ? `<a href="${esc(h.link)}" target="_blank" rel="noopener noreferrer">${esc(h.title || h.link)}</a>` : esc(h.title)}${h.variant ? ` · ${esc(h.variant)}` : ''}</span>` : '';
+        return `<li><div class="sc-hwho"><b data-no-i18n>${esc(h.by)}</b><small dir="ltr" data-no-i18n>${esc(new Date(h.at * 1000).toLocaleString(lang() === 'zh' ? 'zh-CN' : lang() === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></div>${prod}<div class="sc-hres"><span>${esc(T(nameOf(rates(), h.country)))}</span><span dir="ltr" data-no-i18n>${esc(what(h))}</span>${h.price != null ? `<span><span>${T('Product')}</span> <bdi data-no-i18n>${M(h.price)}</bdi></span>` : ''}<span><span>${T('shipping')}</span> <bdi data-no-i18n>${M(h.shipping)}</bdi></span>${cost != null ? `<span><span>${T('Cost')}</span> <b dir="ltr" data-no-i18n>${M(cost)}</b></span>` : ''}</div></li>`; };
+      return `<h4>${T('Calculator history')}</h4><p class="sc-empty">${T('Everyone’s quotes, newest first: who used the calculator and what it gave.')}</p>${list.length ? `<ul class="sc-hist">${list.map(row).join('')}</ul>` : `<p class="sc-empty">${T('No quotes yet.')}</p>`}`;
+    };
+    const refreshShared = () => { const c = el.querySelector('[data-sc-shared]'); if (c) c.innerHTML = sharedHtml(); };
+    const loadShared = async () => { try { const d = await api('/history', 'GET'); st.shared = d.history || []; refreshShared(); } catch (e) { /* the list stays as it was */ } };
     const refreshChips = () => { const c = el.querySelector('[data-sc-chips]'); if (c) c.innerHTML = chips(); };
-    let timer;
+    let timer; const saveLater = () => { clearTimeout(timer); timer = setTimeout(setHistory, 1500); };
     const fill = p => { const f = el.querySelector('[data-calc]'); if (p.country && f.country.querySelector(`option[value="${p.country}"]`)) f.country.value = p.country; f.category.value = p.category || 'general'; f.weight.value = p.weight || ''; f.l.value = p.l || ''; f.w.value = p.w || ''; f.h.value = p.h || ''; f.material.value = MATERIALS.includes(p.material) ? p.material : ''; f.packing.value = PACKINGS.includes(p.packing) ? p.packing : defaultPacking(f.material.value); st.packPicked = PACKINGS.includes(p.packing); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); };
     async function api(path, method, body) { return cfg.call(cfg.base + path, { method, body }); }
     const adopt = d => { cfg.data = { ...cfg.data, ...d }; if (cfg.onData) cfg.onData(cfg.data); };
@@ -223,7 +236,7 @@
       const v = st.read && (st.read.fields.variants || [])[n], f = el.querySelector('[data-calc]'); if (!v) return;
       st.variant = n; f.price.value = v.usd != null ? v.usd : '';
       f.weight.value = v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight();
-      remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare();
+      remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare();
     }
     // ----- copy as plain text -----
     const plainMoney = v => String(M(v)).replace(/<[^>]*>/g, '');
@@ -304,7 +317,7 @@
       if (!(useText ? body.text : body.url).trim()) { m.textContent = T(useText ? 'Paste the listing text first.' : 'Paste a link first.'); m.className = 'form-msg err'; return; }
       if (!useText && cfg.data.photo && /^https:\/\/\S+\.(jpe?g|png|webp)(\?\S*)?$/i.test(body.url.trim())) return runPhoto(body.url.trim());
       btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg sc-busy';
-      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
+      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); saveLater(); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
       catch (ex) {
         m.textContent = ex.message; m.className = 'form-msg err';
         if (!useText && ex.data && ex.data.link) q('[data-sc-rurl]').value = ex.data.link; // the cleaned link, also when it can't be read
@@ -354,7 +367,7 @@
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');
       const link = e => { if (e.target.name === 'price') st.variant = null; if (e.target.name === 'weight' && st.read) st.readBaseWeight = f.weight.value; if (e.target.name === 'packing') st.packPicked = true; else if (e.target.name === 'material' && !st.packPicked) f.packing.value = defaultPacking(f.material.value); };
-      f.addEventListener('input', e => { link(e); remember(); result(); clearTimeout(timer); timer = setTimeout(setHistory, 1500); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
+      f.addEventListener('input', e => { link(e); remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
       f.addEventListener('change', e => { link(e); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
       result(); bind(); sources();
     }
@@ -482,7 +495,7 @@
       document.body.append(dlg); dlg.showModal();
     }
 
-    draw();
+    draw(); loadShared();
     return { redraw: draw, setData(d) { cfg.data = d; draw(); } };
   }
 
