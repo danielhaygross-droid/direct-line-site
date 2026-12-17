@@ -51,7 +51,7 @@ process.env.GEMINI_API_KEY = 'gem-test-not-real'; process.env.NEXSCOPE_API_KEY =
 const calls = { pack: [], gemini: 0, detail: 0, search: 0, image: '', b64: '', status: 200, page: 0, crop: 0, rank: 0, rankImages: 0, models: [], thumbs: [], urls: [] };
 // What Gemini 'sees': box = where the product is in a screenshot (null = the whole photo), same/order = indexes of the 1688 pictures.
 // keyword = the Chinese word Gemini gives for the kind of product; sameKw = same products among the results of the search with that word.
-const vision = { box: null, same: [], order: [0, 1], fail: false, keyword: '', sameKw: [] };
+const vision = { box: null, same: [], order: [0, 1], fail: false, keyword: '', sameKw: [], brand: '', price: 0, currency: '' };
 const jpegSize = b64 => { const b = Buffer.from(b64, 'base64'); for (let i = 2; i < b.length - 9; i++) if (b[i] === 0xff && (b[i + 1] === 0xc0 || b[i + 1] === 0xc2)) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; return null; };
 // skuId 11: seller weight; 12: official weight wins over weight; 13: only Nexscope's AI guess, so no weight.
 const DETAIL = { offerId: '623456789012', subject: '不锈钢毛巾架', subjectTrans: 'Stainless steel towel bar', skuList: [
@@ -77,7 +77,7 @@ hooks.fetch = async (url, o = {}) => {
   if (u.startsWith('https://generativelanguage.googleapis.com/')) {
     assert.equal(o.headers['x-goog-api-key'], 'gem-test-not-real'); const parts = JSON.parse(o.body).contents[0].parts, t = parts[0].text || '';
     if (t.startsWith('A forwarder')) { calls.pack.push(t); return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ extraKg: 0.4, reason: 'Outer carton and bubble wrap for a long metal bar.' }) }] } }] }); }
-    if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000], keyword: vision.keyword }) }] } }] }); }
+    if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000], keyword: vision.keyword, brand: vision.brand, price: vision.price, currency: vision.currency }) }] } }] }); }
     if (t.startsWith('Picture A') && vision.busy) { vision.busy--; calls.models.push(u.split('/models/')[1].split(':')[0]); return reply(503, { error: { message: 'The model is overloaded. Please try again later.' } }); }
     if (t.startsWith('Picture A')) { calls.models.push(u.split('/models/')[1].split(':')[0]); assert.match(t, /cable versus plugs fixed to the body/, 'rank compares the build, not just the type'); calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(/Products 0 to 0 /.test(t) ? { same: vision.sameKw, order: [0] } : { same: vision.same, order: vision.order }) }] } }] }); }
     calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
@@ -160,6 +160,15 @@ vision.same = [0]; k = { ...calls }; ok(await photo(sup, 'supplier', { image: PN
 vision.box = [100, 200, 600, 700]; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.keyword, '毛巾架', 'the word comes back with the cut'); vision.box = null;
 vision.keyword = ''; k = { ...calls }; ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: true, keyword: '毛巾架' })); assert.equal(calls.search, k.search + 2, 'the word sent back with the cut photo is used');
 for (const bad of ['DROP TABLE x', '毛', 'towel 毛巾', 42, '毛巾架毛巾架毛巾架']) { k = { ...calls }; ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: true, keyword: bad })); assert.equal(calls.search, k.search + 1, 'a bad word is not used: ' + bad); }
+await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run(); // A branded product (Satechi, 18 Dec): copies on 1688 lose the 'Same product' mark; brand and price in the photo come back
+vision.brand = 'Satechi'; vision.price = 528; vision.currency = 'CNY'; vision.same = [0, 1]; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') }));
+assert.deepEqual(r.look, { brand: 'Satechi', price: 528, currency: 'CNY' }, 'brand and photo price come back'); assert.ok(r.matches.every(m => !m.same), 'no copy is called the same product');
+vision.brand = 'stainless'; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.matches.filter(m => m.same).map(m => m.offerId), ['623456789012'], 'the offer named after the brand stays the same product');
+vision.box = [100, 200, 600, 700]; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.look, { brand: 'stainless', price: 528, currency: 'CNY' }, 'the look comes back with the cut'); vision.box = null;
+vision.brand = ''; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: true, look: { brand: 'Satechi', price: 528, currency: 'CNY' } })); assert.ok(r.matches.every(m => !m.same), 'the look sent back with the cut photo is used');
+r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: true, look: { brand: '<b>x</b>', price: -5, currency: 'MOP' } })); assert.deepEqual(r.look, { brand: '' }, 'a bad look from the screen is dropped');
+for (const [brand, price, currency] of [['none', 528, 'MOP'], ['Unknown', 'x', 'CNY'], ['a'.repeat(40), 1e7, 'USD']]) { Object.assign(vision, { brand, price, currency }); r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.look, { brand: '' }, 'bad look: ' + brand); }
+Object.assign(vision, { brand: '', price: 0, currency: '', same: [] });
 vision.keyword = '毛巾架 '; k = { ...calls }; ok(await photo(sup, 'supplier', { image: 'https://img.alicdn.com/imgextra/i1/taobao-item.jpg' })); assert.equal(calls.search, k.search + 1, 'a picture link has no word'); vision.keyword = '';
 // it counts toward the 30 reads a day
 let used = 0; for (let i = 0; i < 40; i++) { const y = await photo(admin, 'admin', { image: PNG.toString('base64') }); if (y.status !== 200) { assert.match(y.data.error, /30 listings/); break; } used++; }
@@ -217,10 +226,28 @@ async function flow(ui, page, tag, lang, w) {
   assert.equal(calls.search, s2 + 1, tag + ': a pasted screenshot is searched'); assert.match(calls.image, /^b64:\/9j\//); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), '', tag + ': nothing pasted as text');
   await ui.waitForSelector('.sc-match:not(.sc-skel)');
   if (lang === 'he') assert.match(await ui.locator('[data-sc-matches]').innerText(), /המוצרים הכי דומים/, tag + ': Hebrew results heading');
+  assert.equal(await ui.locator('.sc-brand, [data-sc-photoprice]').count(), 0, tag + ': no brand note or photo price for an unbranded photo');
   // the AI comparison busy every time: results still show, with a note and the reason
   vision.busy = 3; await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('[data-sc-why]', { timeout: 15000 }); assert.match(await ui.locator('[data-sc-why]').innerText(), /HTTP 503/, tag + ': failed comparison says why'); assert.ok(await ui.locator('.sc-match:not(.sc-skel)').count() > 0, tag + ': results still shown'); vision.busy = 0;
   assert.match(await ui.locator('[data-sc-matches] .sc-empty').innerText(), { en: /^Sorted by sales on 1688/, he: /^ממוין לפי מכירות ב-1688/, zh: /^按1688销量排序/ }[lang], tag + ': the note in the page language');
+  // a branded product: a note that 1688 has copies, and a button that puts the price in the photo into the calculator
+  Object.assign(vision, { brand: 'Satechi', price: 528, currency: 'CNY', same: [0] }); await ui.locator('[data-calc] [name=price]').fill('');
+  await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
+  await ui.waitForSelector('.sc-brand', { timeout: 15000 }); const bn = flat(await ui.locator('.sc-brand').innerText());
+  assert.ok(bn.includes('Satechi') && { en: /look-alike copies/, he: /העתקים דומים/, zh: /仿款/ }[lang].test(bn), tag + ': brand note in the page language: ' + bn);
+  assert.equal(await ui.locator('.sc-match.is-same').count(), 0, tag + ': no copy marked the same product');
+  const pb = ui.locator('[data-sc-photoprice]'); assert.match(flat(await pb.innerText()), /¥528(\.00)? → /, tag + ': the photo price on the button');
+  assert.match(flat(await pb.innerText()), { en: /^Use the price in your photo/, he: /^להשתמש במחיר שבתמונה/, zh: /^使用图片中的价格/ }[lang], tag + ': button in the page language');
+  const want = await pb.getAttribute('data-sc-photoprice'); assert.ok(Number(want) > 50 && Number(want) < 100, tag + ': ¥528 in dollars ' + want);
+  await ui.locator('[data-sc-matches]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-brand.png`) });
+  await pb.click(); assert.equal(await ui.locator('[data-calc] [name=price]').inputValue(), want, tag + ': the photo price goes into the product price');
+  if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no sideways scroll with the brand note');
+  // a brand but no price in the photo: the note, no price button
+  await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run(); // the daily limit, not under test here
+  Object.assign(vision, { price: 0, currency: '' }); await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
+  await ui.waitForSelector('[data-sc-photoprice]', { state: 'detached', timeout: 15000 }); await ui.waitForSelector('.sc-brand', { timeout: 15000 }); assert.ok((await ui.locator('.sc-brand').innerText()).includes('Satechi'), tag + ': brand note without a price');
+  Object.assign(vision, { brand: '', price: 0, currency: '', same: [0] });
 }
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {

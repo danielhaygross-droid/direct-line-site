@@ -123,3 +123,4 @@ details.sc-order[open]>summary{margin-bottom:10px}
 .sc .calc-out .sc-copy:hover{background:rgba(255,255,255,.16)}
 .sc .calc-out .sc-copy.is-done{background:color-mix(in srgb,var(--mint,#2e8b6a) 55%,transparent);border-color:transparent}
 @media (max-width:560px){.sc-table.sc-vartable th:nth-child(2),.sc-table.sc-vartable td:nth-child(2){display:none}.sc-copyrow .btn{flex:1}}
+.sc-brand{margin:0 0 8px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.45;background:color-mix(in srgb,var(--gold,#c9a45c) 14%,transparent);border:1px solid color-mix(in srgb,var(--gold,#c9a45c) 45%,transparent)}.sc-brand b{display:block;margin-bottom:2px}[data-sc-photoprice]{margin:0 0 10px}

@@ -128,13 +128,22 @@ const cleanKeyword = k => (typeof k === 'string' && /^[㐀-鿿]{2,8}$/.test(k.tr
 // mostly the product; keyword = the kind of product in Chinese. Tested 17 Dec on Daniel's iPad stand: a WhatsApp screenshot matched
 // screen protectors, the stand alone matched the stand; and only with the word 平板支架 did 1688 return the stand for the screenshot.
 async function productLook(part) {
-  const g = await geminiJson([{ text: 'This is a photo or a screenshot of a product for sale (it may show a shop page, text, buttons, prices or small thumbnails). Find the one main product being sold, together with anything shown attached to it, and give its bounding box as box_2d = [ymin, xmin, ymax, xmax] on a 0-1000 scale. Also give keyword: the short, common Chinese name (2 to 4 characters) a 1688 seller would use for this kind of product, for example 平板支架 for a tablet stand or 毛巾架 for a towel rack. Name the product being sold, not the item it holds or shows.' }, part],
-    { type: 'OBJECT', properties: { box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } }, keyword: { type: 'STRING' } }, required: ['box_2d', 'keyword'] });
-  const b = g?.box_2d, keyword = cleanKeyword(g?.keyword);
-  if (!Array.isArray(b) || b.length !== 4 || !b.every(v => Number.isInteger(v) && v >= 0 && v <= 1000)) return { box: null, keyword };
+  const g = await geminiJson([{ text: 'This is a photo or a screenshot of a product for sale (it may show a shop page, text, buttons, prices or small thumbnails). Find the one main product being sold, together with anything shown attached to it, and give its bounding box as box_2d = [ymin, xmin, ymax, xmax] on a 0-1000 scale. Also give keyword: the short, common Chinese name (2 to 4 characters) a 1688 seller would use for this kind of product, for example 平板支架 for a tablet stand or 毛巾架 for a towel rack. Name the product being sold, not the item it holds or shows. Give brand: the brand name printed on the product or named in its title, in Latin letters as written (for example Satechi), or an empty string when it has none or you are not sure. Give price and currency: the selling price shown for this product on the page (the main price, not a crossed-out or coupon price), with currency CNY for ¥ or 元 and USD for $, or price 0 and an empty currency when no price is shown.' }, part],
+    { type: 'OBJECT', properties: { box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } }, keyword: { type: 'STRING' }, brand: { type: 'STRING' }, price: { type: 'NUMBER' }, currency: { type: 'STRING' } }, required: ['box_2d', 'keyword', 'brand', 'price', 'currency'] });
+  const b = g?.box_2d, keyword = cleanKeyword(g?.keyword), look = cleanLook(g);
+  if (!Array.isArray(b) || b.length !== 4 || !b.every(v => Number.isInteger(v) && v >= 0 && v <= 1000)) return { box: null, keyword, look };
   const [y0, x0, y1, x1] = b, h = y1 - y0, w = x1 - x0;
-  return { box: h >= 80 && w >= 80 && h * w < 0.7 * 1e6 ? b : null, keyword }; // tiny boxes are noise; over 70% of the photo is not worth a crop
+  return { box: h >= 80 && w >= 80 && h * w < 0.7 * 1e6 ? b : null, keyword, look }; // tiny boxes are noise; over 70% of the photo is not worth a crop
 }
+// Brand and price read from the photo (Satechi hub, 18 Dec: 1688 only had ¥37 copies, Ye priced the real one at ¥528 on Tmall).
+// The screen sends it back with the cropped photo, so it is checked again here.
+const cleanBrand = v => (typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9 &.'+-]{1,29}$/.test(v.trim()) && !/^(none|unknown|n\/?a|generic|no brand)$/i.test(v.trim()) ? v.trim() : '');
+function cleanLook(g) {
+  const brand = cleanBrand(g?.brand), cur = ['CNY', 'USD'].includes(g?.currency) ? g.currency : '', price = cur && Number.isFinite(g?.price) && g.price > 0 && g.price < 1e6 ? Math.round(g.price * 100) / 100 : 0;
+  return { brand, ...(price ? { price, currency: cur } : {}) };
+}
+// A branded product is the same item only when the 1688 title names that brand: same-looking offers without it are copies.
+const namesBrand = (title, brand) => !brand || title.toLowerCase().includes(brand.toLowerCase());
 const toMatches = r => (r.ok ? r.data.products || [] : []).filter(p => /^\d{6,20}$/.test(String(p.offerId))).slice(0, PHOTO_MATCHES).map(p => ({
   offerId: String(p.offerId), title: String(p.title || '').replace(/\s+/g, ' ').trim().slice(0, 160), price: n(p.consignPrice) ?? n(p.price),
   image: /^https:\/\//.test(String(p.imageUrl || '')) ? String(p.imageUrl) : /^\/\//.test(String(p.imageUrl || '')) ? 'https:' + p.imageUrl : '', sales: Number(p.salesQuantity) || 0,
@@ -157,26 +166,27 @@ async function rankMatches(part, matches) {
 // Photo -> the closest 1688 products. image: a data: URL / plain base64 (the screen shrinks the photo first) or an https image link.
 // A photo that is mostly not the product comes back as { crop, keyword } once: the screen cuts it out and sends it again with
 // cropped: true and the keyword. When Gemini finds no same product in the 20, 1688 is asked once more with the keyword (10 credits).
-export async function photoSearch(image, { cropped = false, keyword = '' } = {}) {
+export async function photoSearch(image, { cropped = false, keyword = '', look: lk = null } = {}) {
   const raw = String(image || '').trim(), body = { pageSize: PHOTO_MATCHES };
-  let part = null, kw = cleanKeyword(keyword);
+  let part = null, kw = cleanKeyword(keyword), look = cleanLook(lk);
   if (/^https:\/\/\S+$/i.test(raw) && raw.length <= 2000) body.imageUrl = raw;
   else {
     const b64 = raw.replace(/^data:image\/(png|jpe?g|webp|gif);base64,/i, '');
     if (!b64 || b64.length > MAX_PHOTO_B64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return { ok: false, error: 'Choose a photo (JPG, PNG or WEBP) or paste an image link that starts with https://' };
     body.imageBase64 = b64; part = b64Part(b64);
   }
-  if (part && !cropped) { const look = await productLook(part); kw = look.keyword; if (look.box) return { ok: true, crop: look.box, keyword: kw }; }
+  if (part && !cropped) { const l = await productLook(part); kw = l.keyword; look = l.look; if (l.box) return { ok: true, crop: l.box, keyword: kw, look }; }
   const r = await call('imageSearch', body);
   if (!r.ok) return r;
   const all = toMatches(r);
   if (!all.length) return { ok: false, error: NEXSCOPE_MSG.none };
   if (!part && body.imageUrl && process.env.GEMINI_API_KEY) part = await picturePart(raw); // a Taobao/1688 picture link (alicdn only)
-  let ranked = part && process.env.GEMINI_API_KEY ? await rankMatches(part, all) : null;
+  const branded = r => r && r.map(m => (m.same && !namesBrand(m.title, look.brand) ? { ...m, same: false } : m));
+  let ranked = branded(part && process.env.GEMINI_API_KEY ? await rankMatches(part, all) : null);
   if (ranked && kw && !ranked.some(m => m.same)) {
     const more = toMatches(await call('imageSearch', { ...body, keyword: kw })).filter(m => !all.some(a => a.offerId === m.offerId));
-    const rk = more.length ? await rankMatches(part, more) : null;
+    const rk = branded(more.length ? await rankMatches(part, more) : null);
     if (rk && rk.some(m => m.same)) ranked = [...rk.filter(m => m.same), ...ranked, ...rk.filter(m => !m.same)];
   }
-  return ranked ? { ok: true, ranked: true, matches: ranked.slice(0, PHOTO_SHOWN) } : { ok: true, matches: all, ...(part && process.env.GEMINI_API_KEY ? { unranked: geminiJson.why || 'unknown' } : {}) };
+  return ranked ? { ok: true, ranked: true, look, matches: ranked.slice(0, PHOTO_SHOWN) } : { ok: true, look, matches: all, ...(part && process.env.GEMINI_API_KEY ? { unranked: geminiJson.why || 'unknown' } : {}) };
 }

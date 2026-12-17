@@ -334,9 +334,12 @@
         // A clear 'busy' card with the photo being searched, and empty cards where the results will come (Erwin, 17 Dec 2026).
         box.innerHTML = `<div class="sc-searching" role="status"><img src="${esc(img)}" alt="" referrerpolicy="no-referrer"><div class="form-msg sc-busy"><span><b>${T('Looking for the product…')}</b><small>${T('Comparing your photo with products on 1688.')}</small></span></div></div><ul class="sc-mgrid" aria-hidden="true">${'<li class="sc-match sc-skel"></li>'.repeat(6)}</ul>`;
         let r = await api('/photo', 'POST', { image: img });
-        if (r.crop) r = await api('/photo', 'POST', { image: await cropPhoto(img, r.crop), cropped: true, keyword: r.keyword });
-        const cny = Number((opts().fx || {}).CNY) || 0.138;
-        box.innerHTML = `<p class="sc-empty">${r.unranked ? `${T('Sorted by sales on 1688: the AI photo comparison failed, so these may not match. Try again in a minute.')} <small data-sc-why>(${esc(r.unranked)})</small>` : T('Closest products on 1688. Press Use on the right one.')}</p><ul class="sc-mgrid">${r.matches.map(p => `<li class="sc-match${p.same ? ' is-same' : ''}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sc-noimg"></span>'}${p.same ? `<span class="sc-same">${T('Same product')}</span>` : ''}<p class="sc-mtitle" dir="auto" data-no-i18n>${esc(p.title)}</p><p dir="ltr"><b>${p.price != null ? `${esc('¥' + num2(p.price))} → ${M(round2(p.price * cny))}` : '—'}</b>${p.sales ? `<small class="sc-sold"><span>${T('Sold')}</span> ${esc(p.sales)}</small>` : ''}</p><button type="button" class="btn btn-sm" data-sc-match="${esc(p.offerId)}">${T('Use')}</button></li>`).join('')}</ul>`;
+        if (r.crop) r = await api('/photo', 'POST', { image: await cropPhoto(img, r.crop), cropped: true, keyword: r.keyword, look: r.look });
+        const cny = Number((opts().fx || {}).CNY) || 0.138, lk = r.look || {}, usd = lk.price ? round2(lk.currency === 'CNY' ? lk.price * cny : lk.price) : 0;
+        // A branded product (Satechi, 18 Dec): 1688 has copies at a fraction of the price, so say so and offer the price in the photo.
+        const note = (lk.brand && !r.matches.some(p => p.same) ? `<p class="sc-brand" role="note"><b>${T('Branded product:')} <span data-no-i18n>${esc(lk.brand)}</span></b> ${T('1688 only shows look-alike copies, so their price is much lower than the real one.')}</p>` : '')
+          + (usd ? `<button type="button" class="btn btn-sm" data-sc-photoprice="${usd}">${T('Use the price in your photo')} <span dir="ltr" data-no-i18n>${lk.currency === 'CNY' ? esc('¥' + num2(lk.price)) + ' → ' : ''}${M(usd)}</span></button>` : '');
+        box.innerHTML = `${note}<p class="sc-empty">${r.unranked ? `${T('Sorted by sales on 1688: the AI photo comparison failed, so these may not match. Try again in a minute.')} <small data-sc-why>(${esc(r.unranked)})</small>` : T('Closest products on 1688. Press Use on the right one.')}</p><ul class="sc-mgrid">${r.matches.map(p => `<li class="sc-match${p.same ? ' is-same' : ''}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sc-noimg"></span>'}${p.same ? `<span class="sc-same">${T('Same product')}</span>` : ''}<p class="sc-mtitle" dir="auto" data-no-i18n>${esc(p.title)}</p><p dir="ltr"><b>${p.price != null ? `${esc('¥' + num2(p.price))} → ${M(round2(p.price * cny))}` : '—'}</b>${p.sales ? `<small class="sc-sold"><span>${T('Sold')}</span> ${esc(p.sales)}</small>` : ''}</p><button type="button" class="btn btn-sm" data-sc-match="${esc(p.offerId)}">${T('Use')}</button></li>`).join('')}</ul>`;
         m.textContent = ''; m.className = 'form-msg';
       } catch (ex) { box.innerHTML = ''; m.textContent = ex.message; m.className = 'form-msg err'; }
       ctl.forEach(b => { b.disabled = false; });
@@ -366,6 +369,8 @@
         if (!el.dataset.scPaste) { el.dataset.scPaste = '1'; document.addEventListener('paste', onPaste); }
       }
       q('[data-sc-matches]').addEventListener('click', e => {
+        const pp = e.target.closest('[data-sc-photoprice]'), f = q('[data-calc]');
+        if (pp) { st.variant = null; f.price.value = pp.dataset.scPhotoprice; f.price.dispatchEvent(new Event('change', { bubbles: true })); return; }
         const b = e.target.closest('[data-sc-match]'); if (!b) return;
         el.querySelectorAll('.sc-match.is-on').forEach(x => x.classList.remove('is-on')); b.closest('.sc-match').classList.add('is-on');
         q('[data-sc-rurl]').value = `https://detail.1688.com/offer/${b.dataset.scMatch}.html`; runRead(false);
