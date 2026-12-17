@@ -71,14 +71,14 @@ hooks.fetch = async (url, o = {}) => {
     if (calls.status !== 200) return reply(calls.status, {});
     const b = JSON.parse(o.body);
     if (u.endsWith('/productDetail')) { calls.detail++; assert.equal(typeof b.offerId, 'string', 'offerId sent as a string'); return reply(200, { code: 0, data: { ...DETAIL, offerId: b.offerId } }); }
-    if (u.endsWith('/imageSearch')) { calls.search++; calls.image = b.imageBase64 ? 'b64:' + b.imageBase64.slice(0, 12) : 'url:' + b.imageUrl; calls.b64 = b.imageBase64 || ''; assert.equal(b.pageSize, 20, '20 results for the same 10 credits'); if (b.keyword) { calls.keyword = b.keyword; return reply(200, { code: 0, data: { products: MATCHES_KW } }); } return reply(200, { code: 0, data: { products: MATCHES } }); }
+    if (u.endsWith('/imageSearch')) { if (vision.slow) await new Promise(r => setTimeout(r, 1500)); calls.search++; calls.image = b.imageBase64 ? 'b64:' + b.imageBase64.slice(0, 12) : 'url:' + b.imageUrl; calls.b64 = b.imageBase64 || ''; assert.equal(b.pageSize, 20, '20 results for the same 10 credits'); if (b.keyword) { calls.keyword = b.keyword; return reply(200, { code: 0, data: { products: MATCHES_KW } }); } return reply(200, { code: 0, data: { products: MATCHES } }); }
   }
   if (/^https:\/\/(cbu01|img)\.alicdn\.com\//.test(u)) { calls.thumbs.push(u); return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } }); }
   if (u.startsWith('https://generativelanguage.googleapis.com/')) {
     assert.equal(o.headers['x-goog-api-key'], 'gem-test-not-real'); const parts = JSON.parse(o.body).contents[0].parts, t = parts[0].text || '';
     if (t.startsWith('A forwarder')) { calls.pack.push(t); return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ extraKg: 0.4, reason: 'Outer carton and bubble wrap for a long metal bar.' }) }] } }] }); }
     if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000], keyword: vision.keyword }) }] } }] }); }
-    if (t.startsWith('Picture A')) { calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(/Products 0 to 0 /.test(t) ? { same: vision.sameKw, order: [0] } : { same: vision.same, order: vision.order }) }] } }] }); }
+    if (t.startsWith('Picture A')) { assert.match(t, /cable versus plugs fixed to the body/, 'rank compares the build, not just the type'); calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(/Products 0 to 0 /.test(t) ? { same: vision.sameKw, order: [0] } : { same: vision.same, order: vision.order }) }] } }] }); }
     calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
   if (u.startsWith('https://open.er-api.com/')) return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } });
   if (u.startsWith('https://detail.1688.com/')) { calls.page++; return new Response('<html><title>captcha</title></html>', { status: 200, headers: { 'content-type': 'text/html' } }); }
@@ -200,9 +200,13 @@ async function flow(ui, page, tag, lang, w) {
   // an image link in the link box searches by photo too
   const s1 = calls.search; await ui.locator('[data-sc-rurl]').fill('https://example-shop.com/p/towel.jpg?w=800'); await ui.locator('[data-sc-read]').click();
   await ui.waitForFunction(n => document.querySelectorAll('.sc-match').length === n, 3); assert.equal(calls.search, s1 + 1); assert.equal(calls.image, 'url:https://example-shop.com/p/towel.jpg?w=800');
-  // a screenshot pasted into the link box searches by photo
-  const s2 = calls.search; await ui.locator('[data-sc-rurl]').fill('');
-  await ui.locator('[data-sc-rurl]').evaluate((el, b64) => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
+  // a copied photo pasted anywhere on the page (Ctrl+V, nothing focused) searches by photo, with a clear busy card
+  assert.ok(await ui.locator('[data-sc-pastephoto]').isVisible(), tag + ': Paste photo button');
+  const s2 = calls.search; await ui.locator('[data-sc-rurl]').fill(''); vision.slow = true;
+  await ui.evaluate(b64 => { document.activeElement && document.activeElement.blur(); const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
+  await ui.waitForSelector('.sc-searching .sc-busy', { timeout: 3000 }); assert.equal(await ui.locator('.sc-searching img').count(), 1, tag + ': the pasted photo is shown while searching'); assert.equal(await ui.locator('.sc-skel').count(), 6, tag + ': empty cards where results come');
+  assert.equal(await ui.locator('[data-sc-photo]').isDisabled(), true, tag + ': buttons wait'); assert.ok(flat(await ui.locator('.sc-searching').innerText()).length > 10, tag + ': busy text');
+  await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-searching.png`) }); vision.slow = false;
   for (let i = 0; i < 80 && calls.search === s2; i++) await ui.waitForTimeout(100);
   assert.equal(calls.search, s2 + 1, tag + ': a pasted screenshot is searched'); assert.match(calls.image, /^b64:\/9j\//); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), '', tag + ': nothing pasted as text');
   await ui.waitForSelector('.sc-match');

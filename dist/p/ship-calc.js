@@ -96,7 +96,7 @@
           <h4>${T('Read a product listing')}</h4>
           <p class="sc-empty">${T('Paste a product link from any shop (AliExpress, Alibaba, Taobao, 1688, Amazon, Temu, Shein, Etsy, eBay...). The calculator fills in only what the listing says and estimates the rest.')}</p>
           <div class="sc-readrow"><input type="url" name="rurl" data-sc-rurl inputmode="url" autocomplete="off" maxlength="4000" placeholder="https://www.aliexpress.com/item/..." aria-label="${esc(T('Product link'))}"><button type="button" class="btn btn-primary" data-sc-read>${T('Read')}</button></div>
-          ${cfg.data.photo ? `<div class="sc-photorow"><label class="btn sc-photobtn"><input type="file" accept="image/*" data-sc-photo class="sc-file"><span>${T('Find by photo')}</span></label><span class="sc-empty">${T('Finds the same product on 1688 with its real weight and price. A screenshot works too: paste it in the link box.')}</span></div>` : ''}
+          ${cfg.data.photo ? `<div class="sc-photorow"><label class="btn sc-photobtn"><input type="file" accept="image/*" data-sc-photo class="sc-file"><span>${T('Find by photo')}</span></label>${navigator.clipboard && navigator.clipboard.read ? `<button type="button" class="btn" data-sc-pastephoto>${T('Paste photo')}</button>` : ''}<span class="sc-empty">${T('Finds the same product on 1688 with its real weight and price. Copied a photo or a screenshot? Press Paste photo, or Ctrl+V anywhere here.')}</span></div>` : ''}
           <button type="button" class="sc-linkbtn" data-sc-rtoggle aria-expanded="false">${T('Paste the listing text instead')}</button>
           <div class="sc-rtext" data-sc-rtext hidden><textarea name="rtext" rows="5" maxlength="30000" data-sc-rtextarea placeholder="${esc(T('Paste the product page text here: title, price, size, weight, packaging'))}" aria-label="${esc(T('Listing text'))}"></textarea><button type="button" class="btn btn-primary" data-sc-readtext>${T('Read the text')}</button></div>
           <p class="form-msg" data-sc-rmsg role="status"></p>
@@ -303,7 +303,7 @@
       const body = useText ? { text: q('[data-sc-rtextarea]').value } : { url: q('[data-sc-rurl]').value };
       if (!(useText ? body.text : body.url).trim()) { m.textContent = T(useText ? 'Paste the listing text first.' : 'Paste a link first.'); m.className = 'form-msg err'; return; }
       if (!useText && cfg.data.photo && /^https:\/\/\S+\.(jpe?g|png|webp)(\?\S*)?$/i.test(body.url.trim())) return runPhoto(body.url.trim());
-      btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg';
+      btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg sc-busy';
       try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
       catch (ex) {
         m.textContent = ex.message; m.className = 'form-msg err';
@@ -327,17 +327,32 @@
       return toJpeg(img, sx, sy, sw, sh, 1);
     }
     async function runPhoto(image) {
-      const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), ctl = el.querySelectorAll('[data-sc-read],[data-sc-photo]');
-      ctl.forEach(b => { b.disabled = true; }); box.innerHTML = ''; m.textContent = T('Looking for the product…'); m.className = 'form-msg';
+      const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), ctl = el.querySelectorAll('[data-sc-read],[data-sc-photo],[data-sc-pastephoto]');
+      ctl.forEach(b => { b.disabled = true; }); box.innerHTML = ''; m.textContent = ''; m.className = 'form-msg';
       try {
         let img; try { img = typeof image === 'string' ? image : await shrinkPhoto(image); } catch (e) { throw new Error(T('Could not open this photo. Try another one.')); }
+        // A clear 'busy' card with the photo being searched, and empty cards where the results will come (Erwin, 17 Dec 2026).
+        box.innerHTML = `<div class="sc-searching" role="status"><img src="${esc(img)}" alt="" referrerpolicy="no-referrer"><div class="form-msg sc-busy"><span><b>${T('Looking for the product…')}</b><small>${T('Comparing your photo with products on 1688.')}</small></span></div></div><ul class="sc-mgrid" aria-hidden="true">${'<li class="sc-match sc-skel"></li>'.repeat(6)}</ul>`;
         let r = await api('/photo', 'POST', { image: img });
         if (r.crop) r = await api('/photo', 'POST', { image: await cropPhoto(img, r.crop), cropped: true, keyword: r.keyword });
         const cny = Number((opts().fx || {}).CNY) || 0.138;
         box.innerHTML = `<p class="sc-empty">${T('Closest products on 1688. Press Use on the right one.')}</p><ul class="sc-mgrid">${r.matches.map(p => `<li class="sc-match${p.same ? ' is-same' : ''}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sc-noimg"></span>'}${p.same ? `<span class="sc-same">${T('Same product')}</span>` : ''}<p class="sc-mtitle" dir="auto" data-no-i18n>${esc(p.title)}</p><p dir="ltr"><b>${p.price != null ? `${esc('¥' + num2(p.price))} → ${M(round2(p.price * cny))}` : '—'}</b>${p.sales ? `<small class="sc-sold"><span>${T('Sold')}</span> ${esc(p.sales)}</small>` : ''}</p><button type="button" class="btn btn-sm" data-sc-match="${esc(p.offerId)}">${T('Use')}</button></li>`).join('')}</ul>`;
         m.textContent = ''; m.className = 'form-msg';
-      } catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
+      } catch (ex) { box.innerHTML = ''; m.textContent = ex.message; m.className = 'form-msg err'; }
       ctl.forEach(b => { b.disabled = false; });
+    }
+    // A copied photo: Ctrl+V anywhere on the page while the calculator shows, or the Paste photo button (phones).
+    const clipImage = e => [...((e.clipboardData || {}).files || [])].find(x => /^image\//.test(x.type));
+    function onPaste(e) {
+      if (!el.isConnected) return document.removeEventListener('paste', onPaste);
+      const f = el.offsetParent !== null && el.querySelector('[data-sc-photo]') && clipImage(e); if (f) { e.preventDefault(); runPhoto(f); }
+    }
+    async function pastePhoto() {
+      const m = el.querySelector('[data-sc-rmsg]');
+      try {
+        for (const it of await navigator.clipboard.read()) { const t = it.types.find(x => /^image\//.test(x)); if (t) return runPhoto(new File([await it.getType(t)], 'pasted', { type: t })); }
+        throw 0;
+      } catch (e) { m.textContent = T('No copied photo found. Copy a photo or a screenshot first, then press Paste photo.'); m.className = 'form-msg err'; }
     }
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');
@@ -353,8 +368,8 @@
       q('[data-sc-readtext]').addEventListener('click', () => runRead(true));
       if (q('[data-sc-photo]')) {
         q('[data-sc-photo]').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) runPhoto(f); });
-        // A screenshot from WhatsApp or a shop page can be pasted straight into the link box.
-        q('[data-sc-rurl]').addEventListener('paste', e => { const f = [...(e.clipboardData || {}).files || []].find(x => /^image\//.test(x.type)); if (f) { e.preventDefault(); runPhoto(f); } });
+        if (q('[data-sc-pastephoto]')) q('[data-sc-pastephoto]').addEventListener('click', pastePhoto);
+        if (!el.dataset.scPaste) { el.dataset.scPaste = '1'; document.addEventListener('paste', onPaste); }
       }
       q('[data-sc-matches]').addEventListener('click', e => {
         const b = e.target.closest('[data-sc-match]'); if (!b) return;
