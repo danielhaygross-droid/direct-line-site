@@ -167,6 +167,7 @@ ok(await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012
 process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
 
 // ---------- screens ----------
+const BUSY = { en: 'Comparing your photo with products on 1688.', he: 'משווה את התמונה שלכם למוצרים ב-1688.', zh: '正在把你的图片和1688上的商品对比。' }, NOCLIP = { en: /No copied photo found/, he: /לא נמצאה תמונה מועתקת/, zh: /没有找到已复制的图片/ };
 const PACK = { en: 'packaging, estimated by AI', he: 'אריזה, הערכה של AI', zh: '包装，AI估算' }, FROM = { en: 'from 1688', he: 'מ-1688', zh: '来自1688' }, SAME = { en: 'Same product', he: 'אותו מוצר', zh: '同款' };
 async function flow(ui, page, tag, lang, w) {
   assert.equal(await ui.locator('[data-sc-photo]').count(), 1, tag + ': photo button shown');
@@ -205,11 +206,18 @@ async function flow(ui, page, tag, lang, w) {
   const s2 = calls.search; await ui.locator('[data-sc-rurl]').fill(''); vision.slow = true;
   await ui.evaluate(b64 => { document.activeElement && document.activeElement.blur(); const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('.sc-searching .sc-busy', { timeout: 3000 }); assert.equal(await ui.locator('.sc-searching img').count(), 1, tag + ': the pasted photo is shown while searching'); assert.equal(await ui.locator('.sc-skel').count(), 6, tag + ': empty cards where results come');
-  assert.equal(await ui.locator('[data-sc-photo]').isDisabled(), true, tag + ': buttons wait'); assert.ok(flat(await ui.locator('.sc-searching').innerText()).length > 10, tag + ': busy text');
+  assert.equal(await ui.locator('[data-sc-photo]').isDisabled(), true, tag + ': buttons wait'); assert.ok(flat(await ui.locator('.sc-searching').innerText()).includes(BUSY[lang]), tag + ': busy text in the page language');
   await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-searching.png`) }); vision.slow = false;
   for (let i = 0; i < 80 && calls.search === s2; i++) await ui.waitForTimeout(100);
   assert.equal(calls.search, s2 + 1, tag + ': a pasted screenshot is searched'); assert.match(calls.image, /^b64:\/9j\//); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), '', tag + ': nothing pasted as text');
   await ui.waitForSelector('.sc-match');
+  // the Paste photo button (phones): reads the clipboard; no photo copied -> a clear message, no search
+  const setClip = withImage => ui.evaluate(([b64, img]) => { navigator.clipboard.read = async () => img ? [{ types: ['text/plain', 'image/png'], getType: async () => new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/png' }) }] : [{ types: ['text/plain'], getType: async () => new Blob(['hi']) }]; }, [PNG.toString('base64'), withImage]);
+  const s3 = calls.search; await setClip(false); await ui.locator('[data-sc-pastephoto]').click(); await ui.waitForTimeout(300);
+  assert.equal(calls.search, s3, tag + ': nothing copied: no search'); assert.match(await ui.locator('[data-sc-rmsg]').innerText(), NOCLIP[lang], tag + ': nothing copied: says so');
+  await setClip(true); await ui.locator('[data-sc-pastephoto]').click();
+  for (let i = 0; i < 80 && calls.search === s3; i++) await ui.waitForTimeout(100);
+  assert.equal(calls.search, s3 + 1, tag + ': Paste photo searches the copied photo'); assert.match(calls.image, /^b64:\/9j\//); await ui.waitForSelector('.sc-match');
 }
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
