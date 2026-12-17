@@ -48,7 +48,7 @@ const flat = s => s.replace(/\s+/g, ' ');
 
 // ---------- stubs ----------
 process.env.GEMINI_API_KEY = 'gem-test-not-real'; process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
-const calls = { pack: [], gemini: 0, detail: 0, search: 0, image: '', b64: '', status: 200, page: 0, crop: 0, rank: 0, rankImages: 0, thumbs: [], urls: [] };
+const calls = { pack: [], gemini: 0, detail: 0, search: 0, image: '', b64: '', status: 200, page: 0, crop: 0, rank: 0, rankImages: 0, models: [], thumbs: [], urls: [] };
 // What Gemini 'sees': box = where the product is in a screenshot (null = the whole photo), same/order = indexes of the 1688 pictures.
 // keyword = the Chinese word Gemini gives for the kind of product; sameKw = same products among the results of the search with that word.
 const vision = { box: null, same: [], order: [0, 1], fail: false, keyword: '', sameKw: [] };
@@ -78,7 +78,8 @@ hooks.fetch = async (url, o = {}) => {
     assert.equal(o.headers['x-goog-api-key'], 'gem-test-not-real'); const parts = JSON.parse(o.body).contents[0].parts, t = parts[0].text || '';
     if (t.startsWith('A forwarder')) { calls.pack.push(t); return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ extraKg: 0.4, reason: 'Outer carton and bubble wrap for a long metal bar.' }) }] } }] }); }
     if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000], keyword: vision.keyword }) }] } }] }); }
-    if (t.startsWith('Picture A')) { assert.match(t, /cable versus plugs fixed to the body/, 'rank compares the build, not just the type'); calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(/Products 0 to 0 /.test(t) ? { same: vision.sameKw, order: [0] } : { same: vision.same, order: vision.order }) }] } }] }); }
+    if (t.startsWith('Picture A') && vision.busy) { vision.busy--; calls.models.push(u.split('/models/')[1].split(':')[0]); return reply(503, { error: { message: 'The model is overloaded. Please try again later.' } }); }
+    if (t.startsWith('Picture A')) { calls.models.push(u.split('/models/')[1].split(':')[0]); assert.match(t, /cable versus plugs fixed to the body/, 'rank compares the build, not just the type'); calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(/Products 0 to 0 /.test(t) ? { same: vision.sameKw, order: [0] } : { same: vision.same, order: vision.order }) }] } }] }); }
     calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
   if (u.startsWith('https://open.er-api.com/')) return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } });
   if (u.startsWith('https://detail.1688.com/')) { calls.page++; return new Response('<html><title>captcha</title></html>', { status: 200, headers: { 'content-type': 'text/html' } }); }
@@ -140,7 +141,10 @@ r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: tr
 for (const box of [[0, 0, 50, 50], [-5, 0, 500, 500], [0, 0, 1200, 500], [1, 2, 3], 'x', [0, 0, 950, 950]]) { vision.box = box; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.crop, undefined, 'no cut for ' + JSON.stringify(box)); assert.equal(r.matches.length, 3); }
 vision.box = null; vision.same = [99, -1, 'x', 0]; vision.order = [7, 'y'];
 r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.matches.map(m => [m.offerId, m.same]), [['623456789012', true], ['723456789012', false], ['823456789012', false]], 'bad numbers from Gemini are dropped');
-vision.fail = true; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.ranked, undefined); assert.deepEqual(r.matches.map(m => m.offerId), ['623456789012', '723456789012', '823456789012'], 'Gemini down: 1688 order'); vision.fail = false;
+vision.fail = true; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.ranked, undefined); assert.match(r.unranked, /^HTTP 500/, 'Gemini down: the reason comes back'); assert.deepEqual(r.matches.map(m => m.offerId), ['623456789012', '723456789012', '823456789012'], 'Gemini down: 1688 order'); vision.fail = false;
+// Gemini busy (HTTP 503, seen live 17 Dec): tried again, then on the backup model; still ranked
+for (const [busy, last] of [[1, 'gemini-3.5-flash-lite'], [2, 'gemini-flash-latest']]) { vision.busy = busy; calls.models = []; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.ranked, true, `busy ${busy}x: still ranked`); assert.equal(calls.models.at(-1), last, `busy ${busy}x: answered by ${last}`); assert.equal(r.unranked, undefined); }
+vision.busy = 3; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.ranked, undefined); assert.match(r.unranked, /^HTTP 503: The model is overloaded/, 'busy every time: says why'); vision.busy = 0;
 delete process.env.GEMINI_API_KEY; k = { ...calls }; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') }));
 assert.equal(calls.crop + calls.rank, k.crop + k.rank, 'no Gemini key: no Gemini call'); assert.equal(r.matches.length, 3); process.env.GEMINI_API_KEY = 'gem-test-not-real';
 vision.same = [0]; vision.order = [1, 0]; r = ok(await photo(sup, 'supplier', { image: 'https://img.alicdn.com/imgextra/i1/taobao-item.jpg' }));
@@ -212,6 +216,11 @@ async function flow(ui, page, tag, lang, w) {
   for (let i = 0; i < 80 && calls.search === s2; i++) await ui.waitForTimeout(100);
   assert.equal(calls.search, s2 + 1, tag + ': a pasted screenshot is searched'); assert.match(calls.image, /^b64:\/9j\//); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), '', tag + ': nothing pasted as text');
   await ui.waitForSelector('.sc-match:not(.sc-skel)');
+  if (lang === 'he') assert.match(await ui.locator('[data-sc-matches]').innerText(), /המוצרים הכי דומים/, tag + ': Hebrew results heading');
+  // the AI comparison busy every time: results still show, with a note and the reason
+  vision.busy = 3; await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
+  await ui.waitForSelector('[data-sc-why]', { timeout: 15000 }); assert.match(await ui.locator('[data-sc-why]').innerText(), /HTTP 503/, tag + ': failed comparison says why'); assert.ok(await ui.locator('.sc-match:not(.sc-skel)').count() > 0, tag + ': results still shown'); vision.busy = 0;
+  if (lang !== 'en') assert.ok(!/Sorted by sales/.test(await ui.locator('[data-sc-matches] .sc-empty').innerText()), tag + ': the note is translated');
 }
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
@@ -219,7 +228,7 @@ try {
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
     await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
     await flow(ui, page, tag, lang, w);
-    if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('[data-sc-drop] b').innerText()) && /המוצרים הכי דומים/.test(await ui.locator('[data-sc-matches]').innerText()), tag + ': Hebrew');
+    if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('[data-sc-drop] b').innerText()), tag + ': Hebrew');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }
   for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
