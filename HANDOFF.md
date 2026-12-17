@@ -10,6 +10,8 @@ Last updated: 17 Dec 2026 — Ada's Chinese "can't cancel" reasons now reach cli
 
 ## 0. Standing rules — read first (every session, before you touch anything)
 These are the rules sessions keep missing. Fuller detail is in `CLAUDE.md` and the sections below; this is the short list to internalise.
+- **Agenda first (Erwin, 17 Dec 2026):** the first reply of every new or resumed session, and the reply after each finished task, is the agenda: ✅ done items with the details of the work done, then the not-done tasks with the details of the work you will do (from the newest `../reports/eod-notes-*.md` and section 6).
+- **The end-of-day report is made late, usually after midnight:** date the report and its notes file by the workday that just ended (a report built at 03:00 on 17 Dec is the 16 Dec report), and start the new day's notes after it.
 - **Continue from the docs.** Read this file + (on Erwin's computer) `../CONTINUE_HERE.md`; don't re-ask what is already decided.
 - **QA on the LIVE site in a real browser** (Claude in Chrome, signed in for `?as=` preview), not only headless seeded checks — they miss real bugs and design issues (Erwin, firm).
 - **A check must assert the visible result** (the actual text / label / position / state), never just "the page opened" — a check that can't fail on the real bug is worthless.
