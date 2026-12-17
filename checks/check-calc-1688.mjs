@@ -174,7 +174,7 @@ async function flow(ui, page, tag, lang, w) {
   await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-photo-button.png`) });
   vision.box = [250, 250, 750, 750]; vision.same = []; vision.keyword = '毛巾架'; vision.sameKw = [0]; const k = { ...calls }; calls.keyword = '';
   await ui.locator('[data-sc-photo]').setInputFiles({ name: 'towel.png', mimeType: 'image/png', buffer: PNG });
-  await ui.waitForSelector('.sc-match', { timeout: 8000 }).catch(async () => { throw new Error(tag + ': no matches: ' + await ui.locator('[data-sc-rmsg]').innerText()); });
+  await ui.waitForSelector('.sc-match:not(.sc-skel)', { timeout: 8000 }).catch(async () => { throw new Error(tag + ': no matches: ' + await ui.locator('[data-sc-rmsg]').innerText()); });
   assert.match(calls.image, /^b64:\/9j\//, tag + ': the photo is sent shrunk as a JPEG');
   assert.equal(calls.crop, k.crop + 1, tag + ': Gemini found the product'); assert.equal(calls.search, k.search + 2, tag + ': 1688 asked again with the word'); assert.equal(calls.keyword, '毛巾架', tag + ': the screen sends the word with the cut photo');
   const sz = jpegSize(calls.b64); assert.ok(sz && sz[0] >= 8 && sz[0] <= 10 && sz[1] >= 8 && sz[1] <= 10, tag + ': only the product part (16 px photo, half of it + margin) is searched ' + sz); vision.box = null; vision.keyword = ''; vision.same = [0]; vision.sameKw = [];
@@ -200,7 +200,7 @@ async function flow(ui, page, tag, lang, w) {
   await ui.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });
   // an image link in the link box searches by photo too
   const s1 = calls.search; await ui.locator('[data-sc-rurl]').fill('https://example-shop.com/p/towel.jpg?w=800'); await ui.locator('[data-sc-read]').click();
-  await ui.waitForFunction(n => document.querySelectorAll('.sc-match').length === n, 3); assert.equal(calls.search, s1 + 1); assert.equal(calls.image, 'url:https://example-shop.com/p/towel.jpg?w=800');
+  await ui.waitForFunction(n => document.querySelectorAll('.sc-match:not(.sc-skel)').length === n, 3); assert.equal(calls.search, s1 + 1); assert.equal(calls.image, 'url:https://example-shop.com/p/towel.jpg?w=800');
   // a copied photo pasted anywhere on the page (Ctrl+V, nothing focused) searches by photo, with a clear busy card
   assert.ok(await ui.locator('[data-sc-pastephoto]').isVisible(), tag + ': Paste photo button');
   const s2 = calls.search; await ui.locator('[data-sc-rurl]').fill(''); vision.slow = true;
@@ -210,14 +210,14 @@ async function flow(ui, page, tag, lang, w) {
   await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-searching.png`) }); vision.slow = false;
   for (let i = 0; i < 80 && calls.search === s2; i++) await ui.waitForTimeout(100);
   assert.equal(calls.search, s2 + 1, tag + ': a pasted screenshot is searched'); assert.match(calls.image, /^b64:\/9j\//); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), '', tag + ': nothing pasted as text');
-  await ui.waitForSelector('.sc-match');
+  await ui.waitForSelector('.sc-match:not(.sc-skel)');
   // the Paste photo button (phones): reads the clipboard; no photo copied -> a clear message, no search
   const setClip = withImage => ui.evaluate(([b64, img]) => { navigator.clipboard.read = async () => img ? [{ types: ['text/plain', 'image/png'], getType: async () => new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/png' }) }] : [{ types: ['text/plain'], getType: async () => new Blob(['hi']) }]; }, [PNG.toString('base64'), withImage]);
   const s3 = calls.search; await setClip(false); await ui.locator('[data-sc-pastephoto]').click(); await ui.waitForTimeout(300);
   assert.equal(calls.search, s3, tag + ': nothing copied: no search'); assert.match(await ui.locator('[data-sc-rmsg]').innerText(), NOCLIP[lang], tag + ': nothing copied: says so');
   await setClip(true); await ui.locator('[data-sc-pastephoto]').click();
   for (let i = 0; i < 80 && calls.search === s3; i++) await ui.waitForTimeout(100);
-  assert.equal(calls.search, s3 + 1, tag + ': Paste photo searches the copied photo'); assert.match(calls.image, /^b64:\/9j\//); await ui.waitForSelector('.sc-match');
+  assert.equal(calls.search, s3 + 1, tag + ': Paste photo searches the copied photo'); assert.match(calls.image, /^b64:\/9j\//); await ui.waitForSelector('.sc-match:not(.sc-skel)');
 }
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
