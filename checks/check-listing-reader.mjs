@@ -133,7 +133,7 @@ try {
     if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no horizontal scroll');
     if (w === 1440 && lang === 'en') {
       // a link: package data wins, a blocked page asks for text
-      await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/1005001.html'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => document.querySelector('[name=weight]').value === '0.35'); assert.equal(await calc.locator('[name=l]').inputValue(), '', 'package size not put in the boxes either');
+      await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/1005001.html?spm=a2g0o.home&algo_pvid=abc#nav'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => document.querySelector('[name=weight]').value === '0.35'); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), 'https://www.aliexpress.com/item/1005001.html', 'the box shows the cleaned link'); assert.equal(await calc.locator('[name=l]').inputValue(), '', 'package size not put in the boxes either');
       assert.equal(await calc.locator('[name=weight]').inputValue(), '0.35'); assert.equal(await calc.locator('[name=category]').inputValue(), 'battery'); assert.ok(/package/.test(await ui.locator('.sc-srctable').innerText()), 'says package');
       await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/blocked'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /could not be read/.test(document.querySelector('[data-sc-rmsg]').textContent));
       assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'the text box opens when the page is blocked');
@@ -146,6 +146,8 @@ try {
       await ui.locator('[data-sc-rurl]').fill(TB); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), TB, 'the whole Taobao link stays in the box');
       await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /only after a login/.test(document.querySelector('[data-sc-rmsg]').textContent));
       assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'Taobao login: the text box opens');
+      assert.match(await ui.locator('[data-sc-rmsg]').textContent(), /Find by photo with a screenshot/, 'points to the photo search');
+      assert.match(await ui.locator('[data-sc-rurl]').inputValue(), /^https:\/\/item\.taobao\.com\/item\.htm\?id=695187295066(&skuId=\d+)?$/, 'the box shows the cleaned link, also when it could not be read');
       assert.ok(calls.taobao.length >= 3 && calls.taobao.every(u => !/bxsign|ali_trackid|pvid/.test(u)), 'only the clean item link is opened ' + calls.taobao);
       assert.ok(calls.taobao.includes('https://r.jina.ai/https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066'), 'the phone page is tried ' + calls.taobao);
       await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-taobao-login.png`) });

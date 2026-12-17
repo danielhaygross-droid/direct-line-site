@@ -214,7 +214,7 @@
       const rows = list.map((v, n) => {
         const c = variantCost(v), on = st.variant === n;
         const orig = v.original != null && cur !== 'USD' ? `<small dir="ltr">${esc((SYM[cur] || '') + num2(v.original))}</small>` : '';
-        return `<tr${on ? ' class="is-on" aria-current="true"' : ''}><td dir="auto" data-no-i18n>${esc(v.name)}${v.weightKg ? ` <small dir="ltr">${esc(v.weightKg)} kg</small>` : ''}</td><td dir="ltr">${v.usd != null ? M(v.usd) : '—'} ${orig}</td><td dir="ltr"><b>${c && c.cost != null ? M(c.cost) : '—'}</b></td><td><button type="button" class="btn btn-sm${on ? ' btn-primary' : ''}" data-sc-var="${n}" aria-pressed="${on}">${T(on ? 'In use' : 'Use')}</button></td></tr>`;
+        return `<tr${on ? ' class="is-on" aria-current="true"' : ''}><td dir="auto" data-no-i18n>${esc(v.name)}${v.weightKg ? ` <small dir="ltr">${esc(round3(v.weightKg + (st.pack || 0)))} kg</small>` : ''}</td><td dir="ltr">${v.usd != null ? M(v.usd) : '—'} ${orig}</td><td dir="ltr"><b>${c && c.cost != null ? M(c.cost) : '—'}</b></td><td><button type="button" class="btn btn-sm${on ? ' btn-primary' : ''}" data-sc-var="${n}" aria-pressed="${on}">${T(on ? 'In use' : 'Use')}</button></td></tr>`;
       }).join('');
       box.innerHTML = `<h4><span>${T('Variants')}</span> <span dir="ltr">(${list.length})</span></h4><p class="sc-empty">${T('Each option has its own price. Press Use to put one in the calculator.')}</p>
         <div class="sc-vwrap"><table class="sc-table sc-vartable"><thead><tr><th>${T('Variant')}</th><th>${T('Price')}</th><th>${T('Cost to')} ${esc(T(name))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -307,6 +307,7 @@
       try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
       catch (ex) {
         m.textContent = ex.message; m.className = 'form-msg err';
+        if (!useText && ex.data && ex.data.link) q('[data-sc-rurl]').value = ex.data.link; // the cleaned link, also when it can't be read
         if (!useText) { const tb = q('[data-sc-rtext]'); tb.hidden = false; const tg = q('[data-sc-rtoggle]'); tg.setAttribute('aria-expanded', 'true'); tg.textContent = T('Use a link instead'); }
       }
       btns.forEach(b => { b.disabled = false; });
