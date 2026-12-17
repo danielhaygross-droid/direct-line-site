@@ -69,16 +69,30 @@ export async function productDetail(offerId) {
 // ---------- Gemini looks at the pictures (Erwin, 17 Dec 2026: "I want the calculator to find it") ----------
 // Without a Gemini key, or when Gemini fails, the photo search still works: no crop and 1688's own order.
 // ms: comparing 21 pictures takes longer than one (17 Dec live: the ranking timed out and 1688's sales order was shown).
+// Gemini answers 503 (busy) or 429 at busy times: 17 Dec every photo search failed with HTTP 503, so the photo was never compared.
+// So a busy answer is tried again after a short wait, then once on the backup model. geminiJson.why = the last failure in plain
+// words (no key or data), sent back with unranked photo results. shortcut: one shared value per server instance, fine for a few users.
+const BACKUP_MODEL = 'gemini-flash-latest', BUSY = new Set([429, 500, 503]);
 async function geminiJson(parts, schema, ms = TIMEOUT_MS) {
   const key = process.env.GEMINI_API_KEY; if (!key) return null;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
-  try {
-    const res = await hooks.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(process.env.GEMINI_MODEL || DEFAULT_MODEL)}:generateContent`, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema } }) });
-    if (!res.ok) { console.warn('gemini failed: HTTP', res.status); return null; }
-    const d = await res.json();
-    return JSON.parse(d?.candidates?.[0]?.content?.parts?.map(p => p?.text || '').join('') || 'null');
-  } catch (e) { console.warn('gemini failed:', e?.name === 'AbortError' ? `timeout ${ms} ms` : 'bad answer'); return null; } finally { clearTimeout(timer); }
+  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL, tries = [model, model, BACKUP_MODEL].filter((m, i, a) => i < 2 || m !== a[0]);
+  for (let i = 0; i < tries.length; i++) {
+    if (i) await new Promise(r => setTimeout(r, 1500));
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      const res = await hooks.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tries[i])}:generateContent`, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema } }) });
+      if (!res.ok) {
+        const m = String((await res.json().catch(() => null))?.error?.message || '').replace(/\s+/g, ' ').slice(0, 100);
+        geminiJson.why = `HTTP ${res.status}${m ? ': ' + m : ''}`; console.warn('gemini failed:', tries[i], geminiJson.why);
+        if (BUSY.has(res.status)) continue; return null;
+      }
+      const d = await res.json(), c = d?.candidates?.[0], g = JSON.parse(c?.content?.parts?.map(p => p?.text || '').join('') || 'null');
+      if (!g) { geminiJson.why = `no answer (${String(c?.finishReason || d?.promptFeedback?.blockReason || 'empty').slice(0, 40)})`; console.warn('gemini failed:', geminiJson.why); }
+      return g;
+    } catch (e) { geminiJson.why = e?.name === 'AbortError' ? `timeout ${ms / 1000} s` : 'bad answer'; console.warn('gemini failed:', geminiJson.why); return null; } finally { clearTimeout(timer); }
+  }
+  return null;
 }
 // Erwin, 17 Dec 2026: the listing gives the product's weight (or the seller's box); the parcel weighs more once it is packed for the
 // trip abroad (Ye: a 1 kg stand ships as 1.5 kg). Gemini judges the extra kg from what the product is; 0 when it can't.
@@ -130,7 +144,7 @@ const toMatches = r => (r.ok ? r.data.products || [] : []).filter(p => /^\d{6,20
 async function rankMatches(part, matches) {
   const thumbs = await Promise.all(matches.map(m => (m.image ? thumbPart(m.image) : null)));
   const idx = thumbs.map((t, i) => (t ? i : -1)).filter(i => i >= 0);
-  if (!idx.length) return null;
+  if (!idx.length) { geminiJson.why = 'no 1688 pictures could be opened'; return null; }
   const g = await geminiJson([{ text: `Picture A is the product a customer wants. Products 0 to ${idx.length - 1} are offers on a wholesale site. List in "same" the products that are the SAME item as picture A (same design and shape; colour, angle, background, logo and brand may differ), best first. List in "order" all products from most to least alike to picture A. Judge by the build, not the product type alone: the overall shape and size, how it connects or is held (for example a cable versus plugs fixed to the body), and the number and layout of ports, buttons, arms or parts. A product of the same type but a different build comes after every product with the same build.` },
     { text: 'Picture A:' }, part, ...idx.flatMap((i, k) => [{ text: `Product ${k}:` }, thumbs[i]])],
   { type: 'OBJECT', properties: { same: { type: 'ARRAY', items: { type: 'INTEGER' } }, order: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['same', 'order'] }, 45000);
@@ -164,5 +178,5 @@ export async function photoSearch(image, { cropped = false, keyword = '' } = {})
     const rk = more.length ? await rankMatches(part, more) : null;
     if (rk && rk.some(m => m.same)) ranked = [...rk.filter(m => m.same), ...ranked, ...rk.filter(m => !m.same)];
   }
-  return ranked ? { ok: true, ranked: true, matches: ranked.slice(0, PHOTO_SHOWN) } : { ok: true, matches: all };
+  return ranked ? { ok: true, ranked: true, matches: ranked.slice(0, PHOTO_SHOWN) } : { ok: true, matches: all, ...(part && process.env.GEMINI_API_KEY ? { unranked: geminiJson.why || 'unknown' } : {}) };
 }
