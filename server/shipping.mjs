@@ -302,7 +302,7 @@ export function cleanHistoryEntry(b) {
   const country = s(b?.country, 4).toUpperCase(), shipping = num(b?.shipping), link = s(b?.link, 300);
   if (!/^[A-Z]{2,4}$/.test(country) || shipping === null) return null;
   return { country, category: KINDS.includes(b.category) ? b.category : 'general', weight: num(b.weight), l: num(b.l), w: num(b.w), h: num(b.h),
-    price: num(b.price), shipping, title: s(b.title, 120), variant: s(b.variant, 80), link: /^https:\/\//.test(link) ? link : '' };
+    price: num(b.price), shipping, title: s(b.title, 120), variant: s(b.variant, 80), link: /^https:\/\//.test(link) ? link : '', ...(b.old === true ? { old: true } : {}) };
 }
 export async function routeShipping(request, path, ctx, who) {
   const m = /^\/(admin|supplier)\/shipping(\/[a-z/]*)?$/.exec(path); if (!m) return null;
@@ -332,7 +332,7 @@ export async function routeShipping(request, path, ctx, who) {
     // Still editing the same quote (same person, product and country, recently): update that row instead of adding near-copies.
     const last = await DB.prepare('SELECT id, at, data FROM calc_history WHERE by_name = ? AND role = ? ORDER BY id DESC LIMIT 1').bind(by, role).first();
     let p = {}; try { p = last ? JSON.parse(last.data) : {}; } catch (x) { /* new row */ }
-    const same = last && ['country', 'title', 'variant', 'link'].every(k => (p[k] || '') === (e[k] || '')) && now() - Number(last.at) <= (e.title ? 600 : 60);
+    const same = !e.old && last && ['country', 'title', 'variant', 'link'].every(k => (p[k] || '') === (e[k] || '')) && now() - Number(last.at) <= (e.title ? 600 : 60);
     if (same) await DB.prepare('UPDATE calc_history SET at = ?, data = ? WHERE id = ?').bind(now(), JSON.stringify(e), last.id).run();
     else await DB.prepare('INSERT INTO calc_history (at, by_name, role, data) VALUES (?, ?, ?, ?)').bind(now(), by, role, JSON.stringify(e)).run();
     return json({ ok: true });
