@@ -51,7 +51,7 @@ process.env.GEMINI_API_KEY = 'gem-test-not-real'; process.env.NEXSCOPE_API_KEY =
 const calls = { pack: [], gemini: 0, detail: 0, search: 0, image: '', b64: '', status: 200, page: 0, crop: 0, rank: 0, rankImages: 0, models: [], thumbs: [], urls: [] };
 // What Gemini 'sees': box = where the product is in a screenshot (null = the whole photo), same/order = indexes of the 1688 pictures.
 // keyword = the Chinese word Gemini gives for the kind of product; sameKw = same products among the results of the search with that word.
-const vision = { box: null, same: [], order: [0, 1], fail: false, keyword: '', sameKw: [], brand: '', price: 0, currency: '' };
+const vision = { box: null, same: [], order: [0, 1], fail: false, keyword: '', sameKw: [], brand: '', price: 0, currency: '', options: [] };
 const jpegSize = b64 => { const b = Buffer.from(b64, 'base64'); for (let i = 2; i < b.length - 9; i++) if (b[i] === 0xff && (b[i + 1] === 0xc0 || b[i + 1] === 0xc2)) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; return null; };
 // skuId 11: seller weight; 12: official weight wins over weight; 13: only Nexscope's AI guess, so no weight.
 const DETAIL = { offerId: '623456789012', subject: '不锈钢毛巾架', subjectTrans: 'Stainless steel towel bar', skuList: [
@@ -70,6 +70,7 @@ hooks.fetch = async (url, o = {}) => {
     assert.equal(o.headers.authorization, 'Bearer nx-test-not-real'); assert.ok(!u.includes('nx-test'), 'key never in the URL');
     if (calls.status !== 200) return reply(calls.status, {});
     const b = JSON.parse(o.body);
+    if (u.endsWith('/productDetail') && b.offerId === '523456789012') return reply(200, { code: 0, data: { offerId: b.offerId, subject: '木底座', subjectTrans: 'Wooden mouse base', skuList: [], saleInfo: { priceRanges: [{ startQuantity: 1, price: '97.00' }, { startQuantity: 10, price: '90.00' }] }, shippingInfo: { weight: 0.096 } } });
     if (u.endsWith('/productDetail')) { calls.detail++; assert.equal(typeof b.offerId, 'string', 'offerId sent as a string'); return reply(200, { code: 0, data: { ...DETAIL, offerId: b.offerId } }); }
     if (u.endsWith('/imageSearch')) { if (vision.slow) await new Promise(r => setTimeout(r, 1500)); calls.search++; calls.image = b.imageBase64 ? 'b64:' + b.imageBase64.slice(0, 12) : 'url:' + b.imageUrl; calls.b64 = b.imageBase64 || ''; assert.equal(b.pageSize, 20, '20 results for the same 10 credits'); if (b.keyword) { calls.keyword = b.keyword; return reply(200, { code: 0, data: { products: MATCHES_KW } }); } return reply(200, { code: 0, data: { products: MATCHES } }); }
   }
@@ -77,7 +78,7 @@ hooks.fetch = async (url, o = {}) => {
   if (u.startsWith('https://generativelanguage.googleapis.com/')) {
     assert.equal(o.headers['x-goog-api-key'], 'gem-test-not-real'); const parts = JSON.parse(o.body).contents[0].parts, t = parts[0].text || '';
     if (t.startsWith('A forwarder')) { calls.pack.push(t); return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ extraKg: 0.4, reason: 'Outer carton and bubble wrap for a long metal bar.' }) }] } }] }); }
-    if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000], keyword: vision.keyword, brand: vision.brand, price: vision.price, currency: vision.currency }) }] } }] }); }
+    if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000], keyword: vision.keyword, brand: vision.brand, price: vision.price, currency: vision.currency, options: vision.options }) }] } }] }); }
     if (t.startsWith('Picture A') && vision.busy) { vision.busy--; calls.models.push(u.split('/models/')[1].split(':')[0]); return reply(503, { error: { message: 'The model is overloaded. Please try again later.' } }); }
     if (t.startsWith('Picture A')) { calls.models.push(u.split('/models/')[1].split(':')[0]); assert.match(t, /cable versus plugs fixed to the body/, 'rank compares the build, not just the type'); calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(/Products 0 to 0 /.test(t) ? { same: vision.sameKw, order: [0] } : { same: vision.same, order: vision.order }) }] } }] }); }
     calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
@@ -108,7 +109,7 @@ assert.deepEqual(r.fields.weight, { kg: 0.9, of: 'package' }); assert.deepEqual(
 assert.deepEqual(r.fields.variants.map(v => [v.name, v.original, v.weightKg]), [['40 cm', 32.5, 0.82], ['60 cm', 38, 1.1], ['80cm', 45, null]], 'each option: its price and real weight (official wins, AI guess never used)');
 assert.ok(!/nx-test|7\.77|ourFee|commission|profit/i.test(JSON.stringify(r)), 'no key and no fee in the answer');
 // m.1688.com and ?offerId= links are 1688 products too
-ok(await read(sup, 'supplier', { url: 'https://m.1688.com/offer/623456789012.html' })); ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/page/index.html?offerId=623456789012' }));
+{ const one = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/523456789012.html' })); assert.equal(one.fields.price.original, 97, 'a one-option offer: price from priceRanges'); } ok(await read(sup, 'supplier', { url: 'https://m.1688.com/offer/623456789012.html' })); ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/page/index.html?offerId=623456789012' }));
 assert.equal(calls.detail, 3); assert.equal(calls.gemini, 0);
 // 1688 down: the normal page reader takes over (Gemini key set); without Gemini the 1688 error is shown
 calls.status = 500; r = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' })); assert.equal(r.fields.title, 'Read by Gemini'); assert.equal(r.source, undefined);
@@ -162,7 +163,9 @@ vision.keyword = ''; k = { ...calls }; ok(await photo(sup, 'supplier', { image: 
 for (const bad of ['DROP TABLE x', '毛', 'towel 毛巾', 42, '毛巾架毛巾架毛巾架']) { k = { ...calls }; ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: true, keyword: bad })); assert.equal(calls.search, k.search + 1, 'a bad word is not used: ' + bad); }
 await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run(); // A branded product (Satechi, 18 Dec): copies on 1688 lose the 'Same product' mark; brand and price in the photo come back
 vision.brand = 'Satechi'; vision.price = 528; vision.currency = 'CNY'; vision.same = [0, 1]; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') }));
-assert.deepEqual(r.look, { brand: 'Satechi', price: 528, currency: 'CNY' }, 'brand and photo price come back'); assert.ok(r.matches.every(m => !m.same), 'no copy is called the same product');
+assert.deepEqual(r.look, { brand: 'Satechi', price: 528, currency: 'CNY' }, 'brand and photo price come back');
+vision.options = ['红樱桃 USB-C', '胡桃木 Lightning', ' 胡桃木 Lightning ', '<b>x</b>', 'a'.repeat(61), 5]; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.look.options, ['红樱桃 USB-C', '胡桃木 Lightning'], 'options in the photo come back cleaned');
+vision.options = ['only one']; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.equal(r.look.options, undefined, 'one option is no choice'); vision.options = []; assert.ok(r.matches.every(m => !m.same), 'no copy is called the same product');
 vision.brand = 'stainless'; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.matches.filter(m => m.same).map(m => m.offerId), ['623456789012'], 'the offer named after the brand stays the same product');
 vision.box = [100, 200, 600, 700]; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.look, { brand: 'stainless', price: 528, currency: 'CNY' }, 'the look comes back with the cut'); vision.box = null;
 vision.brand = ''; r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: true, look: { brand: 'Satechi', price: 528, currency: 'CNY' } })); assert.ok(r.matches.every(m => !m.same), 'the look sent back with the cut photo is used');
@@ -232,11 +235,12 @@ async function flow(ui, page, tag, lang, w) {
   await ui.waitForSelector('[data-sc-why]', { timeout: 15000 }); assert.match(await ui.locator('[data-sc-why]').innerText(), /HTTP 503/, tag + ': failed comparison says why'); assert.ok(await ui.locator('.sc-match:not(.sc-skel)').count() > 0, tag + ': results still shown'); vision.busy = 0;
   assert.match(await ui.locator('[data-sc-matches] .sc-empty').innerText(), { en: /^Sorted by sales on 1688/, he: /^ממוין לפי מכירות ב-1688/, zh: /^按1688销量排序/ }[lang], tag + ': the note in the page language');
   // a branded product: a note that 1688 has copies, and a button that puts the price in the photo into the calculator
-  Object.assign(vision, { brand: 'Satechi', price: 528, currency: 'CNY', same: [0] }); await ui.locator('[data-calc] [name=price]').fill('');
+  Object.assign(vision, { brand: 'Satechi', price: 528, currency: 'CNY', same: [0], options: ['红樱桃 USB-C', '胡桃木 Lightning'] }); await ui.locator('[data-calc] [name=price]').fill('');
   await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('.sc-brand', { timeout: 15000 }); const bn = flat(await ui.locator('.sc-brand').innerText());
   assert.ok(bn.includes('Satechi') && { en: /look-alike copies/, he: /העתקים דומים/, zh: /仿款/ }[lang].test(bn), tag + ': brand note in the page language: ' + bn);
   assert.equal(await ui.locator('.sc-match.is-same').count(), 0, tag + ': no copy marked the same product');
+  const po = flat(await ui.locator('.sc-popts').innerText()); assert.ok(po.includes('红樱桃 USB-C') && po.includes('胡桃木 Lightning') && { en: /Options in your photo \(2\)/, he: /אפשרויות שבתמונה \(2\)/, zh: /图片中的选项 \(2\)/ }[lang].test(po), tag + ': the options in the photo: ' + po);
   const pb = ui.locator('[data-sc-photoprice]'); assert.match(flat(await pb.innerText()), /¥528(\.00)? → /, tag + ': the photo price on the button');
   assert.match(flat(await pb.innerText()), { en: /^Use the price in your photo/, he: /^להשתמש במחיר שבתמונה/, zh: /^使用图片中的价格/ }[lang], tag + ': button in the page language');
   const want = await pb.getAttribute('data-sc-photoprice'); assert.ok(Number(want) > 50 && Number(want) < 100, tag + ': ¥528 in dollars ' + want);
@@ -247,7 +251,7 @@ async function flow(ui, page, tag, lang, w) {
   await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run(); // the daily limit, not under test here
   Object.assign(vision, { price: 0, currency: '' }); await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('[data-sc-photoprice]', { state: 'detached', timeout: 15000 }); await ui.waitForSelector('.sc-brand', { timeout: 15000 }); assert.ok((await ui.locator('.sc-brand').innerText()).includes('Satechi'), tag + ': brand note without a price');
-  Object.assign(vision, { brand: '', price: 0, currency: '', same: [0] });
+  Object.assign(vision, { brand: '', price: 0, currency: '', same: [0], options: [] });
 }
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
