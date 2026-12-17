@@ -102,6 +102,8 @@ ok(await call('/admin/shipping/options', 'POST', { ourFee: 7.77 }, admin));
   assert.ok(!/7\.77|fee/i.test(JSON.stringify(h.data)), 'history: the supplier never gets our fee ' + JSON.stringify(e));
   ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1 }, sup)); const h2 = await call('/admin/shipping/history', 'GET', undefined, admin);
   ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1.5 }, sup)); assert.equal((await call('/admin/shipping/history', 'GET', undefined, admin)).data.history.length, 2, 'history: an edit of the same quote updates its row');
+  ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1.5, old: true }, sup)); assert.equal((await call('/admin/shipping/history', 'GET', undefined, admin)).data.history[0].old, true, 'history: an earlier quote is its own row, marked old');
+  await DB.prepare("DELETE FROM calc_history WHERE data LIKE '%\"old\":true%'").run();
   assert.equal(h2.data.history[0].by, 'Ye'); assert.equal(h2.data.history[0].role, 'supplier'); assert.equal(h2.data.history.length, 2, 'history: admins see the supplier quote too'); }
 assert.equal(ok(await call('/supplier/shipping', 'GET', null, sup)).photo, true, 'the screen is told photo search is on');
 for (const [c, role] of [[client, 'admin'], [client, 'supplier'], [sup, 'admin']]) assert.ok([401, 403, 404].includes((await photo(c, role, { image: PNG.toString('base64') })).status), `${role} photo is not for this login`);
@@ -279,7 +281,9 @@ try {
   }
   for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
     const tag = `supplier-${lang}-${w}`, ctx = await session(sup, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    if (lang === 'en' && w === 1440) await page.addInitScript(() => { if (!localStorage.getItem('dl_calc_history_supplier')) localStorage.setItem('dl_calc_history_supplier', JSON.stringify([{ country: 'US', category: 'general', weight: '0.2', total: 7.8 }])); });
     await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
+    if (lang === 'en' && w === 1440) { await page.waitForFunction(() => /Earlier quote/.test(document.querySelector('.sc-shared')?.innerText || ''), null, { timeout: 8000 }); assert.ok(/0\.2 kg[\s\S]*\$7\.80/.test(await page.locator('.sc-shared').innerText()), tag + ': a quote saved in this browser before is pulled into the shared list once'); }
     await flow(page, page, tag, lang, w);
     if (lang === 'zh') assert.ok(/按图片查找/.test(await page.locator('[data-sc-drop] b').innerText()), tag + ': Chinese');
     assert.ok(!/7\.77|Client pays|our fee/i.test(await page.locator('.sc-sup').innerText()), tag + ': no fee on the supplier screen');

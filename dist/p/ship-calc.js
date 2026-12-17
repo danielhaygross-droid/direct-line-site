@@ -203,8 +203,13 @@
     const sharedHtml = () => {
       const list = st.shared || [];
       const row = h => { const cost = h.price != null ? h.price + h.shipping : null, prod = h.title || h.variant ? `<span class="sc-hprod" dir="auto" data-no-i18n>${h.link ? `<a href="${esc(h.link)}" target="_blank" rel="noopener noreferrer">${esc(h.title || h.link)}</a>` : esc(h.title)}${h.variant ? ` · ${esc(h.variant)}` : ''}</span>` : '';
-        return `<li><div class="sc-hwho"><b data-no-i18n>${esc(h.by)}</b><small dir="ltr" data-no-i18n>${esc(new Date(h.at * 1000).toLocaleString(lang() === 'zh' ? 'zh-CN' : lang() === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></div>${prod}<div class="sc-hres"><span>${esc(T(nameOf(rates(), h.country)))}</span><span dir="ltr" data-no-i18n>${esc(what(h))}</span>${h.price != null ? `<span><span>${T('Product')}</span> <bdi data-no-i18n>${M(h.price)}</bdi></span>` : ''}<span><span>${T('shipping')}</span> <bdi data-no-i18n>${M(h.shipping)}</bdi></span>${cost != null ? `<span><span>${T('Cost')}</span> <b dir="ltr" data-no-i18n>${M(cost)}</b></span>` : ''}</div></li>`; };
+        return `<li><div class="sc-hwho"><b data-no-i18n>${esc(h.by)}</b>${h.old ? `<small>${T('Earlier quote')}</small>` : `<small dir="ltr" data-no-i18n>${esc(new Date(h.at * 1000).toLocaleString(lang() === 'zh' ? 'zh-CN' : lang() === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>`}</div>${prod}<div class="sc-hres"><span>${esc(T(nameOf(rates(), h.country)))}</span><span dir="ltr" data-no-i18n>${esc(what(h))}</span>${h.price != null ? `<span><span>${T('Product')}</span> <bdi data-no-i18n>${M(h.price)}</bdi></span>` : ''}<span><span>${T('shipping')}</span> <bdi data-no-i18n>${M(h.shipping)}</bdi></span>${cost != null ? `<span><span>${T('Cost')}</span> <b dir="ltr" data-no-i18n>${M(cost)}</b></span>` : ''}</div></li>`; };
       return `<h4>${T('Calculator history')}</h4><p class="sc-empty">${T('Everyone’s quotes, newest first: who used the calculator and what it gave.')}</p>${list.length ? `<ul class="sc-hist">${list.map(row).join('')}</ul>` : `<p class="sc-empty">${T('No quotes yet.')}</p>`}`;
+    };
+    // Quotes saved in this browser before the shared list existed: sent once, marked "Earlier quote" (they have no date or product).
+    const importOld = async () => {
+      const k = hkey + ':shared'; try { if (localStorage.getItem(k) || !history.length) return; localStorage.setItem(k, '1'); } catch (e) { return; }
+      for (const h of history.slice().reverse()) { try { await api('/history', 'POST', { country: h.country, category: h.category, weight: h.weight, l: h.l, w: h.w, h: h.h, shipping: h.total, old: true }); } catch (e) { /* skip it */ } }
     };
     const refreshShared = () => { const c = el.querySelector('[data-sc-shared]'); if (c) c.innerHTML = sharedHtml(); };
     const loadShared = async () => { try { const d = await api('/history', 'GET'); st.shared = d.history || []; refreshShared(); } catch (e) { /* the list stays as it was */ } };
@@ -495,7 +500,7 @@
       document.body.append(dlg); dlg.showModal();
     }
 
-    draw(); loadShared();
+    draw(); importOld().then(loadShared);
     return { redraw: draw, setData(d) { cfg.data = d; draw(); } };
   }
 
