@@ -286,6 +286,7 @@ try {
     await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
     if (w === 1440) await earlier(ui, tag, lang, /0\.5 kg[\s\S]*\$6\.40/);
     await flow(ui, page, tag, lang, w);
+    { const d = await ui.locator('.sc-hwho small[dir=auto]').first().innerText(); assert.ok(lang === 'he' ? /[\u0590-\u05FF]/.test(d) : /[A-Z][a-z]{2}/.test(d), tag + ': history date in this language ' + d); }
     if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('[data-sc-drop] b').innerText()), tag + ': Hebrew');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }

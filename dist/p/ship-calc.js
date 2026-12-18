@@ -51,7 +51,8 @@
     const [l, w, h] = q.dims, room = q.actual * q.divisor / (q.factor || 1), one = (x, others) => { const n = Math.floor(room / others * 10) / 10; return { from: x, to: n, by: round2(x - n) }; };
     return { height: one(h, l * w), length: one(l, w * h), width: one(w, l * h) };
   }
-  const dayText = (iso, lang) => { try { return new Date(iso + 'T12:00:00Z').toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return iso; } };
+  const loc = (l) => (l === 'zh' ? 'zh-CN' : l === 'he' ? 'he-IL' : 'en-GB');
+  const dayText = (iso, lang) => { try { return new Date(iso + 'T12:00:00Z').toLocaleDateString(loc(lang), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return iso; } };
   const hidden = (cfg, c) => (cfg.data.options.hidden || []).includes(c);
   const sortedCodes = rates => { const g = c => (rates[c].custom ? 2 : rates[c].est ? 1 : 0); return Object.keys(rates).map((c, i) => [c, i]).sort((a, b) => g(a[0]) - g(b[0]) || a[1] - b[1]).map(x => x[0]); };
   const nameOf = (rates, c) => (rates[c] && rates[c].name) || c;
@@ -90,7 +91,7 @@
       const mat = `<option value=""${!st.material ? ' selected' : ''}>${esc(T('Not sure'))}</option>` + MATERIALS.map(k => `<option value="${k}"${st.material === k ? ' selected' : ''}>${esc(T(MATERIAL_LABEL[k]))}</option>`).join('');
       const pk = st.packing || defaultPacking(st.material), pack = PACKINGS.map(k => `<option value="${k}"${pk === k ? ' selected' : ''}>${esc(T(PACKING_LABEL[k]))}</option>`).join('');
       return `<div class="sc${admin ? '' : ' sc-sup'}">
-        ${admin && cfg.data.unseen ? `<div class="sc-notice" role="status"><b>${T('The supplier changed the calculator')}</b><ul>${(cfg.data.log || []).filter(e => e.role === 'supplier').slice(0, cfg.data.unseen).map(e => `<li data-no-i18n>${esc(e.text)} · ${esc(e.by)} · ${esc(new Date(e.at * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</li>`).join('')}</ul><button type="button" class="btn btn-sm" data-sc-ack>${T('Got it')}</button></div>` : ''}
+        ${admin && cfg.data.unseen ? `<div class="sc-notice" role="status"><b>${T('The supplier changed the calculator')}</b><ul>${(cfg.data.log || []).filter(e => e.role === 'supplier').slice(0, cfg.data.unseen).map(e => `<li data-no-i18n>${esc(e.text)} · ${esc(e.by)} · ${esc(new Date(e.at * 1000).toLocaleDateString(loc(lang()), { day: 'numeric', month: 'short' }))}</li>`).join('')}</ul><button type="button" class="btn btn-sm" data-sc-ack>${T('Got it')}</button></div>` : ''}
         <div class="sc-top"><button type="button" class="btn btn-sm sc-gear" data-sc-options aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>${T('Options')}</span></button></div>
         <section class="sc-read" data-sc-readbox>
           <h4>${T('Read a product listing')}</h4>
@@ -131,7 +132,7 @@
         </form>
         <div class="sc-sec sc-shared" data-sc-shared>${sharedHtml()}</div>
         ${customs.length ? `<div class="dest-list"><h4>${T('Custom destinations')}</h4>${customs.map(c => `<div class="dest-row"><span>${esc(T(nameOf(R, c)))} (${c})</span><small dir="ltr">${M(R[c].general)} / ${M(R[c].battery)} / ${M(R[c].cosmetic)} ${T('per kg')}</small>${R[c].eu ? `<small>${T('EU tax')}</small>` : ''}${admin ? `<button type="button" class="btn btn-sm" data-dest-remove="${c}">${T('Remove')}</button>` : ''}</div>`).join('')}</div>` : ''}
-        ${admin && (cfg.data.log || []).length ? `<details class="sc-log"><summary>${T('Change log')}</summary><ul>${cfg.data.log.map(e => `<li data-no-i18n>${esc(e.text)} · ${esc(e.by)} (${esc(e.role)}) · ${esc(new Date(e.at * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</li>`).join('')}</ul></details>` : ''}
+        ${admin && (cfg.data.log || []).length ? `<details class="sc-log"><summary>${T('Change log')}</summary><ul>${cfg.data.log.map(e => `<li data-no-i18n>${esc(e.text)} · ${esc(e.by)} (${esc(e.role)}) · ${esc(new Date(e.at * 1000).toLocaleString(loc(lang()), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</li>`).join('')}</ul></details>` : ''}
       </div>`;
     }
 
@@ -203,7 +204,7 @@
     const sharedHtml = () => {
       const list = st.shared || [];
       const row = h => { const cost = h.price != null ? h.price + h.shipping : null, prod = h.title || h.variant ? `<span class="sc-hprod" dir="auto" data-no-i18n>${h.link ? `<a href="${esc(h.link)}" target="_blank" rel="noopener noreferrer">${esc(h.title || h.link)}</a>` : esc(h.title)}${h.variant ? ` · ${esc(h.variant)}` : ''}</span>` : '';
-        return `<li><div class="sc-hwho"><b data-no-i18n>${esc(h.by)}</b>${h.old ? `<small>${T('Earlier quote')}</small>` : `<small dir="ltr" data-no-i18n>${esc(new Date(h.at * 1000).toLocaleString(lang() === 'zh' ? 'zh-CN' : lang() === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>`}</div>${prod}<div class="sc-hres"><span>${esc(T(nameOf(rates(), h.country)))}</span><span dir="ltr" data-no-i18n>${esc(what(h))}</span>${h.price != null ? `<span><span>${T('Product')}</span> <bdi data-no-i18n>${M(h.price)}</bdi></span>` : ''}<span><span>${T('shipping')}</span> <bdi data-no-i18n>${M(h.shipping)}</bdi></span>${cost != null ? `<span><span>${T('Cost')}</span> <b dir="ltr" data-no-i18n>${M(cost)}</b></span>` : ''}</div></li>`; };
+        return `<li><div class="sc-hwho"><b data-no-i18n>${esc(h.by)}</b>${h.old ? `<small>${T('Earlier quote')}</small>` : `<small dir="auto" data-no-i18n>${esc(new Date(h.at * 1000).toLocaleString(loc(lang()), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>`}</div>${prod}<div class="sc-hres"><span>${esc(T(nameOf(rates(), h.country)))}</span><span dir="ltr" data-no-i18n>${esc(what(h))}</span>${h.price != null ? `<span><span>${T('Product')}</span> <bdi data-no-i18n>${M(h.price)}</bdi></span>` : ''}<span><span>${T('shipping')}</span> <bdi data-no-i18n>${M(h.shipping)}</bdi></span>${cost != null ? `<span><span>${T('Cost')}</span> <b dir="ltr" data-no-i18n>${M(cost)}</b></span>` : ''}</div></li>`; };
       return `<h4>${T('Calculator history')}</h4><p class="sc-empty">${T('Everyone’s quotes, newest first: who used the calculator and what it gave.')}</p>${list.length ? `<ul class="sc-hist">${list.map(row).join('')}</ul>` : `<p class="sc-empty">${T('No quotes yet.')}</p>`}`;
     };
     // Quotes saved in this browser before the shared list existed: sent once, marked "Earlier quote" (they have no date or product).
