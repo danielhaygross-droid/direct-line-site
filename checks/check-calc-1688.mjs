@@ -273,6 +273,7 @@ async function flow(ui, page, tag, lang, w) {
 }
 // a quote saved only in this browser before the shared list existed (once per new browser)
 const seedOld = (page, key, q) => page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [key, JSON.stringify([q])]);
+const dateRe = { en: /^\d{1,2} [A-Z][a-z]{2}, \d\d:\d\d$/, he: /^\d{1,2} \u05D1[\u0590-\u05FF]+\u05F3?, \d\d:\d\d$/, zh: /^\d{1,2}\u6708\d{1,2}\u65E5 \d\d:\d\d$/ };
 const earlier = async (ui, tag, lang, result) => {
   const label = { en: 'Earlier quote', he: 'חישוב קודם', zh: '早前的报价' }[lang];
   await ui.waitForFunction(l => (document.querySelector('.sc-shared')?.innerText || '').includes(l), label, { timeout: 8000 });
@@ -286,7 +287,7 @@ try {
     await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
     if (w === 1440) await earlier(ui, tag, lang, /0\.5 kg[\s\S]*\$6\.40/);
     await flow(ui, page, tag, lang, w);
-    { const d = await ui.locator('.sc-hwho small[dir=auto]').first().innerText(); assert.ok(lang === 'he' ? /[\u0590-\u05FF]/.test(d) : /[A-Z][a-z]{2}/.test(d), tag + ': history date in this language ' + d); }
+    { const d = await ui.locator('.sc-hwho small[dir=auto]').first().innerText(); assert.ok(dateRe[lang].test(d), tag + ': history date in this language ' + d); }
     if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('[data-sc-drop] b').innerText()), tag + ': Hebrew');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }
@@ -295,6 +296,7 @@ try {
     if (w === 1440) await seedOld(page, 'dl_calc_history_supplier', { country: 'US', category: 'general', weight: '0.2', total: 7.8 });
     await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
     if (w === 1440) await earlier(page, tag, lang, /0\.2 kg[\s\S]*\$7\.80/);
+    { const d = await page.locator('.sc-hwho small[dir=auto]').first().innerText(); assert.ok(dateRe[lang].test(d), tag + ': history date in this language ' + d); }
     if (lang === 'en' && w === 1440) { await page.reload(); await page.waitForSelector('.sc-sup [data-calc]'); await page.waitForSelector('.sc-hist li'); assert.equal(await page.locator('.sc-hist li', { hasText: 'Earlier quote' }).filter({ hasText: '0.2 kg' }).count(), 1, tag + ': after a reload the earlier quote is not sent again'); }
     await flow(page, page, tag, lang, w);
     if (lang === 'zh') assert.ok(/按图片查找/.test(await page.locator('[data-sc-drop] b').innerText()), tag + ': Chinese');
