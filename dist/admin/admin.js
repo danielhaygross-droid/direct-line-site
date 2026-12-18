@@ -1247,7 +1247,7 @@
   function bindCalc() {
     const root = $('[data-ship-root]'); if (!root || !window.DLShip) return;
     const adopt = d => { S.ov.shipping = { ...(S.ov.shipping || {}), ...d }; S.ov.rates = d.rates; window.DL.setRates(d.rates, d.options); };
-    window.DLShip.mount(root, { role: 'admin', money, toast, base: '/admin/shipping', state: shipState, storageKey: 'dl_calc_history_admin',
+    window.DLShip.mount(root, { role: 'admin', money, toast, base: '/admin/shipping', state: shipState, storageKey: 'dl_calc_history_admin', lang: () => (document.documentElement.lang === 'he' ? 'he' : 'en'),
       data: S.ov.shipping, onData: adopt, call: (path, o) => api(path, o),
       fee: () => { const v = S.ov.shipping?.options?.ourFee; return v != null ? Number(v) : (Number(S.ov.settings?.commission_per_order) || 0); } });
   }
