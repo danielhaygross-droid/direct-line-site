@@ -103,6 +103,7 @@ ok(await call('/admin/shipping/options', 'POST', { ourFee: 7.77 }, admin));
   ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1 }, sup)); const h2 = await call('/admin/shipping/history', 'GET', undefined, admin);
   ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1.5 }, sup)); assert.equal((await call('/admin/shipping/history', 'GET', undefined, admin)).data.history.length, 2, 'history: an edit of the same quote updates its row');
   ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1.5, old: true }, sup)); assert.equal((await call('/admin/shipping/history', 'GET', undefined, admin)).data.history[0].old, true, 'history: an earlier quote is its own row, marked old');
+  ok(await call('/supplier/shipping/history', 'POST', { country: 'GB', shipping: 9, weight: 1.5, old: true }, sup)); assert.equal((await call('/admin/shipping/history', 'GET', undefined, admin)).data.history.filter(x => x.old).length, 1, 'history: an earlier quote sent twice (a retried import) is kept once');
   await DB.prepare("DELETE FROM calc_history WHERE data LIKE '%\"old\":true%'").run();
   assert.equal(h2.data.history[0].by, 'Ye'); assert.equal(h2.data.history[0].role, 'supplier'); assert.equal(h2.data.history.length, 2, 'history: admins see the supplier quote too'); }
 assert.equal(ok(await call('/supplier/shipping', 'GET', null, sup)).photo, true, 'the screen is told photo search is on');
@@ -270,20 +271,30 @@ async function flow(ui, page, tag, lang, w) {
   await ui.waitForSelector('[data-sc-photoprice]', { state: 'detached', timeout: 15000 }); await ui.waitForSelector('.sc-brand', { timeout: 15000 }); assert.ok((await ui.locator('.sc-brand').innerText()).includes('Satechi'), tag + ': brand note without a price');
   Object.assign(vision, { brand: '', price: 0, currency: '', same: [0], options: [] });
 }
+// a quote saved only in this browser before the shared list existed (once per new browser)
+const seedOld = (page, key, q) => page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [key, JSON.stringify([q])]);
+const earlier = async (ui, tag, lang, result) => {
+  const label = { en: 'Earlier quote', he: 'חישוב קודם', zh: '早前的报价' }[lang];
+  await ui.waitForFunction(l => (document.querySelector('.sc-shared')?.innerText || '').includes(l), label, { timeout: 8000 });
+  const li = flat(await ui.locator('.sc-hist li', { hasText: label }).first().innerText()); assert.ok(result.test(li), `${tag}: an earlier quote from this browser is in the shared list, labelled "${label}" ` + li);
+};
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
     const tag = `admin-${lang}-${w}`, ctx = await session(admin, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    if (w === 1440) await seedOld(page, 'dl_calc_history_admin', { country: 'GB', category: 'general', weight: '0.5', total: 6.4 });
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
     await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
+    if (w === 1440) await earlier(ui, tag, lang, /0\.5 kg[\s\S]*\$6\.40/);
     await flow(ui, page, tag, lang, w);
     if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('[data-sc-drop] b').innerText()), tag + ': Hebrew');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }
   for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
     const tag = `supplier-${lang}-${w}`, ctx = await session(sup, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
-    if (lang === 'en' && w === 1440) await page.addInitScript(() => { if (!localStorage.getItem('dl_calc_history_supplier')) localStorage.setItem('dl_calc_history_supplier', JSON.stringify([{ country: 'US', category: 'general', weight: '0.2', total: 7.8 }])); });
+    if (w === 1440) await seedOld(page, 'dl_calc_history_supplier', { country: 'US', category: 'general', weight: '0.2', total: 7.8 });
     await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
-    if (lang === 'en' && w === 1440) { await page.waitForFunction(() => /Earlier quote/.test(document.querySelector('.sc-shared')?.innerText || ''), null, { timeout: 8000 }); assert.ok(/0\.2 kg[\s\S]*\$7\.80/.test(await page.locator('.sc-shared').innerText()), tag + ': a quote saved in this browser before is pulled into the shared list once'); }
+    if (w === 1440) await earlier(page, tag, lang, /0\.2 kg[\s\S]*\$7\.80/);
+    if (lang === 'en' && w === 1440) { await page.reload(); await page.waitForSelector('.sc-sup [data-calc]'); await page.waitForSelector('.sc-hist li'); assert.equal(await page.locator('.sc-hist li', { hasText: 'Earlier quote' }).filter({ hasText: '0.2 kg' }).count(), 1, tag + ': after a reload the earlier quote is not sent again'); }
     await flow(page, page, tag, lang, w);
     if (lang === 'zh') assert.ok(/按图片查找/.test(await page.locator('[data-sc-drop] b').innerText()), tag + ': Chinese');
     assert.ok(!/7\.77|Client pays|our fee/i.test(await page.locator('.sc-sup').innerText()), tag + ': no fee on the supplier screen');
