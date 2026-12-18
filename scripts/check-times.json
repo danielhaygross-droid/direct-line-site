@@ -16,6 +16,7 @@
  "check-address-api.mjs": 3,
  "check-address-flag.mjs": 4,
  "check-admin-cards.mjs": 46,
+ "check-admin-look.mjs": 40,
  "check-admin-orders.mjs": 42,
  "check-bulk-client-fee.mjs": 4,
  "check-cancel-window.mjs": 28,
