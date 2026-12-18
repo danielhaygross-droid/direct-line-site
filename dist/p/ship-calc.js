@@ -208,8 +208,11 @@
     };
     // Quotes saved in this browser before the shared list existed: sent once, marked "Earlier quote" (they have no date or product).
     const importOld = async () => {
-      const k = hkey + ':shared'; try { if (localStorage.getItem(k) || !history.length) return; localStorage.setItem(k, '1'); } catch (e) { return; }
-      for (const h of history.slice().reverse()) { try { await api('/history', 'POST', { country: h.country, category: h.category, weight: h.weight, l: h.l, w: h.w, h: h.h, shipping: h.total, old: true }); } catch (e) { /* skip it */ } }
+      const k = hkey + ':shared'; try { if (localStorage.getItem(k) || !history.length) return; } catch (e) { return; }
+      // Marked done only once every quote was sent; a cut-off import is retried next time (the server skips ones it already has).
+      let sent = true;
+      for (const h of history.slice().reverse()) { try { await api('/history', 'POST', { country: h.country, category: h.category, weight: h.weight, l: h.l, w: h.w, h: h.h, shipping: h.total, old: true }); } catch (e) { if (!(e.status >= 400 && e.status < 500)) sent = false; } }
+      if (sent) try { localStorage.setItem(k, '1'); } catch (e) { /* tried again next time */ }
     };
     const refreshShared = () => { const c = el.querySelector('[data-sc-shared]'); if (c) c.innerHTML = sharedHtml(); };
     const loadShared = async () => { try { const d = await api('/history', 'GET'); st.shared = d.history || []; refreshShared(); } catch (e) { /* the list stays as it was */ } };

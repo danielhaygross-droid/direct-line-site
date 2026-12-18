@@ -329,6 +329,8 @@ export async function routeShipping(request, path, ctx, who) {
   if (sub === '/history' && method === 'POST') {
     const e = cleanHistoryEntry(await body()); if (!e) return json({ ok: false, error: 'Nothing to save.' }, 400);
     const by = String(who.by).slice(0, 60), role = admin || who.notify === false ? 'admin' : 'supplier';
+    // An earlier quote sent again (the import was cut off and retried) is already there: keep one.
+    if (e.old && await DB.prepare('SELECT id FROM calc_history WHERE by_name = ? AND role = ? AND data = ?').bind(by, role, JSON.stringify(e)).first()) return json({ ok: true });
     // Still editing the same quote (same person, product and country, recently): update that row instead of adding near-copies.
     const last = await DB.prepare('SELECT id, at, data FROM calc_history WHERE by_name = ? AND role = ? ORDER BY id DESC LIMIT 1').bind(by, role).first();
     let p = {}; try { p = last ? JSON.parse(last.data) : {}; } catch (x) { /* new row */ }
