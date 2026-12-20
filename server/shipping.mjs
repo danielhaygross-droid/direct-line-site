@@ -259,7 +259,7 @@ export async function readListing(DB, b, who) {
   if (!key && !oid) return { ok: false, error: MESSAGES.nokey };
   if (!pasted) { const bad = listingUrlError(url); if (bad) return { ok: false, error: bad }; }
   // Counted before any page is fetched (QA 3 Dec 2026: blocked pages used to never count, so fetches were unlimited).
-  if (!who.public && !(await takeRead(DB, who))) return { ok: false, error: READS_FULL }; // the website counts its own (server/public-estimate.mjs)
+  if (!(await takeRead(DB, who))) return { ok: false, error: READS_FULL };
   // A 1688 product: its real price, package weight and box size for every option (no page reading, no Gemini).
   if (oid) { const r = await from1688(DB, oid, url); if (r.ok || !key) return r; }
   let text;
