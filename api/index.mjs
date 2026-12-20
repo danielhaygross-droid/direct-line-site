@@ -15,6 +15,7 @@ import { syncFileStorage } from '../server/file-storage.mjs';
 import { runBackup } from '../server/backup.mjs';
 import { pollSupplierSheet, supplierSheetQuickLook, rememberSupplierSheet } from '../server/supplier-sheet.mjs';
 import { retryPendingGoogleSheetOrders } from '../server/google-sheets.mjs';
+import { routePublicEstimate } from '../server/public-estimate.mjs';
 
 const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 const DB = databaseUrl ? createD1(databaseUrl, undefined, PORTAL_SCHEMA) : undefined;
@@ -78,6 +79,8 @@ export async function route(request, { db = DB, env: baseEnv = process.env } = {
       return await handlePortal(request, url, { DB: db, env, waitUntil });
     }
 
+    // The public website's price estimate (no login; limits per visitor and per day inside).
+    if (path === '/api/public/estimate') return await routePublicEstimate(request, db, env);
     // Move to portal.direct-line-supply.com without signing in again (server/domain-move.mjs).
     if (path === '/api/auth/handoff/start' && request.method === 'POST') return json(await startHandoff(request, db, env.APP_SESSION_SECRET), 200, { 'cache-control': 'no-store' });
     if (path === '/api/auth/handoff' && request.method === 'GET') return await acceptHandoff(url, db, env.APP_SESSION_SECRET);
