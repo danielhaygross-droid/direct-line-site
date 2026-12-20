@@ -4,7 +4,8 @@
   // "Compare with the period before", a breakdown by day / week / month whose Total row equals the tiles, and Export to
   // Excel. The payment cards below follow the dates; the statement and balance stay all time. State: S.mdates, kept
   // across clients. Events: src/admin/14-events.js (mdEvent).
-  //   orders placed  orders by createdAt (cancelled ones included)        billed / supplier cost  not cancelled
+  //   orders placed  orders by order date, else created day (DLClientStoreMath.dateKey, same as the client portal; cancelled ones included)
+  //   billed / supplier cost  not cancelled
   //   our fee / our profit  orderProfitParts / orderProfit (00-start.js)    paid  live payments by paidAt
   //   cancelled / cancel fees  cancelledMoney.orders by the day cancelled (matchDay)
   const MD_KEYS = ['orders', 'billed', 'cost', 'fee', 'profit', 'paid', 'cancelled', 'cancelFees'];
@@ -14,11 +15,12 @@
   function mdState() { if (!S.mdates) S.mdates = { p: window.DLDates.fresh(), group: '', compare: true }; return S.mdates; }
   const mdLang = () => { const he = window.DLi18n?.lang === 'he'; return { he, t: he ? window.DLi18n.t : s => s, locale: he ? 'he-IL' : 'en-GB' }; };
   const mdC = n => Math.round(Number(n || 0) * 100);
-  // Everything of this client that can land in a period, each with its moment (seconds, or the day it was cancelled).
+  // Everything of this client that can land in a period, each with its moment (seconds) or its day (orders, cancellations).
   function mdItems(c) {
     const orders = S.orders.filter(o => o.clientId === c.id && !o.archived).map(o => {
       const live = o.status !== 'cancelled', pp = orderProfitParts(o);
-      return { at: Number(o.createdAt), v: { orders: 1, billed: live ? mdC(o.price) : 0, cost: live ? mdC(o.supplierCost) : 0, fee: mdC(pp.fee), profit: mdC(orderProfit(o)) } };
+      const day = window.DLClientStoreMath.dateKey(o);
+      return { day, at: Date.parse(day + 'T12:00:00') / 1000, v: { orders: 1, billed: live ? mdC(o.price) : 0, cost: live ? mdC(o.supplierCost) : 0, fee: mdC(pp.fee), profit: mdC(orderProfit(o)) } };
     });
     const paid = payments.filter(p => !p.archived).map(p => ({ at: Number(p.paidAt), v: { paid: mdC(p.amount) } }));
     const cx = (cancelledMoney?.orders || []).map(o => ({ day: o.day, at: Date.parse(o.day + 'T12:00:00') / 1000, v: { cancelled: 1, cancelFees: mdC(o.fee) } }));

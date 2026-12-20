@@ -40,10 +40,10 @@ const { admin, client, id } = await seed();
 const store = ok(await call('/client-stores', 'GET', null, client)).stores[0];
 const photo = { filename: 'p.png', data: 'data:image/png;base64,' + (await readFile(new URL('./fixtures/en-1440-light-agreement.png', import.meta.url))).toString('base64') };
 const noonUTC = d => Date.parse(d + 'T12:00:00Z') / 1000;
-const mk = async (ref, cost, day) => {
+const mk = async (ref, cost, day, created = day) => {
   const o = ok(await call('/orders', 'POST', { storeId: store.id, orderRef: ref, orderDate: day, buyerName: 'Sample Buyer', address1: '1 Sample St', destination: 'US', etsyUrl: 'https://example.com/i', photos: [photo] }, client)).order;
   ok(await call('/orders/' + o.id, 'PUT', { productCost: cost, shippingFee: 0 }, admin));
-  await DB.prepare('UPDATE client_orders SET created_at=?, supplier_cost=? WHERE id=?').bind(noonUTC(day), cost, o.id).run();
+  await DB.prepare('UPDATE client_orders SET created_at=?, supplier_cost=? WHERE id=?').bind(noonUTC(created), cost, o.id).run();
   return (await call('/orders', 'GET', null, client)).data.orders.find(x => x.id === o.id);
 };
 // October: two orders. November: three orders, a payment, one order cancelled (with a supplier's fee) on 14 Nov. Fixed dates.
@@ -53,6 +53,8 @@ ok(await call('/admin/payments', 'POST', { clientId: id, amount: A.price + B.pri
 await DB.prepare('UPDATE client_orders SET supplier_cancel_fee=4 WHERE id=?').bind(D.id).run();
 ok(await call('/orders/' + D.id + '/request-cancellation', 'POST', { reason: 'Store suspended' }, client)); ok(await call('/orders/' + D.id + '/approve-cancellation', 'POST', {}, admin));
 await DB.prepare('UPDATE client_orders SET status_changed_at=? WHERE id=?').bind(Date.parse('2026-11-14T04:00:00Z') / 1000, D.id).run(); // 14 Nov, Manila noon
+// An order whose order date (28 Nov) and created day (2 Dec) fall in different months: which month it counts in.
+const E = await mk('MD-6', 22, '2026-11-28', '2026-12-02');
 
 // What the card should show, worked out here from the same API the admin screen reads (same rules as 11-money-dates.js).
 const ov = ok(await call('/admin/overview', 'GET', null, admin));
@@ -62,7 +64,7 @@ const pay = ok(await call('/admin/payments?clientId=' + id, 'GET', null, admin))
 const cents = n => Math.round(Number(n || 0) * 100), dayOf = t => new Date(Number(t) * 1000).toISOString().slice(0, 10);
 const items = [
   ...orders.map(o => { const live = o.status !== 'cancelled', fee = cents(o.commission), keep = live || (fee > 0 && (o.keepFee === 'yes' || (o.keepFee !== 'no' && o.paymentId)));
-    return { day: dayOf(o.createdAt), v: { orders: 1, billed: live ? cents(o.price) : 0, cost: live ? cents(o.supplierCost) : 0, fee: keep ? fee : 0, profit: (keep ? fee : 0) + (live ? shareC : 0) } }; }),
+    return { day: /^\d{4}-\d{2}-\d{2}$/.test(o.orderDate || '') ? o.orderDate : dayOf(o.createdAt), v: { orders: 1, billed: live ? cents(o.price) : 0, cost: live ? cents(o.supplierCost) : 0, fee: keep ? fee : 0, profit: (keep ? fee : 0) + (live ? shareC : 0) } }; }),
   ...pay.payments.filter(p => !p.archived).map(p => ({ day: dayOf(p.paidAt), v: { paid: cents(p.amount) } })),
   ...(pay.cancelled?.orders || []).map(o => ({ day: o.day, v: { cancelled: 1, cancelFees: cents(o.fee) } })),
 ];
@@ -70,8 +72,11 @@ const KEYS = ['orders', 'billed', 'cost', 'fee', 'profit', 'paid', 'cancelled', 
 const inP = (day, p) => !p || (p.dates ? p.dates.includes(day) : day >= p.from && day <= p.to);
 const sum = p => { const t = Object.fromEntries(KEYS.map(k => [k, 0])); for (const x of items) if (inP(x.day, p)) for (const k in x.v) t[k] += x.v[k]; return t; };
 const nov = sum({ from: '2026-11-01', to: '2026-11-30' });
-assert.ok(nov.orders === 3 && nov.paid > 0 && nov.cancelled === 1 && nov.cancelFees > 0 && nov.cost > 0 && nov.fee > 0 && nov.profit > nov.fee, 'seeded November: ' + JSON.stringify(nov));
+assert.ok(nov.orders === 4 && nov.paid > 0 && nov.cancelled === 1 && nov.cancelFees > 0 && nov.cost > 0 && nov.fee > 0 && nov.profit > nov.fee, 'seeded November: ' + JSON.stringify(nov));
 assert.equal(sum({ from: '2026-10-01', to: '2026-10-31' }).orders, 2, 'seeded October');
+// MD-6 counts in November (its order date), not December (the day it was added), as on the client portal's Payments.
+assert.ok(orders.find(o => o.id === E.id)?.orderDate === '2026-11-28', 'MD-6 order date');
+assert.equal(sum({ from: '2026-12-01', to: '2026-12-31' }).orders, 0, 'MD-6 is not counted in December');
 // The picker modes the check walks through, with the period before (null = no compare).
 const MODES = [
   { k: 'all', p: null, prev: null },
