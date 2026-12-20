@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "server/fonts/**"
+      "includeFiles": "{server/fonts/**,dist/p/ship-calc.js}"
     }
   },
   "crons": [
