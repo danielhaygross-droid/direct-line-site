@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateRange, COUNTRIES } from '../server/public-estimate.mjs';
+import jpeg from 'jpeg-js';
+import { estimateRange, COUNTRIES, cropJpeg } from '../server/public-estimate.mjs';
 import { SHIPPING_RATES } from '../server/shipping.mjs';
 
 const pricing = { rates: SHIPPING_RATES, options: { registration: 4, euTax: 4, divisorEffective: 6000, densityMedium: 0.2 }, fee: 2 };
@@ -24,4 +25,13 @@ test('public estimate: a weight guessed from the size widens the range (75%-125%
 test('public estimate: no price or no weight -> no estimate', () => {
   assert.equal(estimateRange({ category: 'general', variants: [], weight: { kg: 1 }, price: null }, pricing, 'US'), null);
   assert.equal(estimateRange({ category: 'general', variants: [], weight: null, size: null, price: { usd: 3 } }, pricing, 'US'), null);
+});
+
+test('public estimate: a screenshot is cut to the box on the server', () => {
+  const w = 200, h = 100, data = Buffer.alloc(w * h * 4, 255);
+  const src = 'data:image/jpeg;base64,' + jpeg.encode({ data, width: w, height: h }, 90).data.toString('base64');
+  const out = jpeg.decode(Buffer.from(cropJpeg(src, [0, 500, 1000, 1000]), 'base64'));
+  assert.deepEqual([out.width, out.height], [100, 100]);
+  assert.equal(cropJpeg('data:image/png;base64,iVBORw0KGgo=', [0, 0, 1000, 1000]), null, 'not a JPEG: no crop');
+  assert.equal(cropJpeg(src, [0, 0, 10, 10]), null, 'a tiny box is noise');
 });
