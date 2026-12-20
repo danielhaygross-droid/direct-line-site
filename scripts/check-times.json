@@ -112,6 +112,5 @@
  "check-phone-menus.mjs": 60,
  "check-live-qa-fixes.mjs": 50,
   "check-live-qa-looks.mjs": 60,
- "check-admin-money-dates.mjs": 90,
- "check-public-estimate.mjs": 3
+ "check-admin-money-dates.mjs": 90
 }
