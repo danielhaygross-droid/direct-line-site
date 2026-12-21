@@ -28,12 +28,12 @@ test("Nexscope's own credit error (code != 0, message about credits) says out of
 });
 
 test('401/403 still say set up wrong; other errors still say busy', async () => {
-  hooks.fetch = answer(401, {}); assert.equal(await err(), NEXSCOPE_MSG.setup);
+  for (const s of [401, 403]) { hooks.fetch = answer(s, {}); assert.equal(await err(), NEXSCOPE_MSG.setup, `HTTP ${s}`); }
   hooks.fetch = answer(500, { code: 500, msg: 'internal error' }); assert.equal(await err(), NEXSCOPE_MSG.busy);
   hooks.fetch = answer(200, { code: 7, msg: 'offer not found' }); assert.equal(await err(), NEXSCOPE_MSG.busy);
   hooks.fetch = async () => new Response('not json', { status: 502 }); assert.equal(await err(), NEXSCOPE_MSG.busy);
   hooks.fetch = async () => { throw new TypeError('fetch failed'); }; assert.equal(await err(), NEXSCOPE_MSG.busy);
-  assert.equal(logs.length, 5, 'each failure logged once'); assert.match(logs[4], /network error/); noKeyLogged();
+  assert.equal(logs.length, 6, 'each failure logged once'); assert.match(logs[5], /network error/); noKeyLogged();
 });
 
 test('a timeout is tried once more: success the second time, busy after two timeouts', async () => {
