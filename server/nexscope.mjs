@@ -11,6 +11,8 @@ export const NEXSCOPE_MSG = {
   nokey: 'The 1688 reader is not set up yet (NEXSCOPE_API_KEY missing in Vercel).',
   setup: 'The 1688 reader is not set up correctly (check NEXSCOPE_API_KEY in Vercel).',
   busy: 'The 1688 reader is busy right now. Try again in a minute or fill in by hand.',
+  credits: 'The 1688 reader has run out of credits. Fill in by hand for now.',
+  creditsAdmin: 'The 1688 reader has run out of credits. Fill in by hand for now. Top up the Nexscope account.',
   none: 'No 1688 products found for this photo. Try a clearer photo of the product alone.',
 };
 export const nexscopeReady = () => !!process.env.NEXSCOPE_API_KEY;
@@ -23,17 +25,25 @@ export function offerIdOf(raw) {
   return m ? m[1] : null;
 }
 
-async function call(path, body) {
+// 20 Dec 2026: every failure said "busy" while the real cause was 0 Nexscope credits. Now the reason is logged (never the key)
+// and an empty account says so. shortcut: Nexscope's own credit error code is not known to us, so its message is matched by words; add the code once the logs show it.
+const NO_CREDITS = /credit|quota|balance|insufficient|余额|额度|积分|点数/i;
+async function call(path, body, retry = true) {
   const key = process.env.NEXSCOPE_API_KEY;
   if (!key) return { ok: false, error: NEXSCOPE_MSG.nokey };
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  let status, j;
   try {
     const res = await hooks.fetch(BASE + path, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
-    if ([401, 403].includes(res.status)) return { ok: false, error: NEXSCOPE_MSG.setup };
-    if (!res.ok) return { ok: false, error: NEXSCOPE_MSG.busy };
-    const j = await res.json();
-    return j && j.code === 0 && j.data ? { ok: true, data: j.data } : { ok: false, error: NEXSCOPE_MSG.busy };
-  } catch { return { ok: false, error: NEXSCOPE_MSG.busy }; } finally { clearTimeout(timer); }
+    status = res.status; j = await res.json().catch(() => null);
+    if (res.ok && j && j.code === 0 && j.data) return { ok: true, data: j.data };
+  } catch (e) { status = e?.name === 'AbortError' ? 'timeout' : 'network error'; } finally { clearTimeout(timer); }
+  const msg = j?.msg ?? j?.message;
+  console.warn('nexscope failed:', path, status, j?.code, msg);
+  if (status === 'timeout' && retry) return call(path, body, false);
+  if ([401, 403].includes(status)) return { ok: false, error: NEXSCOPE_MSG.setup };
+  if ([402, 429].includes(status) || (j && j.code !== 0 && NO_CREDITS.test(String(msg ?? '')))) return { ok: false, error: NEXSCOPE_MSG.credits };
+  return { ok: false, error: NEXSCOPE_MSG.busy };
 }
 
 const n = v => { const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(x) && x > 0 ? x : null; };

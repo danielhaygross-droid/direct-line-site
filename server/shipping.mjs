@@ -339,11 +339,13 @@ export async function routeShipping(request, path, ctx, who) {
     else await DB.prepare('INSERT INTO calc_history (at, by_name, role, data) VALUES (?, ?, ?, ?)').bind(now(), by, role, JSON.stringify(e)).run();
     return json({ ok: true });
   }
-  if (sub === '/read' && method === 'POST') { const r = await readListing(DB, await body(), who); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
+  // Only an admin is told to top up the account; a supplier sees no account details.
+  const forWho = r => (admin && r.error === NEXSCOPE_MSG.credits ? { ...r, error: NEXSCOPE_MSG.creditsAdmin } : r);
+  if (sub === '/read' && method === 'POST') { const r = forWho(await readListing(DB, await body(), who)); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
   if (sub === '/photo' && method === 'POST') {
     if (!nexscopeReady()) return json({ ok: false, error: NEXSCOPE_MSG.nokey }, 503);
     if (!(await takeRead(DB, who))) return json({ ok: false, error: READS_FULL }, 400);
-    const b = await body(), r = await photoSearch(b.image, { cropped: b.cropped === true, keyword: b.keyword, look: b.look });
+    const b = await body(), r = forWho(await photoSearch(b.image, { cropped: b.cropped === true, keyword: b.keyword, look: b.look }));
     return json(r, r.ok ? 200 : 400);
   }
   if (sub === '/destination' && method === 'POST') {
