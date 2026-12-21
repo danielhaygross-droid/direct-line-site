@@ -127,6 +127,11 @@ assert.equal(calls.detail, 3); assert.equal(calls.gemini, 0);
 calls.status = 500; r = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' })); assert.equal(r.fields.title, 'Read by Gemini'); assert.equal(r.source, undefined);
 delete process.env.GEMINI_API_KEY; let x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /1688 reader is busy/);
 calls.status = 401; x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /not set up correctly \(check NEXSCOPE_API_KEY/);
+// 20 Dec 2026: 0 Nexscope credits showed as "busy". Now the screen says so; only an admin is told to top up the account.
+calls.status = 402; x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.equal(x.data.error, 'The 1688 reader has run out of credits. Fill in by hand for now.', 'supplier: out of credits, no account details');
+x = await photo(sup, 'supplier', { image: PNG.toString('base64') }); assert.ok(/run out of credits/.test(x.data.error) && !/Nexscope|account/i.test(x.data.error), 'supplier photo: same message');
+x = await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /run out of credits\. Fill in by hand for now\. Top up the Nexscope account\./, 'admin is told to top up');
+x = await photo(admin, 'admin', { image: PNG.toString('base64') }); assert.match(x.data.error, /Top up the Nexscope account/);
 x = await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/1.html' }); assert.match(x.data.error, /GEMINI_API_KEY missing/, 'other shops still need Gemini');
 process.env.GEMINI_API_KEY = 'gem-test-not-real'; calls.status = 200;
 // photo search

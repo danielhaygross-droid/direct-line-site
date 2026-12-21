@@ -444,6 +444,7 @@
     'The 1688 reader is not set up yet (NEXSCOPE_API_KEY missing in Vercel).': '1688读取功能尚未设置（Vercel 中缺少 NEXSCOPE_API_KEY）。',
     'The 1688 reader is not set up correctly (check NEXSCOPE_API_KEY in Vercel).': '1688读取功能设置有误（请检查 Vercel 中的 NEXSCOPE_API_KEY）。',
     'The 1688 reader is busy right now. Try again in a minute or fill in by hand.': '1688读取功能目前繁忙。请一分钟后再试或手动填写。',
+    'The 1688 reader has run out of credits. Fill in by hand for now.': '1688读取功能的额度已用完。请先手动填写。',
     'No 1688 products found for this photo. Try a clearer photo of the product alone.': '没有找到与这张图片匹配的1688商品。请换一张只拍商品的清晰图片。',
     'Choose a photo (JPG, PNG or WEBP) or paste an image link that starts with https://': '请选择图片（JPG、PNG 或 WEBP），或粘贴以 https:// 开头的图片链接。',
     'estimated': '估算',
