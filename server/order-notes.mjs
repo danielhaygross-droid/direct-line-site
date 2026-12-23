@@ -10,19 +10,19 @@ const AMOUNT_LINE = /^[A-Z]{3}\s*[\d.,]+$|^[\d.,]+\s*[A-Z]{3}$|^[£€]\s*[\d.,]
 const ETSY_UK_BOX = new RegExp(String.raw`(?:please )?write etsy['’]?s uk vat number,? ((?:GB ?)?\d[\d\s]{7,13}\d) ?,? on your package(?: ?\(use it only for this purpose\))?\.?(?: ?This helps ensure that your buyer won['’]t be charged VAT twice\.)?(?: ?Make sure to write the value of this order in pounds,? (£ ?\d(?:[\d.,]*\d)?) ?,? on your package,? too\.?)?(?: ?Using shipping labels purchased from Etsy\? ?We['’]ll do this all for you\.?(?: ?Learn More\b)?)?`
   .replaceAll(' ?', '\\s*').replace(/ /g, '\\s+'), 'i'); // any white space, also line breaks and non-breaking spaces
 const ETSY_END = "using shipping labels purchased from etsy? we'll do this all for you. learn more";
-export function shortTax(value) {
+export function shortTax(value, taxBox = true) {
   const all = String(value ?? ''), box = ETSY_UK_BOX.exec(all);
   if (!box) return all.trim();
   let rest = all.slice(box.index + box[0].length);
   const end = rest.replace(/\s+/g, ' ').replace(/’/g, "'").trim().toLowerCase();
-  if (all.length >= 295 && (ETSY_END.startsWith(end) || 'learn more'.startsWith(end))) rest = ''; // Etsy's own last words, cut off by the 300 characters
+  if (taxBox && all.length >= 295 && (ETSY_END.startsWith(end) || 'learn more'.startsWith(end))) rest = ''; // Etsy's own last words, cut off by the 300 characters; never in Notes, where "L" can be a size
   return `${all.slice(0, box.index)}\nUK VAT ${box[1].replace(/\s+/g, ' ')}${box[2] ? ', GBP ' + box[2].slice(1).trim() : ''}\n${rest}`.trim();
 }
 const GIFT_LINE = /^gift\s+(?:message|note)\s*:?\s*(.*)$/i;
 const tidy = lines => lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 export function splitNotes(notes) {
-  const lines = shortTax(notes).split(/\r?\n/);
+  const lines = shortTax(notes, false).split(/\r?\n/);
   const keep = [], tax = [], gift = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();

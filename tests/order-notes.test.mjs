@@ -24,7 +24,7 @@ test('the UK VAT box from an Etsy order becomes a short tax number with the valu
 test('text typed after the UK VAT box is never lost', () => {
   const box = 'Please write Etsy’s UK VAT number, 370 6004 28, on your package, £9 gift';
   const full = 'Please write Etsy’s UK VAT number, 370 6004 28, on your package (use it only for this purpose). This helps ensure that your buyer won’t be charged VAT twice. Make sure to write the value of this order in pounds, £123.17, on your package, too.';
-  for (const mine of ['Using shipping labels? No, send DHL, call me first.', 'Using shipping labels from my own account', 'Using shipping labels purchased from me']) for (const gap of [' ', NL]) {
+  for (const mine of ['Using shipping labels? No, send DHL, call me first.', 'Using shipping labels from my own account', 'Using shipping labels purchased from me', 'L', 'US', 'Using', 'Learn']) for (const gap of [' ', NL]) {
     const s = splitNotes(full + gap + mine); assert.equal(s.taxNumber, 'UK VAT 370 6004 28, GBP 123.17'); assert.equal(s.notes, mine);
   }
   assert.match(splitNotes(box).notes, /£9 gift/);
