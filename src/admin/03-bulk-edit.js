@@ -27,7 +27,10 @@
     if (kind === 'archive' && !btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = `Click again to archive ${ids.length}`; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = 'Archive'; } }, 4000); return; }
     // Same rule as one order (14-events.js): Shipped without a tracking number is a choice, never silent.
     const noTrack = body?.status === 'shipped' ? ids.filter(id => { const o = S.orders.find(x => x.id === id); return o && o.status !== 'shipped' && !o.trackingNumber; }).length : 0;
-    if (noTrack && !btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = `Ship ${noTrack} without tracking`; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = 'Set status'; } }, 4000); return; }
+    if (noTrack && !btn.dataset.armed) {
+      const sel = $('[data-bulk-status]', bar), off = () => { clearTimeout(timer); sel.onchange = null; delete btn.dataset.armed; btn.textContent = 'Set status'; }, timer = setTimeout(off, 4000);
+      btn.dataset.armed = '1'; btn.textContent = `Ship ${noTrack} without tracking`; sel.onchange = off; return; // another status picked: the confirmation is over
+    }
     $$('button, select, input', bar).forEach(x => { x.disabled = true; });
     const failed = [], failedIds = [];
     for (const [i, id] of ids.entries()) {

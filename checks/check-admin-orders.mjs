@@ -154,6 +154,11 @@ try {
     await u.locator('[data-bulk-status]').selectOption('shipped'); await u.locator('[data-bulk="status"]').click(); await page.waitForTimeout(300);
     assert.match(await u.locator('[data-bulk="status"]').innerText(), lang === 'en' ? /^Ship 2 without tracking$/ : /2 .*בלי מספר מעקב/, tag + ' bulk Shipped asks first');
     assert.notEqual((await row(pd)).status, 'shipped', tag + ' nothing shipped yet'); await page.screenshot({ path: path.join(out, `${lang}-${width}-bulk-ship-ask.png`) });
+    // Another status picked while it asks: the button goes back to "Set status" (it used to save the new status under the old words).
+    await u.locator('[data-bulk-status]').selectOption('delivered'); await page.waitForTimeout(200);
+    assert.match(await u.locator('[data-bulk="status"]').innerText(), lang === 'en' ? /^Set status$/ : /^(?!.*בלי מספר מעקב)[\u0590-\u05FF ]+$/, tag + ' changing the status ends the question');
+    // It also ends by itself after 4 seconds.
+    await u.locator('[data-bulk-status]').selectOption('shipped'); await u.locator('[data-bulk="status"]').click();
     await u.waitForFunction(() => !document.querySelector('[data-bulk="status"]').dataset.armed, null, { timeout: 6000 });
     await u.locator('[data-bulk-status]').selectOption('cancelled'); await u.locator('[data-bulk="status"]').click();
     const bw = u.locator('dialog[data-cancel-window]'); await bw.waitFor();
@@ -163,6 +168,15 @@ try {
     assert.deepEqual([(await row(rq)).status, (await row(pd)).status], ['cancelled', 'cancelled'], tag + ' bulk cancelled both');
     const feeOf = async x => Number((await DB.prepare("SELECT amount FROM client_balance_adjustments WHERE order_id=? AND kind='cancellation_fee'").bind(x.id).first())?.amount || 0);
     assert.deepEqual([await feeOf(rq), await feeOf(pd)], [6.5, 0], tag + ' each with its supplier fee');
+    // Bulk Shipped saves on the second click; with a tracking number one click is enough.
+    const s1 = await mk(`BULK-SHIP-${lang}-${width}`), s2 = await mk(`BULK-TRACK-${lang}-${width}`);
+    await DB.prepare('UPDATE client_orders SET tracking_number=? WHERE id=?').bind('SAMPLE123456', s2.id).run();
+    for (const [x, clicks] of [[s1, 2], [s2, 1]]) {
+      await page.goto(`${base}/test-admin.html?lang=${lang}`); const v = page.frame({ name: 'admin' }); await v.waitForSelector('[data-tab=orders]'); await v.locator('[data-tab=orders]').click(); await v.locator('[data-filter="all"]').click();
+      await v.locator(`[data-pick="${x.id}"]`).check(); if (await v.locator('[data-bulk-toggle]').isVisible()) await v.locator('[data-bulk-toggle]').click();
+      await v.locator('[data-bulk-status]').selectOption('shipped');
+      for (let k = 1; k <= clicks; k++) { await v.locator('[data-bulk="status"]').click(); await page.waitForTimeout(700); assert.equal((await row(x)).status === 'shipped', k === clicks, `${tag} bulk Shipped, ${clicks} click(s): after click ${k}`); }
+    }
     assert.deepEqual(errors, [], tag); console.log(`PASS ${tag}: all statuses, back to pending, fee on order (+ error), cancel window with fee, reopen`);
     await ctx.close();
   }

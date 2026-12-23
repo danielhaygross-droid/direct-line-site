@@ -1179,7 +1179,7 @@
   }
 
   // Price requests
-  const usd2 = v => (String(v).trim() && Number.isFinite(Number(v)) ? '$' + Number(v).toFixed(2) : String(v)); // "3.5" -> $3.50; "Small: 3.20" lines stay as typed
+  const usd2 = v => { const s = String(v).trim().replace(/^\$\s*/, '').replace(/^(\d+),(\d{1,2})$/, '$1.$2'); return s && Number.isFinite(Number(s)) ? '$' + Number(s).toFixed(2) : String(v); }; // "3.5", "$3.5", "3,5" -> $3.50; "Small: 3.20" lines stay as typed
   function reqCard(r) {
     const key = r.kind + r.id, choice = S.rChoice[key] || 'accept', isOrder = r.kind === 'order', canWait = isOrder && !r.wait;
     const now = isOrder ? (r.costNow == null ? '—' : money(r.costNow)) : (r.answer?.price ? usd2(r.answer.price) : '—');
