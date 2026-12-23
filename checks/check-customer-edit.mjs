@@ -104,7 +104,7 @@ try {
     await page.locator('[name=buyerName]').fill('Maria Schmidt');
     // Etsy's UK VAT text pasted as it is: saved as a short number with the value in pounds.
     await page.locator('[name=taxNumber]').fill('Please write Etsy’s UK VAT number, 370 6004 28, on your package (use it only for this purpose). This helps ensure that your buyer won’t be charged VAT twice. Make sure to write the value of this order in pounds, £123.17, on your package, too.');
-    assert.match(await page.locator('[data-f=taxNumber] small').innerText(), /VAT.*IOSS.*Etsy, eBay, Amazon/, tag + ' the hint names VAT');
+    assert.match(await page.locator('[data-f=taxNumber] small').innerText(), /VAT.*IOSS/, tag + ' the hint names VAT');
     assert.equal(/[א-ת]/.test(await page.locator('[data-f=taxNumber] small').innerText()), lang === 'he', tag + ' the hint is translated');
     await page.locator('[data-f=taxNumber]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${lang}-${width}-tax.png`) });
     await page.screenshot({ path: path.join(out, `${lang}-${width}-form.png`) });

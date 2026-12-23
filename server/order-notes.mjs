@@ -1,12 +1,15 @@
 // Etsy order notes often carry a tax number (e.g. "Etsy's IOSS number: IM3720000224" + "EUR 72.37") and a
 // "Gift message:" block. Those have their own fields now; this moves them out of the notes so the supplier sees
 // them in their own columns. Nothing is lost: what is not recognised stays in the notes.
-const TAX_LINE = /^(?:(?:etsy|ebay|amazon)(?:['’]?s)?\s+)?(?:(?:uk|eu)\s+)?(?:(?:ioss|eori)\b[^:]{0,30}:\s*\S|(?:vat|tax)\s*(?:number|no\.?|id|registration number)\s*:\s*\S|(?:vat|ioss)(?:\s+number)?,?\s+(?:GB|IM)?\s*\d[\d ]{7,})/i;
+// Without a colon ("UK VAT 370 6004 28, GBP 71.32") nothing but an amount may follow the number: "VAT 12345678 is wrong" is a note.
+const TAX_LINE = /^(?:(?:etsy|ebay|amazon)(?:['’]?s)?\s+)?(?:(?:uk|eu)\s+)?(?:(?:ioss|eori)\b[^:]{0,30}:\s*\S|(?:vat|tax)\s*(?:number|no\.?|id|registration number)\s*:\s*\S|(?:vat|ioss)(?:\s+number)?\s*[:,-]?\s*(?:GB|IM)?\s*\d[\d ]{7,}(?:,?\s*(?:(?:[A-Z]{3}|[£€])\s*[\d.,]+|[\d.,]+\s*[A-Z]{3}))?\s*$)/i;
 const AMOUNT_LINE = /^[A-Z]{3}\s*[\d.,]+$|^[\d.,]+\s*[A-Z]{3}$|^[£€]\s*[\d.,]+$/;
 // The box Etsy shows on a UK order ("Please write Etsy's UK VAT number, 370 6004 28, on your package ... £123.17 ...").
-// It is written the way the sheet already has it: "UK VAT 370 6004 28, GBP 123.17". The end may be cut off: the Tax number box holds 300 characters.
-const ETSY_UK_BOX = /(?:please\s+)?write\s+etsy['’]?s\s+uk\s+vat\s+number,?\s*((?:GB\s*)?\d[\d ]{7,13}\d)\s*,?\s*on\s+your\s+package(?:\s*\(use it only for this purpose\))?\.?(?:\s*This helps ensure that your buyer won['’]t be charged VAT twice\.)?(?:\s*Make sure to write the value of this order in pounds,?\s*(£\s*\d(?:[\d.,]*\d)?)\s*,?\s*on your package,?\s*too\.?)?(?:\s*Using shipping labels purchased from Etsy\?\s*We['’]ll do this all for you\.?(?:\s*Learn More)?|\s*Using shipping labels[^\n]{0,60}$)?/i;
-export const shortTax = value => String(value ?? '').replace(ETSY_UK_BOX, (_, number, amount) => `\nUK VAT ${number}${amount ? ', GBP ' + amount.slice(1).trim() : ''}\n`).trim();
+// It is written the way the sheet already has it: "UK VAT 370 6004 28, GBP 123.17". Etsy's last sentence may be cut off,
+// because the Tax number box holds 300 characters; anything else after the box is the client's own text and stays.
+const ETSY_UK_BOX = new RegExp(String.raw`(?:please )?write etsy['’]?s uk vat number,? ((?:GB ?)?\d[\d\s]{7,13}\d) ?,? on your package(?: ?\(use it only for this purpose\))?\.?(?: ?This helps ensure that your buyer won['’]t be charged VAT twice\.)?(?: ?Make sure to write the value of this order in pounds,? (£ ?\d(?:[\d.,]*\d)?) ?,? on your package,? too\.?)?(?: ?Using shipping labels purchased from Etsy\? ?We['’]ll do this (?:all for you\.?(?: ?Learn More)?|[a-z ]{0,12}$))?`
+  .replaceAll(' ?', '\\s*').replace(/ /g, '\\s+'), 'i'); // any white space, also line breaks and non-breaking spaces
+export const shortTax = value => String(value ?? '').replace(ETSY_UK_BOX, (_, number, amount) => `\nUK VAT ${number.replace(/\s+/g, ' ')}${amount ? ', GBP ' + amount.slice(1).trim() : ''}\n`).trim();
 const GIFT_LINE = /^gift\s+(?:message|note)\s*:?\s*(.*)$/i;
 const tidy = lines => lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
