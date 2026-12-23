@@ -4,7 +4,7 @@
 // Everything lives in portal_settings; the constants below are the defaults, so nothing changes until someone edits.
 // STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
 
-import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, productUrl, fetchListingHtml, fetchListingViaReader, shareLinkTarget, taobaoItemUrl, taobaoShareTarget, taobaoPhoneUrl, isTaobaoLoginText, TAOBAO_LOGIN_ERR, looksBlocked, pageToText, callGemini, listingToFields } from './listing-reader.mjs';
+import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, productUrl, fetchListingHtml, fetchListingViaReader, shareLinkTarget, taobaoItemUrl, taobaoShareTarget, isTaobaoLoginText, TAOBAO_LOGIN_ERR, looksBlocked, pageToText, callGemini, cleanListing, listingToFields } from './listing-reader.mjs';
 import { nexscopeReady, offerIdOf, productDetail, photoSearch, packagingKg, NEXSCOPE_MSG } from './nexscope.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -51,7 +51,7 @@ const KINDS = ['general', 'battery', 'cosmetic'];
 const knownCode = c => !!(SHIPPING_RATES[c] || CUSTOM_COUNTRIES[c]);
 
 // ---------- Options (defaults = what the calculator did before there were Options) ----------
-export const FX_META_KEY = 'shipping_fx_meta', READS_PREFIX = 'shipping_reads:', READS_PER_DAY = 30;
+export const FX_META_KEY = 'shipping_fx_meta', READS_PREFIX = 'shipping_reads:', READS_PER_DAY = 100;
 export const OPTIONS_KEY = 'shipping_options', PRESETS_KEY = 'shipping_presets', LOG_KEY = 'shipping_log', ACK_KEY = 'shipping_log_ack';
 const isoDay = unix => new Date(unix * 1000).toISOString().slice(0, 10);
 export const OPTION_DEFAULTS = { registration: 4, euTax: 4, divisor: null, rounding: 'none', peakOn: true, peakPerKg: SHIPPING_PEAK.perKg, peakFrom: '', peakUntil: isoDay(SHIPPING_PEAK.until), rates: {}, hidden: [], ourFee: null, densityLight: 0.05, densityMedium: 0.2, densityHeavy: 0.6, packSoft: 0.5, packVacuum: 0.25, sizeBased: true, fx: FX_DEFAULTS, fxAuto: true };
@@ -235,7 +235,7 @@ export async function currentFx(DB, o) {
   return { fx: o.fx, meta: { at: meta?.at || null, source: meta?.source || 'stored', ...(meta?.failed ? { failed: true } : {}) } };
 }
 
-// ---------- "Read a product listing": at most 30 reads per user per day so the free quota is not burned ----------
+// ---------- "Read a product listing": at most READS_PER_DAY reads per user per day so the free quota is not burned (30 until 24 Dec 2026: a Taobao link plus its copied page is 2 reads) ----------
 async function takeRead(DB, who) {
   const day = isoDay(now()), key = `${READS_PREFIX}${day}:${who.admin ? 'a' : 's'}:${who.by}`.slice(0, 120);
   const row = await DB.prepare("INSERT INTO portal_settings (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(portal_settings.value AS INTEGER) + 1 AS TEXT) WHERE CAST(portal_settings.value AS INTEGER) < ? RETURNING value").bind(key, READS_PER_DAY).first();
@@ -280,9 +280,9 @@ export async function readListing(DB, b, who) {
     const taobao = !!taobaoItemUrl(url);
     if (html && !looksBlocked(html) && !(taobao && isTaobaoLoginText(pageToText(html)))) text = pageToText(html);
     else {
-      text = await fetchListingViaReader(url); // site blocked our server: try the free page reader
-      if (!text && taobao) text = await fetchListingViaReader(taobaoPhoneUrl(url)); // Taobao: the phone page as well
-      if (!text) return failed({ ok: false, needText: true, link: url, error: taobao ? TAOBAO_LOGIN_ERR : 'The page could not be read. Paste the listing text instead.' });
+      // Blocked: try the free page reader, but not for Taobao, Tmall and 1688. It only ever gets their login page, after 9 to 20 seconds (24 Dec 2026).
+      if (!taobao && !offerIdOf(url)) text = await fetchListingViaReader(url);
+      if (!text) return failed({ ok: false, needText: true, link: url, error: taobao ? TAOBAO_LOGIN_ERR : 'The page could not be read from the link.' });
     }
   }
   const g = await callGemini(text, key, process.env.GEMINI_MODEL || DEFAULT_MODEL);
@@ -290,6 +290,14 @@ export async function readListing(DB, b, who) {
   const { fx, meta } = await currentFx(DB, await readOptions(DB));
   const fields = listingToFields(g.listing, fx); fields.pack = await packagingKg(fields);
   return warned({ ok: true, fields, fxMeta: meta, ...(pasted ? {} : { link: url }) });
+}
+
+// No 1688 match for a photo: the price, options and weight Gemini read in it fill the calculator like a listing does.
+async function photoFields(DB, k) {
+  const { fx } = await currentFx(DB, await readOptions(DB));
+  const listing = cleanListing({ title: k.title || k.brand, price: k.price, currency: k.currency, productWeightKg: k.weight_kg, variants: (k.options || []).map(name => ({ name })), material: 'unknown', packing: 'unknown', productType: 'general', notes: '' });
+  const fields = listing && listingToFields(listing, fx); if (fields) fields.pack = await packagingKg(fields);
+  return fields;
 }
 
 // Routes for both logins. ctx.admin = true for /admin/shipping..., false for /supplier/shipping... (caller decides who may get here).
@@ -343,12 +351,13 @@ export async function routeShipping(request, path, ctx, who) {
     return json({ ok: true });
   }
   // Only an admin is told to top up the account; a supplier sees no account details.
-  const forWho = r => (!admin ? r : r.error === NEXSCOPE_MSG.credits ? { ...r, error: NEXSCOPE_MSG.creditsAdmin } : r.warn === NEXSCOPE_MSG.warnCredits ? { ...r, warn: NEXSCOPE_MSG.warnCreditsAdmin } : r);
+  const forWho = r => (!admin ? r : r.error === NEXSCOPE_MSG.credits ? { ...r, error: NEXSCOPE_MSG.creditsAdmin } : r.warn === NEXSCOPE_MSG.credits ? { ...r, warn: NEXSCOPE_MSG.creditsAdmin } : r.warn === NEXSCOPE_MSG.warnCredits ? { ...r, warn: NEXSCOPE_MSG.warnCreditsAdmin } : r);
   if (sub === '/read' && method === 'POST') { const r = forWho(await readListing(DB, await body(), who)); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
   if (sub === '/photo' && method === 'POST') {
     if (!nexscopeReady()) return json({ ok: false, error: NEXSCOPE_MSG.nokey }, 503);
     if (!(await takeRead(DB, who))) return json({ ok: false, error: READS_FULL }, 400);
     const b = await body(), r = forWho(await photoSearch(b.image, { cropped: b.cropped === true, keyword: b.keyword, look: b.look }));
+    if (r.ok && !r.crop && !r.matches.length) r.fields = await photoFields(DB, r.look);
     return json(r, r.ok ? 200 : 400);
   }
   if (sub === '/destination' && method === 'POST') {

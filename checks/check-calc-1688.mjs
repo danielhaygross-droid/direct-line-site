@@ -19,7 +19,7 @@ const CSP = "default-src 'self'; connect-src 'self'; img-src 'self' data: https:
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   try {
-    if (url.pathname === '/test-admin.html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html data-theme=light><body style=margin:0><iframe name=admin src="/admin/?lang=${url.searchParams.get('lang') || 'en'}" style="width:100%;height:100vh;border:0"></iframe></body></html>`); return; }
+    if (url.pathname === '/test-admin.html') { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<html data-theme=light><meta name=viewport content="width=device-width,initial-scale=1"><body style=margin:0><iframe name=admin src="/admin/?lang=${url.searchParams.get('lang') || 'en'}" style="width:100%;height:100vh;border:0"></iframe></body></html>`); return; }
     if (url.pathname.startsWith('/api/')) {
       const chunks = []; for await (const c of req) chunks.push(c);
       const resp = await route(new Request(url, { method: req.method, headers: req.headers, ...(!['GET', 'HEAD'].includes(req.method) ? { body: Buffer.concat(chunks) } : {}) }), { db: DB, env });
@@ -37,7 +37,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 // A small real photo (red square), and the 1688 product pictures served locally instead of from alicdn.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGElEQVR4nGP4z8BAEmIY1TCqYVTDcNUAAHZp/wHXyfOYAAAAAElFTkSuQmCC', 'base64');
 const session = async (cookie, width) => {
-  const ctx = await browser.newContext({ viewport: { width, height: 950 }, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ viewport: { width, height: 950 }, reducedMotion: 'reduce', hasTouch: width < 500, isMobile: width < 500 });
   await ctx.addCookies([{ name: cookie.split('=')[0], value: decodeURIComponent(cookie.split('=').slice(1).join('=')), url: base, httpOnly: true, sameSite: 'Lax' }]);
   await ctx.route(/alicdn\.com/, r => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   return ctx;
@@ -47,7 +47,7 @@ const { admin, client } = await seed();
 const flat = s => s.replace(/\s+/g, ' ');
 
 // ---------- stubs ----------
-process.env.GEMINI_API_KEY = 'gem-test-not-real'; process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
+process.env.GEMINI_API_KEY = 'gem-test-not-real'; process.env.NEXSCOPE_API_KEY = 'nx-test-not-real'; hooks.wait = async () => {}; // no real waiting between tries
 const calls = { pack: [], gemini: 0, detail: 0, search: 0, image: '', b64: '', status: 200, page: 0, crop: 0, rank: 0, rankImages: 0, models: [], thumbs: [], urls: [] };
 // What Gemini 'sees': box = where the product is in a screenshot (null = the whole photo), same/order = indexes of the 1688 pictures.
 // keyword = the Chinese word Gemini gives for the kind of product; sameKw = same products among the results of the search with that word.
@@ -81,10 +81,11 @@ hooks.fetch = async (url, o = {}) => {
     if (t.startsWith('This is a photo')) { calls.crop++; assert.equal(parts.filter(p => p.inlineData).length, 1); return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ box_2d: vision.box || [0, 0, 1000, 1000], keyword: vision.keyword, brand: vision.brand, price: vision.price, currency: vision.currency, options: vision.options }) }] } }] }); }
     if (t.startsWith('Picture A') && vision.busy) { vision.busy--; calls.models.push(u.split('/models/')[1].split(':')[0]); return reply(503, { error: { message: 'The model is overloaded. Please try again later.' } }); }
     if (t.startsWith('Picture A')) { calls.models.push(u.split('/models/')[1].split(':')[0]); assert.match(t, /cable versus plugs fixed to the body/, 'rank compares the build, not just the type'); calls.rank++; calls.rankImages = parts.filter(p => p.inlineData).length; return vision.fail ? reply(500, {}) : reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(/Products 0 to 0 /.test(t) ? { same: vision.sameKw, order: [0] } : { same: vision.same, order: vision.order }) }] } }] }); }
+    if (/Page of another product/.test(t)) return reply(503, { error: { message: 'The model is overloaded. Please try again later.' } });
+    if (/Weight \(g\) 285/.test(t)) return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Copied 1688 page', price: 10, currency: 'CNY', productWeightKg: 0.285, material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] });
     calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
   if (u.startsWith('https://open.er-api.com/')) return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } });
-  if (u.startsWith('https://detail.1688.com/')) { calls.page++; return new Response('<html><title>captcha</title></html>', { status: 200, headers: { 'content-type': 'text/html' } }); }
-  if (u.startsWith('https://r.jina.ai/')) { calls.page++; if (calls.noPage) return new Response('', { status: 500 }); return new Response('Towel bar 1688 page text. Price ¥10. '.repeat(10)); }
+  if (u.startsWith('https://detail.1688.com/')) { calls.page++; return new Response(calls.noPage ? '<html><title>captcha</title></html>' : `<html><body><p>${'Towel bar 1688 page text. Price ¥10. '.repeat(20)}</p></body></html>`, { status: 200, headers: { 'content-type': 'text/html' } }); }
   throw new Error('unexpected fetch ' + u);
 };
 const read = (cookie, role, body) => call(`/${role}/shipping/read`, 'POST', body, cookie);
@@ -133,9 +134,9 @@ calls.status = 200; r = ok(await read(sup, 'supplier', { url: 'https://detail.16
 delete process.env.GEMINI_API_KEY; let x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /1688 reader is busy/);
 calls.status = 401; x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /not set up correctly \(check NEXSCOPE_API_KEY/);
 // 20 Dec 2026: 0 Nexscope credits showed as "busy". Now the screen says so; only an admin is told to top up the account.
-calls.status = 402; x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.equal(x.data.error, 'The 1688 reader has run out of credits. Fill in by hand for now.', 'supplier: out of credits, no account details');
+calls.status = 402; x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.equal(x.data.error, 'The 1688 reader has run out of credits.', 'supplier: out of credits, no account details');
 x = await photo(sup, 'supplier', { image: PNG.toString('base64') }); assert.ok(/run out of credits/.test(x.data.error) && !/Nexscope|account/i.test(x.data.error), 'supplier photo: same message');
-x = await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /run out of credits\. Fill in by hand for now\. Top up the Nexscope account\./, 'admin is told to top up');
+x = await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /run out of credits\. Top up the Nexscope account\./, 'admin is told to top up');
 x = await photo(admin, 'admin', { image: PNG.toString('base64') }); assert.match(x.data.error, /Top up the Nexscope account/);
 x = await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/1.html' }); assert.match(x.data.error, /GEMINI_API_KEY missing/, 'other shops still need Gemini');
 process.env.GEMINI_API_KEY = 'gem-test-not-real'; calls.status = 200;
@@ -195,9 +196,9 @@ r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64'), cropped: tr
 for (const [brand, price, currency] of [['none', 528, 'MOP'], ['Unknown', 'x', 'CNY'], ['a'.repeat(40), 1e7, 'USD']]) { Object.assign(vision, { brand, price, currency }); r = ok(await photo(sup, 'supplier', { image: PNG.toString('base64') })); assert.deepEqual(r.look, { brand: '' }, 'bad look: ' + brand); }
 Object.assign(vision, { brand: '', price: 0, currency: '', same: [] });
 vision.keyword = '毛巾架 '; k = { ...calls }; ok(await photo(sup, 'supplier', { image: 'https://img.alicdn.com/imgextra/i1/taobao-item.jpg' })); assert.equal(calls.search, k.search + 1, 'a picture link has no word'); vision.keyword = '';
-// it counts toward the 30 reads a day
-let used = 0; for (let i = 0; i < 40; i++) { const y = await photo(admin, 'admin', { image: PNG.toString('base64') }); if (y.status !== 200) { assert.match(y.data.error, /30 listings/); break; } used++; }
-assert.equal(used, 30, 'photo searches share the 30 a day'); await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run();
+// it counts toward the 100 reads a day
+let used = 0; for (let i = 0; i < 110; i++) { const y = await photo(admin, 'admin', { image: PNG.toString('base64') }); if (y.status !== 200) { assert.match(y.data.error, /100 listings/); break; } used++; }
+assert.equal(used, 100, 'photo searches share the 100 a day'); await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%'").run();
 // no Nexscope key: no photo button, 1688 links go the old way
 delete process.env.NEXSCOPE_API_KEY; const d0 = calls.detail;
 assert.equal(ok(await call('/admin/shipping', 'GET', null, admin)).photo, false); x = await photo(admin, 'admin', { image: PNG.toString('base64') }); assert.equal(x.status, 503); assert.match(x.data.error, /NEXSCOPE_API_KEY missing/);
@@ -283,17 +284,45 @@ async function flow(ui, page, tag, lang, w) {
   Object.assign(vision, { price: 0, currency: '' }); await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('[data-sc-photoprice]', { state: 'detached', timeout: 15000 }); await ui.waitForSelector('.sc-brand', { timeout: 15000 }); assert.ok((await ui.locator('.sc-brand').innerText()).includes('Satechi'), tag + ': brand note without a price');
   Object.assign(vision, { brand: '', price: 0, currency: '', same: [0], options: [] });
-  // no 1688 credits: the link is still read from the page, with a red warning in the page language
-  calls.status = 402; await ui.locator('[data-sc-rurl]').fill('https://detail.1688.com/offer/623456789012.html'); await ui.locator('[data-sc-read]').click();
-  await ui.waitForFunction(() => /err/.test(document.querySelector('[data-sc-rmsg]').className), null, { timeout: 15000 }); calls.status = 200;
-  const warn = await ui.locator('[data-sc-rmsg]').innerText(); assert.match(warn, { en: /run out of credits, so the real 1688 package weight is missing/, he: /נגמר הקרדיט/, zh: /额度已用完，缺少/ }[lang], tag + ': credits warning ' + warn);
-  assert.equal(/Nexscope/.test(warn), tag.startsWith('admin'), tag + ': only the admin sees the account name');
+  // no 1688 credits: the link is still read from the page, with a warning in the page language
+  const msg = ui.locator('[data-sc-rmsg]'), how = ui.locator('[data-sc-copypage]'), L = o => o[lang], said = re => ui.waitForFunction(([x, f]) => new RegExp(x, f).test(document.querySelector('[data-sc-rmsg]').innerText) && !document.querySelector('[data-sc-read]').disabled, [re.source, re.flags], { timeout: 15000 }).catch(async () => { throw new Error(`${tag}: waited for ${re}, got: ${await msg.innerText()}`); });
+  const pasted = (type, data) => ui.evaluate(([k, d]) => { document.activeElement && document.activeElement.blur(); const dt = new DataTransfer(); if (k === 'image') dt.items.add(new File([Uint8Array.from(atob(d), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); else dt.setData('text/plain', d); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, [type, data]);
+  const LINK = 'https://detail.1688.com/offer/623456789012.html', noOther = async (what) => { if (lang !== 'en') assert.ok(!/[a-z]{4,}/i.test((await ui.locator('[data-sc-rmsg]').innerText() + (await how.count() ? await how.innerText() : '')).replace(/1688|Nexscope|Taobao|Tmall|Ctrl\+[ACV]/g, '')), `${tag}: ${what}: no English left`); };
+  calls.status = 402; await ui.locator('[data-sc-rurl]').fill(LINK); await ui.locator('[data-sc-read]').click();
+  await said(L({ en: /run out of credits, so the real 1688 package weight is missing/, he: /נגמר הקרדיט/, zh: /额度已用完，缺少/ })); assert.match(await msg.getAttribute('class'), /sc-next/, tag + ': a warning, not a failure');
+  const warn = await msg.innerText(); assert.equal(/Nexscope/.test(warn), tag.startsWith('admin'), tag + ': only the admin sees the account name'); await noOther('warning');
   await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-no-credits.png`) });
-  // the page can't be read either: the credits are the reason, and pasting the text keeps the weight warning
-  calls.status = 402; calls.noPage = true; await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('[data-sc-rtextarea]:visible', { timeout: 15000 }); calls.status = 200; calls.noPage = false;
-  const why = await ui.locator('[data-sc-rmsg]').innerText(); assert.match(why, { en: /run out of credits\. Fill in by hand/, he: /נגמר/, zh: /额度已用完/ }[lang], tag + ': credits are the reason ' + why);
-  await ui.locator('[data-sc-rtextarea]').fill('Towel bar 10 yuan'); await ui.locator('[data-sc-readtext]').click();
-  await ui.waitForFunction(re => new RegExp(re).test(document.querySelector('[data-sc-rmsg]').textContent), { en: 'run out of credits, so the real', he: 'נגמר הקרדיט', zh: '额度已用完，缺少' }[lang], { timeout: 15000 });
+  // 24 Dec 2026 (Erwin): the page can't be read either. The credits are the reason, and three steps to copy the page, which has the real weights.
+  calls.noPage = true; await ui.locator('[data-sc-read]').click(); await said(L({ en: /run out of credits\.( Top up the Nexscope account\.)?$/, he: /^לקורא 1688 נגמר הקרדיט\.( יש לטעון את חשבון Nexscope\.)?$/, zh: /^1688读取/ })); calls.noPage = false;
+  assert.equal(await how.locator('a').getAttribute('href'), LINK, tag + ': a button to the product page'); assert.ok((await how.locator('a').evaluate(e => e.offsetHeight)) >= (w === 390 ? 40 : 32), tag + ': big enough to tap'); assert.deepEqual(await how.locator('kbd').allInnerTexts(), ['Ctrl+A', 'Ctrl+C', 'Ctrl+V'], tag + ': the three key presses'); await noOther('steps');
+  assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), false, tag + ': no extra text box in the way');
+  assert.deepEqual(await how.locator('li').evaluateAll(l => l.map(x => x.checkVisibility())), w === 390 ? [true, false, false] : [true, true, true], tag + ': a phone has no Ctrl key, so only the button'); assert.equal(await how.locator('small').isVisible(), true, tag + ': the screenshot tip');
+  if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': steps: no sideways scroll');
+  await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-copy-steps.png`) });
+  await pasted('text', 'Copied 1688 page\nPackaging Information\nLength 20\nWidth 10\nHeight 5\nVolume 1000\nWeight (g) 285\n' + 'Shipping from Yiwu\n'.repeat(12));
+  await said(L({ en: /^Done\. The weight and the price are filled in\.$/, he: /המשקל והמחיר/, zh: /重量和价格|重量与价格/ })); assert.match(await msg.getAttribute('class'), /\bok\b/, tag + ': no warning, the copied page has the real weight');
+  assert.equal(await calc.locator('[name=weight]').inputValue(), '0.685', tag + ': 285 g from the page + 0.4 kg packaging'); assert.equal(await how.count(), 0, tag + ': the steps are gone'); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), LINK, tag + ': the link stays');
+  // the same link fails again: this product's numbers stay. Another link fails: they go, so they can't be quoted for the wrong product.
+  calls.noPage = true; await ui.locator('[data-sc-read]').click(); await how.waitFor(); assert.equal(await calc.locator('[name=weight]').inputValue(), '0.685', tag + ': the same product keeps its weight');
+  // another product's page is pasted and can't be read: the last product goes too
+  const PAGE = 'Copied 1688 page\nWeight (g) 285\n' + 'Shipping from Yiwu\n'.repeat(12), nums = async () => [await calc.locator('[name=weight]').inputValue(), await calc.locator('[name=price]').inputValue()];
+  await pasted('text', 'Page of another product\n' + 'Shipping from Yiwu\n'.repeat(12)); await ui.waitForFunction(() => document.querySelector('[data-calc] [name=price]').value === '' && !document.querySelector('[data-sc-read]').disabled, null, { timeout: 15000 });
+  assert.deepEqual(await nums(), ['', ''], tag + ': a failed paste clears the last product'); assert.ok(!/Copied 1688 page|\$\d/.test(await ui.locator('[data-calc-out]').innerText()), tag + ': no old price on the card after a failed paste');
+  // a long text pasted into the order box stays there: it is not read as a product page
+  if (tag.startsWith('admin')) assert.equal(await ui.evaluate(t => { const dt = new DataTransfer(); dt.setData('text/plain', t); return document.querySelector('[data-sc-order]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PAGE), true, tag + ': the order box keeps its own paste');
+  await pasted('text', PAGE); await ui.waitForFunction(() => document.querySelector('[data-calc] [name=weight]').value === '0.685', null, { timeout: 15000 });
+  await ui.locator('[data-sc-rurl]').fill(LINK.replace('623456789012', '700000000001')); await ui.locator('[data-sc-read]').click(); await ui.locator('[data-sc-copypage] a[href*="700000000001"]').waitFor(); calls.noPage = false;
+  assert.deepEqual([await calc.locator('[name=weight]').inputValue(), await calc.locator('[name=price]').inputValue()], ['', ''], tag + ': the last product is cleared'); const card = await ui.locator('[data-calc-out]').innerText(); assert.ok(!/Copied 1688 page|\$\d/.test(card), tag + ': no old name or price on the card ' + card); assert.equal(await ui.locator('.sc-opt').count(), 0);
+  // a photo without 1688 credits: its price and options are used, only the weight is asked
+  Object.assign(vision, { price: 499, currency: 'CNY', options: ['红樱桃 USB-C', '胡桃木 Lightning'] }); await pasted('image', PNG.toString('base64'));
+  await said(L({ en: /run out of credits\..*The price is filled in\..*No weight found\. Type it below\.|The price is filled in\..*run out of credits\..*No weight found\. Type it below\./s, he: /המחיר מולא\.[\s\S]*לא נמצא משקל/, zh: /价格已填好。[\s\S]*没有找到重量/ })); await noOther('photo');
+  assert.equal(await calc.locator('[name=price]').inputValue(), '69.31', tag + ': ¥499 from the photo in dollars'); assert.equal(await calc.locator('[name=weight]').inputValue(), '', tag + ': no weight is made up');
+  const po2 = await ui.locator('.sc-opt').allInnerTexts(); assert.ok(po2.length === 2 && /红樱桃 USB-C/.test(po2[0]), tag + ': the options in the photo ' + po2); assert.equal(await calc.locator('[name=weight]').evaluate(e => e === document.activeElement), true, tag + ': ready to type the weight');
+  await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-photo-no-credits.png`) });
+  await calc.locator('[name=weight]').fill('0.5'); await ui.locator('[data-sc-var="1"]').click(); await ui.waitForTimeout(100);
+  assert.equal(await calc.locator('[name=price]').inputValue(), '69.31', tag + ': an option without its own price keeps the photo price'); assert.match(await msg.innerText(), L({ en: /no price of its own/, he: /אין כאן מחיר משלה/, zh: /没有单独的价格/ }), tag + ': and says to check it');
+  assert.match(await ui.locator('[data-calc-out]').innerText(), /\$\d/, tag + ': a total to quote');
+  calls.status = 200; Object.assign(vision, { price: 0, currency: '', options: [] });
 }
 // a quote saved only in this browser before the shared list existed (once per new browser)
 const seedOld = (page, key, q) => page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [key, JSON.stringify([q])]);

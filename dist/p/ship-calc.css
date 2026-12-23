@@ -113,7 +113,7 @@ details.sc-order[open]>summary{margin-bottom:10px}
 .sc .calc-out .sc-copy:hover{background:rgba(255,255,255,.16)}
 .sc .calc-out .sc-copy.is-done{background:color-mix(in srgb,var(--mint,#2e8b6a) 55%,transparent);border-color:transparent}
 @media (max-width:560px){.sc-copyrow .btn{flex:1;min-height:44px}}
-.sc-brand{margin:0 0 8px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.45;background:color-mix(in srgb,var(--gold,#c9a45c) 14%,transparent);border:1px solid color-mix(in srgb,var(--gold,#c9a45c) 45%,transparent)}.sc-brand b{display:block;margin-bottom:2px}[data-sc-photoprice]{margin:0 0 10px}
+.sc-brand,.sc-step .form-msg.sc-next{margin:0 0 8px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.45;background:color-mix(in srgb,var(--gold,#c9a45c) 14%,transparent);border:1px solid color-mix(in srgb,var(--gold,#c9a45c) 45%,transparent)}.sc-brand b{display:block;margin-bottom:2px}[data-sc-photoprice]{margin:0 0 10px}
 .sc-popts{margin:0 0 12px}.sc-popts ul{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:6px 0;padding:0}.sc-popts li{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;background:var(--surface-2)}.sc-popts small{color:var(--muted)}
 .sc-hist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}.sc-hist li{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-2);display:grid;gap:4px;min-width:0}.sc-hwho{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.sc-hwho small{color:var(--muted)}.sc-hprod{overflow-wrap:anywhere;font-size:13px}.sc-hres{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;color:var(--muted)}.sc-hres b{color:var(--text)}
 /* The simple calculator (Erwin, 23 Dec 2026): two steps, one price, the rest closed. */
@@ -143,3 +143,6 @@ details.sc-order[open]>summary{margin-bottom:10px}
 .sc-size .sc-empty{margin-top:6px}
 @media (min-width:1000px){.sc-main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.sc-price{grid-column:2;grid-row:1/span 2;position:sticky;top:12px}}
 @media (max-width:640px){.sc .dims input{padding-inline:10px}.sc-readrow{flex-wrap:wrap}.sc-readrow input{flex-basis:100%}.sc-readrow .btn{flex:1;min-height:44px}.sc-step{padding:14px}.sc-foldin{padding:4px 14px 14px}.sc-fold>summary small{flex-basis:100%;padding-inline-start:17px}}
+.sc-copypage{margin:0 0 8px;font-size:14px;line-height:1.5}.sc-copypage ol{margin:8px 0;padding-inline-start:22px;display:grid;gap:10px}.sc-copypage small{color:var(--muted)}.sc-copypage kbd{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--surface-2);font-family:inherit;font-size:13px;font-weight:600}
+/* a phone has no Ctrl key: only the link and the screenshot tip */
+@media (pointer:coarse){.sc-copypage:has(small) li+li{display:none}.sc-copypage:has(small) ol{list-style:none;padding-inline-start:0}}

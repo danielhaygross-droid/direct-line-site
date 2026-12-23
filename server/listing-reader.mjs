@@ -4,7 +4,7 @@
 // The key comes only from process.env.GEMINI_API_KEY and is never logged or returned.
 // Tests replace `hooks.fetch`; nothing here calls the real network in tests.
 
-export const hooks = { fetch: (...a) => globalThis.fetch(...a) };
+export const hooks = { fetch: (...a) => globalThis.fetch(...a), wait: ms => new Promise(r => setTimeout(r, ms)) };
 
 export const MAX_REDIRECTS = 3, FETCH_TIMEOUT_MS = 10000, MAX_BYTES = 3 * 1024 * 1024, MAX_TEXT = 30000, MAX_PASTED = 30000;
 export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
@@ -109,9 +109,7 @@ export function productUrl(raw) {
   c.u.hash = '';
   return c.u.toString();
 }
-// The phone version of the item page: the page reader tries it too when the desktop page is behind Taobao's login.
-export const taobaoPhoneUrl = clean => { const m = /[?&]id=(\d+)/.exec(clean || ''); return m ? `https://h5.m.taobao.com/awp/core/detail.htm?id=${m[1]}` : null; };
-export const TAOBAO_LOGIN_ERR = 'Taobao shows this item only after a login, so it could not be read. Add a photo (a screenshot of the product) above, or open the link, copy the page text and paste it below.';
+export const TAOBAO_LOGIN_ERR = 'Taobao and Tmall open only after a login, so the link alone cannot be read.';
 // Taobao's login page (what a logged-out reader gets instead of the item): login words and no price on it.
 export const isTaobaoLoginText = t => { const s = String(t || '').slice(0, 8000); return /login\.taobao\.com|login\.tmall\.com|passport\.taobao|密码登录|短信登录|扫码登录|Password login|SMS login/i.test(s) && !/[¥￥]\s?\d/.test(s); };
 
@@ -189,23 +187,41 @@ const FRIENDLY = {
 };
 export const MESSAGES = FRIENDLY;
 
+// Every question to Gemini goes through here (24 Dec 2026: Google answered "overloaded" once and the pasted text failed at the first try).
+// Busy (429/5xx): the same model once more, then the backup model. A timeout, a missing model or a broken answer: straight to the backup.
+// Never the key or the listing in the log.
+const BACKUP_MODEL = 'gemini-flash-latest', BUSY = new Set([429, 500, 502, 503, 504]);
+export async function askGemini(parts, schema, key, model = DEFAULT_MODEL, ms = 30000) {
+  const tries = [model, model, BACKUP_MODEL].filter((m, i) => i < 2 || m !== model);
+  let fail;
+  for (let i = 0; i < tries.length; i++) {
+    if (i) await hooks.wait(1500);
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      const res = await hooks.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(tries[i])}:generateContent`, {
+        method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema } }),
+      });
+      if (res.ok) {
+        const d = await res.json(), c = d?.candidates?.[0], data = JSON.parse(c?.content?.parts?.map(p => p?.text || '').join('') || 'null');
+        if (data) return { ok: true, data };
+        fail = { status: 'bad', why: `no answer (${String(c?.finishReason || d?.promptFeedback?.blockReason || 'empty').slice(0, 40)})` };
+      } else {
+        const m = String((await res.json().catch(() => null))?.error?.message || '').replace(/\s+/g, ' ').slice(0, 100);
+        fail = { status: res.status, why: `HTTP ${res.status}${m ? ': ' + m : ''}` };
+      }
+    } catch (e) { fail = e?.name === 'AbortError' ? { status: 'timeout', why: `timeout ${ms / 1000} s` } : e instanceof SyntaxError ? { status: 'bad', why: 'bad answer' } : { status: 'network', why: 'network error' }; } finally { clearTimeout(timer); }
+    console.warn('gemini failed:', tries[i], fail.why);
+    if ([400, 401, 403].includes(fail.status) || (fail.status === 'timeout' && ms > 30000)) break; // a wrong key, or a question that already took long
+    if (!BUSY.has(fail.status)) i = Math.max(i, tries.length - 2);
+  }
+  return { ok: false, ...fail };
+}
 export async function callGemini(text, key, model = DEFAULT_MODEL) {
   if (!key) return { ok: false, error: FRIENDLY.nokey };
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
-  let res;
-  try {
-    res = await hooks.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: PROMPT + '\n\n--- LISTING ---\n' + text }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: GEMINI_SCHEMA } }),
-    });
-  } catch { clearTimeout(timer); return { ok: false, error: FRIENDLY.busy }; }
-  if (res.status === 429) { clearTimeout(timer); return { ok: false, error: FRIENDLY.limit }; }
-  if ([400, 401, 403, 404].includes(res.status)) { clearTimeout(timer); return { ok: false, error: FRIENDLY.setup }; } // wrong key or model name
-  if (!res.ok) { clearTimeout(timer); return { ok: false, error: FRIENDLY.busy }; }
-  let data; try { data = await res.json(); } catch { return { ok: false, error: FRIENDLY.bad }; } finally { clearTimeout(timer); }
-  const raw = data?.candidates?.[0]?.content?.parts?.map(p => p?.text || '').join('') || '';
-  let obj; try { obj = JSON.parse(raw); } catch { return { ok: false, error: FRIENDLY.bad }; }
-  const clean = cleanListing(obj);
+  const g = await askGemini([{ text: PROMPT + '\n\n--- LISTING ---\n' + text }], GEMINI_SCHEMA, key, model);
+  if (!g.ok) return { ok: false, error: g.status === 429 ? FRIENDLY.limit : [400, 401, 403, 404].includes(g.status) ? FRIENDLY.setup : g.status === 'bad' ? FRIENDLY.bad : FRIENDLY.busy };
+  const clean = cleanListing(g.data);
   return clean ? { ok: true, listing: clean } : { ok: false, error: FRIENDLY.bad };
 }
 

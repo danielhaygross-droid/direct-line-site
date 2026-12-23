@@ -61,6 +61,21 @@ test('listing reader: package data wins over product data; values are clamped', 
   assert.equal(cleanListing(null), null); assert.equal(cleanListing([1]), null);
 });
 
+hooks.wait = async () => {}; // no real waiting between tries
+// 24 Dec 2026: Google answered 503 once and Erwin's pasted text failed at the first try.
+test('listing reader: a busy or broken Gemini answer is tried again, then on the backup model', async () => {
+  const good = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"title":"Stand","price":499,"currency":"CNY"}' }] } }] }));
+  const run = async answers => { const models = []; hooks.fetch = async u => { models.push(u.split('/models/')[1].split(':')[0]); const a = answers.shift(); if (a instanceof Error) throw a; return a; }; return { r: await callGemini('x', 'k'), models }; };
+  const busy = () => new Response('{"error":{"message":"overloaded"}}', { status: 503 }), M = 'gemini-3.5-flash-lite', B = 'gemini-flash-latest';
+  for (const [name, answers, models] of [
+    ['busy once', [busy(), good()], [M, M]], ['busy twice', [busy(), busy(), good()], [M, M, B]],
+    ['timeout', [Object.assign(new Error('x'), { name: 'AbortError' }), good()], [M, B]], ['network error', [new TypeError('fetch failed'), good()], [M, B]],
+    ['broken answer', [new Response('{"candidates":[]}'), good()], [M, B]], ['model gone', [new Response('{}', { status: 404 }), good()], [M, B]],
+  ]) { const x = await run(answers); assert.equal(x.r.listing?.price, 499, name); assert.deepEqual(x.models, models, name); }
+  const bad = await run([new Response('{}', { status: 403 })]); assert.equal(bad.r.ok, false); assert.deepEqual(bad.models, [M], 'a wrong key is not tried again');
+  const down = await run([busy(), busy(), busy()]); assert.match(down.r.error, /busy/); assert.equal(down.models.length, 3, 'then it stops');
+});
+
 test('listing reader: Gemini 429 / errors / bad JSON give friendly messages', async () => {
   hooks.fetch = async () => new Response('{}', { status: 429 });
   assert.match((await callGemini('x', 'k')).error, /free limit/);
@@ -167,7 +182,7 @@ test('any pasted link is cut to the product part (Erwin, 17 Dec 2026)', async ()
 });
 
 test('Taobao / Tmall links: only the item id and the chosen option are kept', async () => {
-  const { taobaoItemUrl, taobaoShareTarget, taobaoPhoneUrl, isTaobaoLoginText } = await import('../server/listing-reader.mjs');
+  const { taobaoItemUrl, taobaoShareTarget, isTaobaoLoginText } = await import('../server/listing-reader.mjs');
   assert.equal(listingUrlError(ERWIN_TAOBAO), null);
   assert.equal(taobaoItemUrl(ERWIN_TAOBAO), 'https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540');
   assert.equal(taobaoItemUrl('https://detail.tmall.com/item.htm?spm=a1z10&id=612345678901&sku_properties=1'), 'https://detail.tmall.com/item.htm?id=612345678901');
@@ -175,7 +190,6 @@ test('Taobao / Tmall links: only the item id and the chosen option are kept', as
   assert.equal(taobaoItemUrl('https://h5.m.taobao.com/awp/core/detail.htm?id=612345678901'), 'https://item.taobao.com/item.htm?id=612345678901');
   for (const no of ['https://www.aliexpress.com/item/1005001.html', 'https://shop123.taobao.com/', 'https://item.taobao.com/item.htm?id=abc', 'https://item.taobao.com.evil.com/item.htm?id=612345678901', 'http://item.taobao.com/item.htm?id=612345678901'])
     assert.equal(taobaoItemUrl(no), null, no);
-  assert.equal(taobaoPhoneUrl('https://item.taobao.com/item.htm?id=695187295066&skuId=1'), 'https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066');
   // Taobao app share link page (m.tb.cn): the item link sits in its script.
   assert.equal(taobaoShareTarget('<script>var url = \'https://a.m.taobao.com/i695187295066.htm?price=1&amp;sourceType=item\';</script>'), 'https://item.taobao.com/item.htm?id=695187295066');
   assert.equal(taobaoShareTarget('<html>nothing here</html>'), null);
@@ -203,29 +217,26 @@ test('readListing: Erwin\'s Taobao link is read from the clean item link, the lo
   } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; else delete process.env.GEMINI_API_KEY; }
 });
 
-test('readListing: Taobao behind its login → the page reader tries the item page and the phone page, then a clear message', async () => {
+// The outside page reader only ever gets Taobao's login page too, after 7 to 20 seconds, so it is not asked (24 Dec 2026).
+test('readListing: Taobao behind its login → a clear message at once, the outside page reader is not asked', async () => {
   const keep = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = 'test-key';
   const { READER_BASE, TAOBAO_LOGIN_ERR } = await import('../server/listing-reader.mjs');
   const login = '<html><title>淘宝网 - 登录</title><body>' + '密码登录 短信登录 扫码登录 忘记密码 免费注册 '.repeat(30) + '</body></html>';
-  const seen = []; let phoneOk = false;
+  const seen = [];
   hooks.fetch = async u => {
     u = String(u); seen.push(u);
     if (u.startsWith('https://item.taobao.com/')) return new Response(null, { status: 302, headers: { location: 'https://login.taobao.com/member/login.jhtml?redirectURL=x' } });
     if (u.startsWith('https://login.taobao.com/')) return new Response(login);
-    if (u === READER_BASE + 'https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540') return new Response('Title: 淘宝网 - 登录\n' + 'Password login SMS login Scan to log in '.repeat(20));
-    if (u === READER_BASE + 'https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066') return phoneOk ? new Response('Lighter ¥39.90 已售 200 重量 120g '.repeat(20)) : new Response('', { status: 451 });
     if (u.includes('generativelanguage')) return new Response(JSON.stringify(GEMINI_OK));
     return new Response('nope', { status: 500 });
   };
   try {
     const r = await readListing(fakeDb(), { url: ERWIN_TAOBAO }, { admin: true, by: 'x' });
     assert.deepEqual(r, { ok: false, needText: true, link: 'https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540', error: TAOBAO_LOGIN_ERR });
-    assert.ok(seen.includes(READER_BASE + 'https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066'), 'the phone page is tried');
-    phoneOk = true;
-    const r2 = await readListing(fakeDb(), { url: ERWIN_TAOBAO }, { admin: true, by: 'x' });
-    assert.equal(r2.ok, true, JSON.stringify(r2)); assert.equal(r2.fields.weight.kg, 0.12);
-    // other shops keep the old message
-    hooks.fetch = async () => new Response('', { status: 500 });
-    assert.equal((await readListing(fakeDb(), { url: 'https://www.aliexpress.com/item/1.html' }, { admin: true, by: 'x' })).error, 'The page could not be read. Paste the listing text instead.');
+    assert.ok(!seen.some(u => u.startsWith(READER_BASE)), 'not asked: ' + seen);
+    // other shops still go through the page reader
+    hooks.fetch = async u => { seen.push(String(u)); return new Response('', { status: 500 }); };
+    assert.equal((await readListing(fakeDb(), { url: 'https://www.aliexpress.com/item/1.html' }, { admin: true, by: 'x' })).error, 'The page could not be read from the link.');
+    assert.ok(seen.some(u => u.startsWith(READER_BASE)), 'other shops: asked');
   } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; else delete process.env.GEMINI_API_KEY; }
 });

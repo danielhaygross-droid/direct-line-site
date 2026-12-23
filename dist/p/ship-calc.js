@@ -250,8 +250,11 @@
     let timer; const saveLater = () => { clearTimeout(timer); timer = setTimeout(setHistory, 1500); };
     const fill = p => { const f = el.querySelector('[data-calc]'); st.weightFrom = st.baseFrom = ''; if (p.country && f.country.querySelector(`option[value="${p.country}"]`)) f.country.value = p.country; f.category.value = p.category || 'general'; f.weight.value = p.weight || ''; f.l.value = p.l || ''; f.w.value = p.w || ''; f.h.value = p.h || ''; f.material.value = MATERIALS.includes(p.material) ? p.material : ''; f.packing.value = PACKINGS.includes(p.packing) ? p.packing : defaultPacking(f.material.value); st.packPicked = PACKINGS.includes(p.packing); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); };
     // A preset, a past price or an order replaces the product that was read, so its name and price must not stay on the card.
+    const forget = () => { st.read = st.variant = null; st.readUrl = ''; st.pack = 0; st.readBaseWeight = null; el.querySelector('[data-calc]').price.value = ''; sources(); };
+    // The next product could not be read (or is still to be picked): the last one's numbers must not be quoted for it (24 Dec 2026).
+    const dropLast = () => { if (st.read) { forget(); fill({}); } };
     const reuse = p => {
-      if (st.read) { st.read = st.variant = null; st.readUrl = ''; st.pack = 0; st.readBaseWeight = null; el.querySelector('[data-calc]').price.value = ''; el.querySelector('[data-sc-rurl]').value = ''; el.querySelector('[data-sc-rmsg]').textContent = ''; sources(); }
+      if (st.read) { forget(); el.querySelector('[data-sc-rurl]').value = ''; el.querySelector('[data-sc-rmsg]').textContent = ''; }
       fill(p); el.querySelector('[data-calc-out]').scrollIntoView({ block: 'nearest' });
     };
     async function api(path, method, body) { return cfg.call(cfg.base + path, { method, body }); }
@@ -274,7 +277,8 @@
     }
     function useVariant(n) {
       const v = st.read && (st.read.fields.variants || [])[n], f = el.querySelector('[data-calc]'); if (!v) return;
-      st.variant = n; f.price.value = v.usd != null ? v.usd : '';
+      // an option without its own price: when no option has one, the page's single price stays; otherwise it is another option's price, so never used
+      st.variant = n; f.price.value = v.usd != null ? v.usd : st.read.fields.variants.some(x => x.usd != null) ? '' : (st.read.fields.price || {}).usd ?? '';
       f.weight.value = v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight(); st.weightFrom = v.weightKg ? readFrom() : st.baseFrom;
       remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare();
     }
@@ -321,9 +325,9 @@
     function sources() {
       const box = el.querySelector('[data-sc-rsrc]'), r = st.read; if (!box) return;
       if (!r) { box.innerHTML = ''; return; }
-      const d = r.fields, q = st.last, from = r.source === '1688' ? 'from 1688' : 'from listing', row = (a, b, src) => `<tr><th scope="row">${T(a)}</th><td>${b}</td><td><span class="sc-src ${src !== 'estimated' ? 'is-listing' : 'is-est'}">${T(src)}</span></td></tr>`;
+      const d = r.fields, q = st.last, from = r.source === '1688' ? 'from 1688' : 'from listing', row = (a, b, src) => `<tr><th scope="row">${T(a)}</th><td>${b}</td><td>${src ? `<span class="sc-src ${src !== 'estimated' ? 'is-listing' : 'is-est'}">${T(src)}</span>` : ''}</td></tr>`;
       const ltr = v => `<span dir="ltr" data-no-i18n>${esc(v)}</span>`, of = o => ` (<span>${T(o)}</span>)`;
-      let price = `<span>${T('not on the listing')}</span>`, priceSrc = 'estimated', rate = '';
+      let price = `<span>${T('not on the listing')}</span>`, priceSrc = '', rate = '';
       if (d.price) {
         priceSrc = from;
         if (d.price.currency === 'USD') price = ltr('$' + num2(d.price.original));
@@ -334,7 +338,7 @@
       const weight = d.weight ? ltr(d.weight.kg + ' kg') + of(d.weight.of) : st.readEst ? ltr('≈ ' + st.readEst + ' kg') + ` (<span>${T('not on the listing, estimated from the size and material')}</span>)` : `<span>${T('not on the listing: type the weight')}</span>`;
       const pk = d.pack && d.pack.kg ? ` + ${ltr(d.pack.kg + ' kg')} (<span>${T('packaging, estimated by AI')}</span>)` : '';
       box.innerHTML = `<table class="sc-table sc-srctable"><thead><tr><th>${T('What was read')}</th><th>${T('Value')}</th><th>${T('Source')}</th></tr></thead><tbody>
-        ${row('Price', price, priceSrc)}${row('Size', size, d.size ? from : 'estimated')}${row('Weight', weight + pk, d.weight ? from : 'estimated')}
+        ${row('Price', price, priceSrc)}${row('Size', size, d.size ? from : '')}${row('Weight', weight + pk, d.weight ? from : st.readEst ? 'estimated' : '')}
         ${row('Product type', `<span>${T(KIND_LABEL[d.category] || KIND_LABEL.general)}</span>`, 'estimated')}
         ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, 'estimated')}</tbody></table>${rate}
         ${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}${d.pack && d.pack.kg && d.pack.reason ? `<p class="sc-rnote" dir="auto" data-no-i18n data-sc-packnote>${esc(d.pack.reason)}</p>` : ''}`;
@@ -357,23 +361,39 @@
       result(); if (st.variant != null) useVariant(st.variant); // its own weight too, when the listing gives one
       sources();
     }
+    // What was filled in and the one thing still to type. Not in red: a page without a weight is normal, not a failure (24 Dec 2026).
+    function readDone(r) {
+      const m = el.querySelector('[data-sc-rmsg]'), kg = el.querySelector('[data-calc]').weight.value > 0, usd = priceNow() != null;
+      const next = [r.warn, !kg && 'No weight found. Type it below.', r.option ? 'This option has no price of its own here. Check it and type it below.' : !usd && 'No price found. Type it below.'].filter(Boolean);
+      m.innerHTML = next.length ? `${!kg && usd && !r.option ? `<span>${T('The price is filled in.')}</span> ` : ''}${next.map(x => `<b>${esc(T(x))}</b>`).join(' ')}` : `<span>${T('Done. The weight and the price are filled in.')}</span>`;
+      m.className = 'form-msg ' + (next.length ? 'sc-next' : 'ok');
+      return next.length;
+    }
+    // Taobao, Tmall and 1688 open only for a logged-in person, which our server never is but the user's own browser can be.
+    // So the user copies the open page: 3 key presses, and Ctrl+V anywhere on the calculator reads it (onPaste).
+    const keys = k => `<kbd dir="ltr" data-no-i18n>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'}+${k}</kbd>`;
+    const copySteps = link => `<div class="sc-copypage" data-sc-copypage><b>${T('Copy the page instead')}</b><ol><li><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${T('Open the product page')}</a></li><li><span>${T('On that page press')}</span> ${keys('A')} <span>${T('then')}</span> ${keys('C')}</li><li><span>${T('Come back here and press')}</span> ${keys('V')}</li></ol>${cfg.data.photo ? `<small>${T('On a phone: add a screenshot of the page as a photo instead.')}</small>` : ''}</div>`;
     async function runRead(useText) {
-      const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), btns = el.querySelectorAll('[data-sc-read],[data-sc-readtext]');
+      const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), btns = el.querySelectorAll('[data-sc-read],[data-sc-readtext]');
       const body = useText ? { text: q('[data-sc-rtextarea]').value } : { url: q('[data-sc-rurl]').value };
       if (!(useText ? body.text : body.url).trim()) { m.textContent = T(useText ? 'Paste the listing text first.' : 'Paste a link first.'); m.className = 'form-msg err'; return; }
       if (!useText && cfg.data.photo && /^https:\/\/\S+\.(jpe?g|png|webp)(\?\S*)?$/i.test(body.url.trim())) return runPhoto(body.url.trim());
-      btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg sc-busy';
-      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); saveLater(); if (!useText && !q('[data-sc-rtext]').hidden) q('[data-sc-rtoggle]').click(); // the link worked: the paste box closes
-        // the text pasted for a 1688 link that just failed (or was read without its real weight): still not the real 1688 weight
-        if (!useText) { st.failed1688 = r.warn ? q('[data-sc-rurl]').value : ''; st.failedWarn = r.warn; } else if (st.failed1688 && st.failed1688 === q('[data-sc-rurl]').value) r.warn = st.failedWarn;
-        const f = q('[data-calc]'), next = r.warn || (!(f.weight.value > 0) ? 'The weight is not on the page. Type it below.' : priceNow() == null ? 'The price is not on the page. Type it below.' : '');
-        m.textContent = T(next || 'Done. The weight and the price are filled in.'); m.className = 'form-msg ' + (next ? 'err' : 'ok');
-        if (!next) q('[data-calc-out]').scrollIntoView({ block: 'nearest' }); }
-      catch (ex) {
-        m.textContent = ex.message; m.className = 'form-msg err';
-        if (!useText && ex.data && ex.data.link) q('[data-sc-rurl]').value = ex.data.link; // the cleaned link, also when it can't be read
-        if (!useText) { st.failed1688 = /\b1688\.com\//i.test(q('[data-sc-rurl]').value) ? q('[data-sc-rurl]').value : ''; st.failedWarn = !/run out of credits/.test((ex.data || {}).error) ? 'The 1688 reader did not answer, so the real 1688 package weight is missing. Check the weight by hand.' : 'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand.' + (admin ? ' Top up the Nexscope account.' : ''); }
-        if (!useText) { const tb = q('[data-sc-rtext]'); tb.hidden = false; const tg = q('[data-sc-rtoggle]'); tg.setAttribute('aria-expanded', 'true'); tg.textContent = T('Use a link instead'); }
+      btns.forEach(b => { b.disabled = true; }); const old = q('[data-sc-copypage]'); if (old) old.remove(); if (useText || ![...box.querySelectorAll('[data-sc-match]')].some(b => body.url.includes(b.dataset.scMatch))) box.innerHTML = ''; /* the photo matches of another product */ m.textContent = T('Reading the listing…'); m.className = 'form-msg sc-busy';
+      const steps = link => { st.copyLink = q('[data-sc-rurl]').value; box.insertAdjacentHTML('afterbegin', copySteps(link)); };
+      try {
+        const r = await api('/read', 'POST', body);
+        if (r.link) q('[data-sc-rurl]').value = r.link;
+        st.readUrl = !useText ? String(r.link || body.url).trim() : st.copyLink && st.copyLink === q('[data-sc-rurl]').value ? st.copyLink : ''; // the copied page belongs to the link just tried
+        applyRead(r); saveLater(); if (!useText && !q('[data-sc-rtext]').hidden) q('[data-sc-rtoggle]').click(); // the link worked: the paste box closes
+        if (r.warn && r.link) steps(r.link);
+        if (!readDone(r)) q('[data-calc-out]').scrollIntoView({ block: 'nearest' }); else if (!q('[data-calc]').weight.value) q('[data-calc]').weight.focus();
+      } catch (ex) {
+        const d = ex.data || {};
+        if (!useText && d.link) q('[data-sc-rurl]').value = d.link; // the cleaned link, also when it can't be read
+        if (useText || !st.readUrl || st.readUrl !== q('[data-sc-rurl]').value.trim()) dropLast(); // only the same link again keeps what is there; a pasted page may be another product
+        m.textContent = ex.message; m.className = 'form-msg ' + (d.needText && d.link ? 'sc-next' : 'err');
+        if (d.needText && d.link) steps(d.link);
+        else { const tb = q('[data-sc-rtext]'); tb.hidden = false; const tg = q('[data-sc-rtoggle]'); tg.setAttribute('aria-expanded', 'true'); tg.textContent = T('Use a link instead'); }
       }
       btns.forEach(b => { b.disabled = false; });
     }
@@ -400,6 +420,8 @@
         box.innerHTML = `<div class="sc-searching" role="status"><img src="${esc(img)}" alt="" referrerpolicy="no-referrer"><div class="form-msg sc-busy"><span><b>${T('Looking for the product…')}</b><small>${T('Comparing your photo with products on 1688.')}</small></span></div></div><ul class="sc-mgrid" aria-hidden="true">${'<li class="sc-match sc-skel"></li>'.repeat(6)}</ul>`;
         let r = await api('/photo', 'POST', { image: img });
         if (r.crop) r = await api('/photo', 'POST', { image: await cropPhoto(img, r.crop), cropped: true, keyword: r.keyword, look: r.look });
+        if (r.fields) { st.readUrl = ''; applyRead(r); saveLater(); box.innerHTML = ''; if (readDone(r) && !q('[data-calc]').weight.value) q('[data-calc]').weight.focus(); ctl.forEach(b => { b.disabled = false; }); return; } // no 1688 match: what the photo itself says
+        dropLast();
         const cny = Number((opts().fx || {}).CNY) || 0.138, lk = r.look || {}, usd = lk.price ? round2(lk.currency === 'CNY' ? lk.price * cny : lk.price) : 0;
         // A branded product (Satechi, 18 Dec): 1688 has copies at a fraction of the price, so say so and offer the price in the photo.
         const note = (lk.brand && !r.matches.some(p => p.same) ? `<p class="sc-brand" role="note"><b>${T('Branded product:')} <span data-no-i18n>${esc(lk.brand)}</span></b> ${T('1688 only shows look-alike copies, so their price is much lower than the real one.')}</p>` : '')
@@ -407,14 +429,17 @@
           + (Array.isArray(lk.options) && lk.options.length ? `<div class="sc-popts"><b><span>${T('Options in your photo')}</span> (${lk.options.length})</b><ul>${lk.options.map(o => `<li dir="auto" data-no-i18n>${esc(o)}</li>`).join('')}</ul><small>${T('Press Use on a 1688 product to see its own options with their prices.')}</small></div>` : '');
         box.innerHTML = `${note}<p class="sc-empty">${r.unranked ? `${T('Sorted by sales on 1688: the AI photo comparison failed, so these may not match. Try again in a minute.')} <small data-sc-why>(${esc(r.unranked)})</small>` : T('Closest products on 1688. Press Use on the right one.')}</p><ul class="sc-mgrid">${r.matches.map(p => `<li class="sc-match${p.same ? ' is-same' : ''}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sc-noimg"></span>'}${p.same ? `<span class="sc-same">${T('Same product')}</span>` : ''}<p class="sc-mtitle" dir="auto" data-no-i18n>${esc(p.title)}</p><p dir="ltr"><b>${p.price != null ? `${esc('¥' + num2(p.price))} → ${M(round2(p.price * cny))}` : '—'}</b>${p.sales ? `<small class="sc-sold"><span>${T('Sold')}</span> ${esc(p.sales)}</small>` : ''}</p><button type="button" class="btn btn-sm" data-sc-match="${esc(p.offerId)}">${T('Use')}</button></li>`).join('')}</ul>`;
         m.textContent = ''; m.className = 'form-msg';
-      } catch (ex) { box.innerHTML = ''; m.textContent = ex.message; m.className = 'form-msg err'; }
+      } catch (ex) { dropLast(); box.innerHTML = ''; m.innerHTML = `<span>${esc(ex.message)}</span> <b>${T('Paste the product link or type the weight.')}</b>`; m.className = 'form-msg err'; }
       ctl.forEach(b => { b.disabled = false; });
     }
-    // A copied photo: Ctrl+V anywhere on the page while the calculator shows (like Google Lens). Dropping a photo on the box works natively: the file input covers it.
+    // A copied photo or a whole copied page (many lines, so never a link): Ctrl+V anywhere on the page while the calculator shows (like Google Lens). Dropping a photo on the box works natively: the file input covers it.
     const clipImage = e => [...((e.clipboardData || {}).files || [])].find(x => /^image\//.test(x.type));
     function onPaste(e) {
       if (!el.isConnected) return document.removeEventListener('paste', onPaste);
-      const f = el.offsetParent !== null && el.querySelector('[data-sc-photo]') && clipImage(e); if (f) { e.preventDefault(); runPhoto(f); }
+      if (el.offsetParent === null || el.querySelector('[data-sc-read]').disabled) return;
+      const f = el.querySelector('[data-sc-photo]') && clipImage(e); if (f) { e.preventDefault(); runPhoto(f); return; }
+      const t = e.clipboardData ? e.clipboardData.getData('text/plain').trim() : '', at = e.target.closest && e.target.closest('input,textarea,select,[contenteditable]');
+      if (t.length > 200 && t.split('\n').length > 5 && (!at || at.closest('[data-sc-readbox]'))) { e.preventDefault(); el.querySelector('[data-sc-rtextarea]').value = t.slice(0, 30000); runRead(true); }
     }
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');
@@ -435,8 +460,8 @@
         q('[data-sc-photo]').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) runPhoto(f); });
         const drop = q('[data-sc-drop]'), hot = on => () => drop.classList.toggle('is-hot', on);
         ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, hot(true))); ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, hot(false)));
-        if (!el.dataset.scPaste) { el.dataset.scPaste = '1'; document.addEventListener('paste', onPaste); }
       }
+      if (!el.dataset.scPaste) { el.dataset.scPaste = '1'; document.addEventListener('paste', onPaste); }
       q('[data-sc-matches]').addEventListener('click', e => {
         const pp = e.target.closest('[data-sc-photoprice]'), f = q('[data-calc]');
         if (pp) { st.variant = null; f.price.value = pp.dataset.scPhotoprice; f.price.dispatchEvent(new Event('change', { bubbles: true })); return; }
@@ -457,7 +482,7 @@
         b.disabled = false;
       });
       el.addEventListener('click', async e => {
-        const vb = e.target.closest('[data-sc-var]'); if (vb) { const n = Number(vb.dataset.scVar); useVariant(n); el.querySelector(`[data-sc-var="${n}"]`).focus(); return; }
+        const vb = e.target.closest('[data-sc-var]'); if (vb) { const n = Number(vb.dataset.scVar); useVariant(n); readDone({ warn: st.read.warn, option: st.read.fields.variants[n].usd == null }); el.querySelector(`[data-sc-var="${n}"]`).focus(); return; }
         const cp = e.target.closest('[data-sc-copy]'); if (cp) { copyText(detailsText(), cp); return; }
         const cc = e.target.closest('[data-sc-copyclient]'); if (cc) { copyText(clientText(), cc); return; }
         const cv = e.target.closest('[data-sc-copyvars]'); if (cv) { copyText(variantsText(), cv); return; }
