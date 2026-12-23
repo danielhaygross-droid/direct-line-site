@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hooks } from '../server/listing-reader.mjs';
-import { productDetail, NEXSCOPE_MSG } from '../server/nexscope.mjs';
+import { productDetail, photoSearch, NEXSCOPE_MSG } from '../server/nexscope.mjs';
 
 const realFetch = hooks.fetch, realWarn = console.warn;
 let logs;
@@ -50,4 +50,17 @@ test('a timeout is tried once more: success the second time, busy after two time
 test('the supplier message names no account; only the admin one says to top up', () => {
   assert.ok(!/Nexscope|account|top up/i.test(NEXSCOPE_MSG.credits));
   assert.ok(NEXSCOPE_MSG.creditsAdmin.startsWith(NEXSCOPE_MSG.credits) && /Top up the Nexscope account/.test(NEXSCOPE_MSG.creditsAdmin));
+});
+
+// 24 Dec 2026, live: "13011 Not enough credits" with HTTP 200. The photo search failed and threw away what Gemini had read in the photo.
+test('photo without 1688 credits: the price, options and written weight in the photo are kept', async () => {
+  process.env.GEMINI_API_KEY = 'gem-not-real';
+  const seen = { box_2d: [0, 0, 1000, 1000], keyword: 'x', brand: '', price: 499, currency: 'CNY', options: ['Black', 'White'], title: 'Laptop stand', weight_kg: 0 };
+  const run = look => { hooks.fetch = async u => (String(u).includes('nexscope') ? answer(200, { code: 13011, msg: 'x' })() : answer(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(look) }] } }] })()); return photoSearch('iVBORw0KGgo' + 'A'.repeat(401)); }; // starts like a PNG
+  const r = await run(seen);
+  assert.equal(r.ok, true); assert.deepEqual(r.matches, []); assert.equal(r.warn, NEXSCOPE_MSG.credits, 'code 13011 = no credits');
+  assert.deepEqual([r.look.price, r.look.currency, r.look.options, r.look.title, r.look.weight_kg], [499, 'CNY', ['Black', 'White'], 'Laptop stand', undefined], 'no weight written: none given');
+  assert.equal((await run({ ...seen, weight_kg: 0.65 })).look.weight_kg, 0.65);
+  assert.deepEqual(await run({ ...seen, price: 0 }), { ok: false, error: NEXSCOPE_MSG.credits }, 'nothing useful in the photo: the reason is shown');
+  delete process.env.GEMINI_API_KEY;
 });

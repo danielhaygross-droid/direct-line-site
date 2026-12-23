@@ -3,7 +3,9 @@
   ICON.calc = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2M16 16h0"/></svg>';
   const CALC_ZH = {
     // The simple calculator (23 Dec 2026)
-    'What is the product?': '是什么商品？', 'Paste a product link': '粘贴商品链接', 'Get price': '获取价格', 'Or add a photo': '或添加照片', 'Drag it here, paste it with Ctrl+V, or click to choose one.': '拖到这里、按 Ctrl+V 粘贴，或点击选择。', 'Link not working? Paste the page text': '链接打不开？粘贴页面文字', 'No link? Type the weight': '没有链接？直接输入重量', 'Product price ($)': '商品价格（$）', 'Where is it going?': '寄到哪里？', 'Rates and fees': '费率和费用', 'Type the weight to see the price.': '输入重量即可看到价格。', 'Paste a link, or type the weight, to see the price.': '粘贴链接或输入重量，即可看到价格。', 'packing included': '含包装', 'Total cost': '总成本', 'Add the product price to see the total cost.': '输入商品价格，即可看到总成本。', 'Charged as': '计费重量', 'because the box is big': '（箱子较大）', 'Copy': '复制', 'Pick the option': '选择款式', 'More details': '更多详情', 'Box size, type of product and how the price is made': '箱子尺寸、商品类型、价格怎么算', 'Past prices': '以往价格', 'Prices made before, and your saved presets': '以前算过的价格和保存的预设', 'How the price is made': '价格怎么算', 'Weight × price per kg': '重量 × 每公斤价格', 'Fixed fee per parcel': '每个包裹固定费', 'fixed fee per parcel': '每个包裹固定费', 'Copy all options': '复制全部款式', 'Done. The weight and the price are filled in.': '完成。重量和价格已填好。', 'The weight is not on the page. Type it below.': '页面上没有重量，请在下面输入。', 'The price is not on the page. Type it below.': '页面上没有价格，请在下面输入。', 'Paste a product link or type the weight, and see the total cost.': '粘贴商品链接或输入重量，即可看到总成本。',
+    // A copied page instead of a login-only link (24 Dec 2026)
+    'No weight found. Type it below.': '没有找到重量，请在下面输入。', 'No price found. Type it below.': '没有找到价格，请在下面输入。', 'This option has no price of its own here. Check it and type it below.': '这个选项在这里没有单独的价格，请核对后在下面输入。', 'The price is filled in.': '价格已填好。', 'Copy the page instead': '请改为复制页面', 'Open the product page': '打开商品页面', 'On that page press': '在该页面按', 'then': '然后按', 'Come back here and press': '回到这里按', 'On a phone: add a screenshot of the page as a photo instead.': '手机上：请把页面截图作为图片添加。', 'Paste the product link or type the weight.': '请粘贴商品链接或输入重量。', 'Taobao and Tmall open only after a login, so the link alone cannot be read.': '淘宝和天猫需要登录才能打开，所以无法只用链接读取。', 'The page could not be read from the link.': '无法通过链接读取该页面。', 'The 1688 reader has run out of credits.': '1688读取功能的额度已用完。', 'You already read 100 listings today. Try again tomorrow or fill in by hand.': '今天已读取 100 个页面。请明天再试或手动填写。',
+    'What is the product?': '是什么商品？', 'Paste a product link': '粘贴商品链接', 'Get price': '获取价格', 'Or add a photo': '或添加照片', 'Drag it here, paste it with Ctrl+V, or click to choose one.': '拖到这里、按 Ctrl+V 粘贴，或点击选择。', 'Link not working? Paste the page text': '链接打不开？粘贴页面文字', 'No link? Type the weight': '没有链接？直接输入重量', 'Product price ($)': '商品价格（$）', 'Where is it going?': '寄到哪里？', 'Rates and fees': '费率和费用', 'Type the weight to see the price.': '输入重量即可看到价格。', 'Paste a link, or type the weight, to see the price.': '粘贴链接或输入重量，即可看到价格。', 'packing included': '含包装', 'Total cost': '总成本', 'Add the product price to see the total cost.': '输入商品价格，即可看到总成本。', 'Charged as': '计费重量', 'because the box is big': '（箱子较大）', 'Copy': '复制', 'Pick the option': '选择款式', 'More details': '更多详情', 'Box size, type of product and how the price is made': '箱子尺寸、商品类型、价格怎么算', 'Past prices': '以往价格', 'Prices made before, and your saved presets': '以前算过的价格和保存的预设', 'How the price is made': '价格怎么算', 'Weight × price per kg': '重量 × 每公斤价格', 'Fixed fee per parcel': '每个包裹固定费', 'fixed fee per parcel': '每个包裹固定费', 'Copy all options': '复制全部款式', 'Done. The weight and the price are filled in.': '完成。重量和价格已填好。', 'Paste a product link or type the weight, and see the total cost.': '粘贴商品链接或输入重量，即可看到总成本。',
     'Calculator': '运费计算器', 
     'Options': '设置', 'Calculator options': '计算器设置', 'Destination': '目的地', 'Product type': '产品类型', 'Weight (kg)': '重量（公斤）', 'Size L × W × H (cm)': '尺寸 长 × 宽 × 高（厘米）',
     'e.g. 0.25': '例如 0.25', 'Length': '长', 'Width': '宽', 'Height': '高', 'Shipping fee': '运费', 'Enter a weight.': '请输入重量。', 
@@ -95,7 +97,6 @@
     'The 1688 reader did not answer, so the real 1688 package weight is missing. Check the weight by hand.': '1688读取功能没有响应，缺少1688的真实包装重量，请手动核对重量。',
     'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand.': '1688读取额度已用完，缺少1688的真实包装重量，请手动核对重量。',
     'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand. Top up the Nexscope account.': '1688读取额度已用完，缺少1688的真实包装重量，请手动核对重量。请为 Nexscope 账户充值。',
-    'The 1688 reader has run out of credits. Fill in by hand for now.': '1688读取功能的额度已用完。请先手动填写。',
     'No 1688 products found for this photo. Try a clearer photo of the product alone.': '没找到匹配的1688商品。请换一张只有商品的清晰图片。',
     'Choose a photo (JPG, PNG or WEBP) or paste an image link that starts with https://': '请选择图片（JPG、PNG、WEBP），或粘贴 https:// 图片链接。',
     'estimated': '估算',
@@ -146,13 +147,13 @@
     'Paste a link or the listing text.': '请粘贴链接或页面文字。',
     'Paste a full link that starts with https://': '请粘贴以 https:// 开头的完整链接。',
     'This link is not from AliExpress, Alibaba, Taobao, Tmall or 1688.': '这个链接不是速卖通、阿里巴巴、淘宝、天猫或1688的。',
-    'The page could not be read. Paste the listing text instead.': '无法读取该页面。请改为粘贴页面文字。',
-    'Taobao shows this item only after a login, so it could not be read. Add a photo (a screenshot of the product) above, or open the link, copy the page text and paste it below.': '淘宝要登录才显示此商品，无法读取。请在上方添加照片（商品截图），或把页面文字粘贴到下方。',
+   
+   
     'The listing reader is not set up yet (GEMINI_API_KEY missing in Vercel).': '页面读取功能尚未设置（Vercel 中缺少 GEMINI_API_KEY）。',
     'The free daily limit of the listing reader is reached. Try again later or fill in by hand.': '今日免费读取额度已用完。请稍后再试或手动填写。',
     'The listing reader is busy right now. Try again in a minute or fill in by hand.': '页面读取功能目前繁忙。请一分钟后再试或手动填写。',
     'The listing could not be understood. Fill in by hand.': '无法理解该页面。请手动填写。',
-    'You already read 30 listings today. Try again tomorrow or fill in by hand.': '今天已读取 30 个页面。请明天再试或手动填写。',
+   
     'Automatic currency rates must be on or off.': '自动汇率必须选择开启或关闭。',
     'Currency rates must be numbers from 0.0001 to 100.': '汇率必须是 0.0001 到 100 的数字。',
   };

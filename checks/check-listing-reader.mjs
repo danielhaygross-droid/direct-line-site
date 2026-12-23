@@ -39,8 +39,8 @@ const { admin, client, id } = await seed();
 const flat = s => s.replace(/\s+/g, ' ');
 const num = s => Number(String(s).replace(/[^\d.]/g, ''));
 // ---------- stubs: Gemini, the listing page and the exchange-rate source (no real network) ----------
-process.env.GEMINI_API_KEY = 'test-key-not-real';
-const calls = { gemini: 0, page: 0, fx: 0, lastPrompt: '', force429: false, taobao: [], tbPhone: false };
+process.env.GEMINI_API_KEY = 'test-key-not-real'; hooks.wait = async () => {}; // no real waiting between tries
+const calls = { gemini: 0, page: 0, fx: 0, lastPrompt: '', force429: false, busy: 0, taobao: [] };
 const PILLOW = { title: 'Memory cotton pillow', price: 497.5, currency: 'PHP', productSizeCm: [27, 27, 14], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'light', packing: 'squeezed', productType: 'general', notes: 'Only the product size is written.' };
 const HOURGLASS = { title: 'Wooden hourglass sand timer', price: 58, currency: 'CNY', productSizeCm: [14, 14, 24], productWeightKg: null, packageSizeCm: null, packageWeightKg: null, material: 'heavy', packing: 'rigid', productType: 'general', notes: '', variants: [{ name: '30 min', price: 58, sizeCm: null, weightKg: 0.65 }, { name: '60 min', price: 81, sizeCm: null, weightKg: 0.9 }, { name: '90 min / gift box', price: 99.5, sizeCm: null, weightKg: null }] };
 const PACKAGE = { title: 'Desk lamp', price: 12.5, currency: 'USD', productSizeCm: [10, 10, 30], productWeightKg: 0.2, packageSizeCm: [12, 12, 32], packageWeightKg: 0.35, material: 'medium', packing: 'rigid', productType: 'battery', notes: '' };
@@ -51,17 +51,16 @@ hooks.fetch = async (url, o = {}) => {
     if (JSON.parse(o.body).contents[0].parts[0].text.startsWith('A forwarder')) return reply(200, { candidates: [{ content: { parts: [{ text: '{"extraKg":0,"reason":""}' }] } }] }); // packaging: none here
     calls.gemini++; assert.equal(o.headers['x-goog-api-key'], 'test-key-not-real'); assert.ok(!u.includes('test-key'));
     if (calls.force429) return reply(429, {});
+    if (calls.busy) { calls.busy--; return reply(503, { error: { message: 'The model is overloaded.' } }); }
     calls.lastPrompt = JSON.parse(o.body).contents[0].parts[0].text;
     const pick = /Desk lamp/.test(calls.lastPrompt) ? PACKAGE : /hourglass/i.test(calls.lastPrompt) ? HOURGLASS : PILLOW;
     return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(pick) }] } }] });
   }
   if (u.startsWith('https://open.er-api.com/')) { calls.fx++; return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } }); }
   // Any other shop is read by the outside page reader only (never fetched by our server).
-  // 14 Dec 2026: Taobao sends our server and the page reader to its login page; the phone page may still be readable.
+  // Taobao sends our server to its login page, and the outside page reader too, so that one is never asked (it took 9 seconds to fail).
   if (u.startsWith('https://item.taobao.com/')) { calls.taobao.push(u); return new Response(null, { status: 302, headers: { location: 'https://login.taobao.com/member/login.jhtml' } }); }
   if (u.startsWith('https://login.taobao.com/')) return new Response('<html><title>淘宝网 - 登录</title><body>' + '密码登录 短信登录 扫码登录 '.repeat(40) + '</body></html>');
-  if (u.startsWith('https://r.jina.ai/https://item.taobao.com/')) { calls.taobao.push(u); return new Response('Title: 淘宝网 - 登录 ' + 'Password login SMS login '.repeat(30)); }
-  if (u.startsWith('https://r.jina.ai/https://h5.m.taobao.com/')) { calls.taobao.push(u); return calls.tbPhone ? new Response('Wooden hourglass sand timer. 30 min ¥58, 60 min ¥81, 90 min gift box ¥99.50. '.repeat(8)) : new Response('', { status: 451 }); }
   if (u.startsWith('https://r.jina.ai/')) { calls.reader = (calls.reader || 0) + 1; assert.ok(u.startsWith('https://r.jina.ai/https://www.amazon.com/'), 'reader only for the link given: ' + u); return new Response('Wooden hourglass sand timer. 30 min ¥58, 60 min ¥81, 90 min gift box ¥99.50. '.repeat(8)); }
   if (/amazon\.com/.test(u)) throw new Error('our server must never open an unknown shop itself: ' + u);
   if (u.startsWith('https://www.aliexpress.com/')) {
@@ -96,11 +95,12 @@ assert.match(calls.lastPrompt, /priceModule/, 'embedded page data goes to the mo
 x = await read(sup, 'supplier', { url: 'https://www.aliexpress.com/item/blocked' }); assert.equal(x.data.ok, false); assert.equal(x.data.needText, true, 'a blocked page asks for pasted text');
 assert.equal((await read(sup, 'supplier', {})).status, 400);
 // Gemini limit, no key
+calls.busy = 2; const gb = calls.gemini; r = ok(await read(sup, 'supplier', { text: PILLOW_TEXT })); assert.equal(r.fields.price.usd, 8.62, 'Google busy twice: the text is still read'); assert.equal(calls.gemini, gb + 3); assert.equal(calls.busy, 0);
 calls.force429 = true; x = await read(sup, 'supplier', { text: PILLOW_TEXT }); assert.match(x.data.error, /free limit/); calls.force429 = false;
 delete process.env.GEMINI_API_KEY; x = await read(sup, 'supplier', { text: PILLOW_TEXT }); assert.equal(x.data.error, 'The listing reader is not set up yet (GEMINI_API_KEY missing in Vercel).'); process.env.GEMINI_API_KEY = 'test-key-not-real';
-// 30 reads per user per day (the supplier already used some)
-let used = 0; for (let i = 0; i < 40; i++) { const y = await read(admin, 'admin', { text: PILLOW_TEXT }); if (y.status !== 200) { assert.match(y.data.error, /30 listings/); break; } used++; }
-assert.equal(used, 30, 'an admin can read 30 listings a day, then it stops');
+// 100 reads per user per day (the supplier already used some)
+let used = 0; for (let i = 0; i < 110; i++) { const y = await read(admin, 'admin', { text: PILLOW_TEXT }); if (y.status !== 200) { assert.match(y.data.error, /100 listings/); break; } used++; }
+assert.equal(used, 100, 'an admin can read 100 listings a day, then it stops');
 assert.equal((await read(sup, 'supplier', { text: PILLOW_TEXT })).status, 200, 'the limit is per user');
 await DB.prepare("DELETE FROM portal_settings WHERE key LIKE 'shipping_reads:%:a:%'").run(); // a new day for the admin, for the screens below
 // currency rates in Options: validated, logged
@@ -138,22 +138,31 @@ try {
       await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/1005001.html?spm=a2g0o.home&algo_pvid=abc#nav'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => document.querySelector('[name=weight]').value === '0.35'); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), 'https://www.aliexpress.com/item/1005001.html', 'the box shows the cleaned link'); assert.equal(await calc.locator('[name=l]').inputValue(), '', 'package size not put in the boxes either');
       assert.equal(await calc.locator('[name=weight]').inputValue(), '0.35'); assert.equal(await calc.locator('[name=category]').inputValue(), 'battery'); assert.ok(/package/.test(await ui.locator('.sc-srctable').innerText()), 'says package');
       await ui.locator('[data-sc-rurl]').fill('https://www.aliexpress.com/item/blocked'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /could not be read/.test(document.querySelector('[data-sc-rmsg]').textContent));
-      assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'the text box opens when the page is blocked');
+      assert.equal(await ui.locator('[data-sc-copypage] a').getAttribute('href'), 'https://www.aliexpress.com/item/blocked', 'a blocked page: how to copy it, with a link to it');
       await ui.locator('[data-sc-rurl]').fill('https://localhost/x'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /full product link/.test(document.querySelector('[data-sc-rmsg]').textContent));
       // 14 Dec 2026 (Erwin): a long Taobao link with tracking codes. The box keeps all of it (it used to cut it at 600 characters),
-      // our server and the reader only get the clean item link, and a login-only item says so and opens the text box.
+      // our server and the reader only get the clean item link, and a login-only item says so and shows how to copy the page.
       const TB = 'https://item.taobao.com/item.htm?ali_trackid=2%3Amm_26632943_457000242_108858100157%2Cas1885d419d2383437db14cb9fa1fe8b879%3A1797237187071_556545474_0&bxsign=' + 'tbkM4ZUEuRjufaYseKyH8D8xbYLam2bMDTjp'.repeat(8) + '&id=695187295066&pvid=bcf16598-e8f0-4612-8c51-092fd53fc340&relationId=2719376805&rid=2719376805&scm=1007.15348.109552.0_117761_bcf16598-e8f0-4612-8c51-092fd53fc340&skuId=5105868151540&spm=undefined.topbrand_item&unid=as1885d419d2383437db14cb9fa1fe8b879';
       assert.ok(TB.length > 600, 'longer than the old 600-character box');
-      await ui.locator('[data-sc-rtoggle]').click(); if (await ui.locator('[data-sc-rtext]').isVisible()) await ui.locator('[data-sc-rtoggle]').click();
       await ui.locator('[data-sc-rurl]').fill(TB); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), TB, 'the whole Taobao link stays in the box');
       await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /only after a login/.test(document.querySelector('[data-sc-rmsg]').textContent));
-      assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'Taobao login: the text box opens');
-      assert.match(await ui.locator('[data-sc-rmsg]').textContent(), /Add a photo \(a screenshot of the product\)/, 'points to the photo search');
       assert.match(await ui.locator('[data-sc-rurl]').inputValue(), /^https:\/\/item\.taobao\.com\/item\.htm\?id=695187295066(&skuId=\d+)?$/, 'the box shows the cleaned link, also when it could not be read');
-      assert.ok(calls.taobao.length >= 3 && calls.taobao.every(u => !/bxsign|ali_trackid|pvid/.test(u)), 'only the clean item link is opened ' + calls.taobao);
-      assert.ok(calls.taobao.includes('https://r.jina.ai/https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066'), 'the phone page is tried ' + calls.taobao);
+      assert.ok(calls.taobao.length >= 1 && calls.taobao.every(u => !/bxsign|ali_trackid|pvid/.test(u)), 'only the clean item link is opened ' + calls.taobao);
+      // 24 Dec 2026 (Erwin): the link alone can never work, so the screen says what to do: open the page, Ctrl+A, Ctrl+C, Ctrl+V.
+      const how = ui.locator('[data-sc-copypage]'), open = how.locator('a');
+      assert.deepEqual([await open.innerText(), await open.getAttribute('href'), await open.getAttribute('target'), await open.getAttribute('rel')], ['Open the product page', await ui.locator('[data-sc-rurl]').inputValue(), '_blank', 'noopener noreferrer'], 'a button opens the product page in a new tab');
+      assert.equal(flat(await how.locator('ol').innerText()).trim(), 'Open the product page On that page press Ctrl+A then Ctrl+C Come back here and press Ctrl+V', 'three steps');
+      assert.ok(!/err/.test(await ui.locator('[data-sc-rmsg]').getAttribute('class')), 'a next step, not a red error');
       await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-taobao-login.png`) });
-      calls.tbPhone = true; await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /^Done/.test(document.querySelector('[data-sc-rmsg]').textContent));
+      // the copied page, with a real Ctrl+V in the link box: read by itself, no other button. Google is busy once, and nobody notices.
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); await ui.locator('[data-sc-rurl]').click();
+      await ui.evaluate(t => navigator.clipboard.writeText(t), 'Wooden hourglass sand timer\n30 min ¥58\n60 min ¥81\n90 min gift box ¥99.50\n'.repeat(8)); calls.busy = 1;
+      await page.keyboard.press('Control+V'); await ui.waitForFunction(() => /^Done/.test(document.querySelector('[data-sc-rmsg]').textContent));
+      assert.equal(calls.busy, 0); assert.equal(await ui.locator('.sc-opt').count(), 3, 'the options of the copied page'); assert.equal(await how.count(), 0, 'the steps are gone');
+      assert.match(await ui.locator('[data-sc-rurl]').inputValue(), /^https:\/\/item\.taobao\.com\/item\.htm\?id=695187295066/, 'the link stays in the link box');
+      // a short text or a link is a normal paste, also in the link box
+      await ui.evaluate(() => navigator.clipboard.writeText('https://www.amazon.com/dp/B0HOURGLASS')); await ui.locator('[data-sc-rurl]').click(); await page.keyboard.press('Control+A'); const g1 = calls.gemini; await page.keyboard.press('Control+V');
+      assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), 'https://www.amazon.com/dp/B0HOURGLASS', 'a pasted link stays a link'); assert.equal(calls.gemini, g1, 'and is not read as a page');
       await ui.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
       await ui.locator('[data-sc-copy]').click(); await ui.waitForFunction(() => window.__copied.length === 1);
       const tbCopy = await ui.evaluate(() => window.__copied[0]);
