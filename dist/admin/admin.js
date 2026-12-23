@@ -429,7 +429,8 @@
     clients: ['Clients & payments', 'Each client’s account: billed, paid, still owed, and cancelled orders.', 'client'],
     claims: ['Claims', 'Problems clients report with an order, and what we decided.'],
     products: ['Client products', 'Products clients sent for a price, and their cost revision requests.'],
-    settings: ['Fees & settings', 'Our fee per order, how clients pay, shipping, the supplier sheet and team accounts.'],
+    calculator: ['Calculator', 'Paste a product link or type the weight, and see what the client pays.'],
+    settings: ['Fees & settings', 'Our fee per order, how clients pay, the supplier sheet and team accounts.'],
   };
   function headHTML(tab) {
     const [title, line, act] = HEADS[tab] || HEADS.overview;
@@ -446,7 +447,7 @@
       <section class="adm-head" data-adm-head>${headHTML(S.tab)}</section>
       <div class="attn-slot" data-attn-slot></div>
       <div class="kpi-wrap" data-kpi-wrap><section class="kpis" data-kpis></section></div>
-      <div class="seg" role="tablist" data-main-tabs>${[['overview', 'Overview'], ['orders', 'Orders'], ['clients', 'Clients'], ['claims','Claims'], ['products','Products'], ['settings', 'Fees & settings']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}<span data-tab-badge="${k}"></span></button>`).join('')}</div>
+      <div class="seg" role="tablist" data-main-tabs>${[['overview', 'Overview'], ['orders', 'Orders'], ['clients', 'Clients'], ['claims','Claims'], ['products','Products'], ['calculator', 'Calculator'], ['settings', 'Fees & settings']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}<span data-tab-badge="${k}"></span></button>`).join('')}</div>
       <section data-tab-body style="display:grid;gap:14px"></section>`;
     // Inside the Control page its sidebar is the navigation (Erwin, 23 Oct 2026): no second row of tabs here.
     try { if (window.parent !== window && window.parent.document.querySelector('.nav-item[data-client-tab]')) document.body.classList.add('in-control'); } catch (e) { /* another origin */ }
@@ -546,6 +547,7 @@
       body.innerHTML = `<div class="bar"><label class="search"><span class="sr">Search clients</span>${ic('search')}<input type="search" placeholder="Search clients…" value="${esc(S.cq)}" data-cq></label>${sortPick('admin-clients', CLIENT_SORTS)}</div>
         <div data-receipts-slot></div><section class="card" data-list></section><div data-cancelled-slot></div>`;
     } else if (S.tab === 'overview') body.innerHTML = '<div class="ovw" data-overview></div>';
+    else if (S.tab === 'calculator') { body.innerHTML = '<section class="card card-pad" data-calc-card><div data-ship-root></div></section>'; bindCalc(); return; }
     else body.innerHTML = settingsHTML();
     renderList();
     if (S.tab === 'settings') bindSettings();
@@ -1099,7 +1101,7 @@
     const s = S.ov.settings, rated = COUNTRIES.filter(([c]) => RATES[c]), on = setTab();
     const tabs = `<nav class="set-tabs" role="tablist" aria-label="Settings sections">${SET_TABS.map(([k, l]) => `<button type="button" class="set-tab${k === on ? ' on' : ''}" role="tab" id="set-tab-${k}" aria-controls="set-panel-${k}" aria-selected="${k === on}" tabindex="${k === on ? 0 : -1}" data-set-tab="${k}">${l}${k === 'bank' && !String(s.bank_account || '').trim() ? '<span class="set-tab-dot" role="img" aria-label="Missing"></span>' : ''}</button>`).join('')}</nav>`;
     const panel = (k, cls, body) => `<div class="settings-grid${cls}" role="tabpanel" id="set-panel-${k}" aria-labelledby="set-tab-${k}" data-set-panel="${k}"${k === on ? '' : ' hidden'}>${body}</div>`;
-    return tabs + panel('fees', '', `
+    return tabs + panel('fees', ' one', `
       <section class="card card-pad"><h3 class="form-sec">Fee per order</h3>
         <form class="form-grid" id="settings-form" novalidate>
           <label class="field"><span>Fee per order (USD)</span><span class="money"><input name="commission_per_order" type="number" min="0" step="0.01" value="${esc(s.commission_per_order)}"></span></label>
@@ -1111,8 +1113,7 @@
           <div class="full set-actions"><button class="btn btn-primary" type="submit">Save settings</button><p class="form-msg" data-settings-msg></p></div>
         </form>
         <p class="note set-note">The fee is already inside the product cost the client pays, so clients don’t see it. Changes apply to new orders only. Size-based weight = L × W × H ÷ divisor (6000 until the supplier confirms).</p>
-      </section>
-      <section class="card card-pad" data-calc-card><h3 class="form-sec">Shipping calculator</h3><div data-ship-root></div></section>`) + panel('bank', ' one', `
+      </section>`) + panel('bank', ' one', `
       <section class="card card-pad"><h3 class="form-sec">How clients pay (bank details)</h3>
         <form class="form-grid set-bank" id="bank-form" novalidate>
           ${BANK_UI.map(([k, label]) => `<label class="field${k === 'bank_address' || k === 'bank_reference' ? ' wide' : ''}"><span>${label}</span><input name="${k}" type="text" maxlength="200" value="${esc(s[k] ?? '')}"></label>`).join('')}
@@ -1247,8 +1248,8 @@
       pb.disabled = false;
     });
   }
-  // Shipping calculator (Fees & settings): the shared smart calculator (dist/p/ship-calc.js): compare countries, size helper,
-  // order check, presets, Options. Admin sees our fee ("Client pays"); the supplier's copy never does.
+  // The Calculator page (Erwin, 23 Dec 2026: its own place in the menu): the shared calculator, dist/p/ship-calc.js.
+  // Admin sees our fee ("Client pays"); the supplier's copy never does.
   const shipState = {};
   function bindCalc() {
     const root = $('[data-ship-root]'); if (!root || !window.DLShip) return;
@@ -1305,7 +1306,6 @@
       try { await api('/admin/settings', { method: 'POST', body: { commission_per_order: f.commission_per_order.value, supplier_bonus_per_order: f.supplier_bonus_per_order.value, volumetric_divisor: f.volumetric_divisor.value, subscription_price: f.subscription_price.value, subscription_usd: f.subscription_usd.value } }); m.textContent = 'Saved. New orders use the new fee.'; m.className = 'form-msg ok'; await loadAll(); }
       catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
     });
-    bindCalc();
   }
 
   // Order on hold (Erwin, 6 Dec 2026; server/order-holds.mjs): the price is still being checked, so the order is not on
@@ -2593,7 +2593,7 @@
     if (m.type === 'dl-open-client' && clientOf(m.id)) openClient(m.id, m.tab === 'payments' ? 'payments' : 'orders');
     if (m.type === 'dl-add-admin') openAddAccount('admin');
     if (m.type === 'dl-new-order') { if (S.tab !== 'orders') { S.tab = 'orders'; if (S.ov) renderTab(); } openOrderForm(null, ''); }
-    if (m.type === 'dl-set-tab' && ['overview', 'orders', 'clients', 'claims', 'products', 'settings'].includes(m.tab) && m.tab !== S.tab) { S.tab = m.tab; if (S.ov) renderTab(); }
+    if (m.type === 'dl-set-tab' && ['overview', 'orders', 'clients', 'claims', 'products', 'calculator', 'settings'].includes(m.tab) && m.tab !== S.tab) { S.tab = m.tab; if (S.ov) renderTab(); }
     if(m.type==='dl-open-products'){S.tab='products';loadAll().then(renderTab);return;}
     if (m.type === 'dl-open-order') {
       const go = () => { if (S.orders.some(o => o.id === m.id)) openOrder(m.id, m.focus); };

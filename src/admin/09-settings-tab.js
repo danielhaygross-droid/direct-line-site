@@ -62,7 +62,7 @@
     const s = S.ov.settings, rated = COUNTRIES.filter(([c]) => RATES[c]), on = setTab();
     const tabs = `<nav class="set-tabs" role="tablist" aria-label="Settings sections">${SET_TABS.map(([k, l]) => `<button type="button" class="set-tab${k === on ? ' on' : ''}" role="tab" id="set-tab-${k}" aria-controls="set-panel-${k}" aria-selected="${k === on}" tabindex="${k === on ? 0 : -1}" data-set-tab="${k}">${l}${k === 'bank' && !String(s.bank_account || '').trim() ? '<span class="set-tab-dot" role="img" aria-label="Missing"></span>' : ''}</button>`).join('')}</nav>`;
     const panel = (k, cls, body) => `<div class="settings-grid${cls}" role="tabpanel" id="set-panel-${k}" aria-labelledby="set-tab-${k}" data-set-panel="${k}"${k === on ? '' : ' hidden'}>${body}</div>`;
-    return tabs + panel('fees', '', `
+    return tabs + panel('fees', ' one', `
       <section class="card card-pad"><h3 class="form-sec">Fee per order</h3>
         <form class="form-grid" id="settings-form" novalidate>
           <label class="field"><span>Fee per order (USD)</span><span class="money"><input name="commission_per_order" type="number" min="0" step="0.01" value="${esc(s.commission_per_order)}"></span></label>
@@ -74,8 +74,7 @@
           <div class="full set-actions"><button class="btn btn-primary" type="submit">Save settings</button><p class="form-msg" data-settings-msg></p></div>
         </form>
         <p class="note set-note">The fee is already inside the product cost the client pays, so clients don’t see it. Changes apply to new orders only. Size-based weight = L × W × H ÷ divisor (6000 until the supplier confirms).</p>
-      </section>
-      <section class="card card-pad" data-calc-card><h3 class="form-sec">Shipping calculator</h3><div data-ship-root></div></section>`) + panel('bank', ' one', `
+      </section>`) + panel('bank', ' one', `
       <section class="card card-pad"><h3 class="form-sec">How clients pay (bank details)</h3>
         <form class="form-grid set-bank" id="bank-form" novalidate>
           ${BANK_UI.map(([k, label]) => `<label class="field${k === 'bank_address' || k === 'bank_reference' ? ' wide' : ''}"><span>${label}</span><input name="${k}" type="text" maxlength="200" value="${esc(s[k] ?? '')}"></label>`).join('')}
@@ -210,8 +209,8 @@
       pb.disabled = false;
     });
   }
-  // Shipping calculator (Fees & settings): the shared smart calculator (dist/p/ship-calc.js): compare countries, size helper,
-  // order check, presets, Options. Admin sees our fee ("Client pays"); the supplier's copy never does.
+  // The Calculator page (Erwin, 23 Dec 2026: its own place in the menu): the shared calculator, dist/p/ship-calc.js.
+  // Admin sees our fee ("Client pays"); the supplier's copy never does.
   const shipState = {};
   function bindCalc() {
     const root = $('[data-ship-root]'); if (!root || !window.DLShip) return;
@@ -268,6 +267,5 @@
       try { await api('/admin/settings', { method: 'POST', body: { commission_per_order: f.commission_per_order.value, supplier_bonus_per_order: f.supplier_bonus_per_order.value, volumetric_divisor: f.volumetric_divisor.value, subscription_price: f.subscription_price.value, subscription_usd: f.subscription_usd.value } }); m.textContent = 'Saved. New orders use the new fee.'; m.className = 'form-msg ok'; await loadAll(); }
       catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
     });
-    bindCalc();
   }
 

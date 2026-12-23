@@ -1,6 +1,6 @@
-/* Smart shipping calculator, shared by the admin dashboard (Fees & settings) and the supplier portal (Calculator).
+/* Smart shipping calculator, shared by the admin dashboard (Calculator) and the supplier portal (Calculator).
    window.DLShip.quote(cfg, input)  pure math (rates + options come from the server: /shipping)
-   window.DLShip.mount(el, cfg)     the whole calculator: quote, size helper, compare all countries, presets, history, Options.
+   window.DLShip.mount(el, cfg)     the whole calculator: link/photo/weight, country, one price; the rest is closed under More details and Past prices.
    cfg: { role: 'admin' | 'supplier', t(text), money(n), base ('/admin/shipping' or '/supplier/shipping'), call(path, {method, body}),
           data (server catalog), onData(catalog), state (kept between redraws), storageKey, fee() (admin: our fee), lang() }.
    The supplier catalog never has our fee; the admin-only blocks below only render for role 'admin'. */
@@ -92,37 +92,51 @@
       const pk = st.packing || defaultPacking(st.material), pack = PACKINGS.map(k => `<option value="${k}"${pk === k ? ' selected' : ''}>${esc(T(PACKING_LABEL[k]))}</option>`).join('');
       return `<div class="sc${admin ? '' : ' sc-sup'}">
         ${admin && cfg.data.unseen ? `<div class="sc-notice" role="status"><b>${T('The supplier changed the calculator')}</b><ul>${(cfg.data.log || []).filter(e => e.role === 'supplier').slice(0, cfg.data.unseen).map(e => `<li data-no-i18n>${esc(e.text)} · ${esc(e.by)} · ${esc(new Date(e.at * 1000).toLocaleDateString(loc(lang()), { day: 'numeric', month: 'short' }))}</li>`).join('')}</ul><button type="button" class="btn btn-sm" data-sc-ack>${T('Got it')}</button></div>` : ''}
-        <div class="sc-top"><button type="button" class="btn btn-sm sc-gear" data-sc-options aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>${T('Options')}</span></button></div>
-        <section class="sc-read" data-sc-readbox>
-          <h4>${T('Read a product listing')}</h4>
-          <p class="sc-empty">${T('Paste a product link from any shop (AliExpress, Alibaba, Taobao, 1688, Amazon, Temu, Shein, Etsy, eBay...). The calculator fills in only what the listing says and estimates the rest.')}</p>
-          <div class="sc-readrow"><input type="url" name="rurl" data-sc-rurl inputmode="url" autocomplete="off" maxlength="4000" placeholder="https://www.aliexpress.com/item/..." aria-label="${esc(T('Product link'))}"><button type="button" class="btn btn-primary" data-sc-read>${T('Read')}</button></div>
-          ${cfg.data.photo ? `<label class="sc-drop" data-sc-drop><input type="file" accept="image/*" data-sc-photo class="sc-file"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg><span><b>${T('Find by photo')}</b><small>${T('Drag a photo here, paste it with Ctrl+V, or click to upload a file. Finds the same product on 1688 with its real weight and price.')}</small></span></label>` : ''}
-          <button type="button" class="sc-linkbtn" data-sc-rtoggle aria-expanded="false">${T('Paste the listing text instead')}</button>
-          <div class="sc-rtext" data-sc-rtext hidden><textarea name="rtext" rows="5" maxlength="30000" data-sc-rtextarea placeholder="${esc(T('Paste the product page text here: title, price, size, weight, packaging'))}" aria-label="${esc(T('Listing text'))}"></textarea><button type="button" class="btn btn-primary" data-sc-readtext>${T('Read the text')}</button></div>
-          <p class="form-msg" data-sc-rmsg role="status"></p>
-          <div class="sc-matches" data-sc-matches></div>
-          <div data-sc-rsrc></div>
-          <div class="sc-vars" data-sc-vars></div>
-        </section>
-        <form class="form-grid" data-calc onsubmit="return false">
-          <label class="field"><span>${T('Destination')}</span><select name="country">${codes.map(c => `<option value="${c}"${c === st.country ? ' selected' : ''}>${esc(T(label(c)))}</option>`).join('')}</select></label>
-          <label class="field"><span>${T('Product type')}</span><select name="category">${KINDS.map(cat).join('')}</select></label>
-          <label class="field"><span>${T('Weight (kg)')}</span><input name="weight" type="number" min="0" max="1000" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 0.25'))}" value="${esc(st.weight || '')}"></label>
-          <div class="field"><span>${T('Size L × W × H (cm)')}</span><div class="dims"><input name="l" type="number" min="0" max="500" placeholder="${esc(T('Length'))}" aria-label="${esc(T('Length'))}" value="${esc(st.l || '')}"><input name="w" type="number" min="0" max="500" placeholder="${esc(T('Width'))}" aria-label="${esc(T('Width'))}" value="${esc(st.w || '')}"><input name="h" type="number" min="0" max="500" placeholder="${esc(T('Height'))}" aria-label="${esc(T('Height'))}" value="${esc(st.h || '')}"></div></div>
-          <label class="field"><span>${T('What is it made of?')} <small>${T('estimates the weight when it is empty')}</small></span><select name="material">${mat}</select></label>
-          <label class="field"><span>${T('How is it packed?')}</span><select name="packing">${pack}</select></label>
-          ${`<label class="field"><span>${T('Product price (USD)')} <small>${T('optional, adds the product to the cost')}</small></span><span class="money"><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 10'))}" value="${esc(st.price || '')}"></span></label>`}
+        <form class="sc-main" data-calc onsubmit="return false">
+          <div class="sc-steps">
+            <section class="sc-step" data-sc-readbox>
+              <h4><i aria-hidden="true">1</i><span>${T('What is the product?')}</span></h4>
+              <div class="sc-readrow"><input type="url" name="rurl" data-sc-rurl inputmode="url" autocomplete="off" maxlength="4000" placeholder="${esc(T('Paste a product link'))}" aria-label="${esc(T('Product link'))}"><button type="button" class="btn btn-primary" data-sc-read>${T('Get price')}</button></div>
+              ${cfg.data.photo ? `<label class="sc-drop" data-sc-drop><input type="file" accept="image/*" data-sc-photo class="sc-file"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg><span><b>${T('Or add a photo')}</b><small>${T('Drag it here, paste it with Ctrl+V, or click to choose one.')}</small></span></label>` : ''}
+              <button type="button" class="sc-linkbtn" data-sc-rtoggle aria-expanded="false">${T('Link not working? Paste the page text')}</button>
+              <div class="sc-rtext" data-sc-rtext hidden><textarea name="rtext" rows="5" maxlength="30000" data-sc-rtextarea placeholder="${esc(T('Paste the product page text here: title, price, size, weight, packaging'))}" aria-label="${esc(T('Listing text'))}"></textarea><button type="button" class="btn btn-primary" data-sc-readtext>${T('Read the text')}</button></div>
+              <p class="form-msg" data-sc-rmsg role="status"></p>
+              <div class="sc-matches" data-sc-matches></div>
+              <p class="sc-or">${T('No link? Type the weight')}</p>
+              <div class="sc-type">
+                <label class="field"><span>${T('Weight (kg)')}</span><input name="weight" type="number" min="0" max="1000" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 0.25'))}" value="${esc(st.weight || '')}"></label>
+                <label class="field"><span>${T('Product price ($)')}</span><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 10'))}" value="${esc(st.price || '')}"></label>
+              </div>
+            </section>
+            <section class="sc-step">
+              <h4><i aria-hidden="true">2</i><span>${T('Where is it going?')}</span></h4>
+              <div class="field"><select name="country" aria-label="${esc(T('Destination'))}">${codes.map(c => `<option value="${c}"${c === st.country ? ' selected' : ''}>${esc(T(label(c)))}</option>`).join('')}</select></div>
+            </section>
+          </div>
+          <div class="sc-price">
+            <div class="calc-out" data-calc-out aria-live="polite"></div>
+            <div class="sc-check" data-sc-check hidden></div>
+            <div class="sc-vars" data-sc-vars></div>
+          </div>
+          <details class="sc-fold" data-sc-more${st.more ? ' open' : ''}><summary><b>${T('More details')}</b><small>${T('Box size, type of product and how the price is made')}</small></summary>
+            <div class="sc-foldin">
+            <div class="form-grid">
+              <label class="field"><span>${T('Product type')}</span><select name="category">${KINDS.map(cat).join('')}</select></label>
+              <div class="field"><span>${T('Size L × W × H (cm)')}</span><div class="dims"><input name="l" type="number" min="0" max="500" placeholder="${esc(T('Length'))}" aria-label="${esc(T('Length'))}" value="${esc(st.l || '')}"><input name="w" type="number" min="0" max="500" placeholder="${esc(T('Width'))}" aria-label="${esc(T('Width'))}" value="${esc(st.w || '')}"><input name="h" type="number" min="0" max="500" placeholder="${esc(T('Height'))}" aria-label="${esc(T('Height'))}" value="${esc(st.h || '')}"></div></div>
+              <label class="field"><span>${T('What is it made of?')} <small>${T('estimates the weight when it is empty')}</small></span><select name="material">${mat}</select></label>
+              <label class="field"><span>${T('How is it packed?')}</span><select name="packing">${pack}</select></label>
+            </div>
+            <div class="sc-size" data-sc-how></div>
+            <div class="sc-size" data-sc-size hidden></div>
+            <div data-sc-rsrc></div>
+            <div class="sc-actions"><button type="button" class="btn btn-sm" data-sc-compare aria-expanded="false">${T('Compare all countries')}</button><button type="button" class="btn btn-sm" data-dest-open>${T('+ Add destination')}</button><button type="button" class="btn btn-sm sc-gear" data-sc-options aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>${T('Rates and fees')}</span></button></div>
+            <div class="sc-compare" data-sc-comparebox hidden></div>
+            ${admin ? `<details class="sc-order"><summary>${T('Check an existing order (optional)')}</summary><label class="field"><span>${T('Order number')} <small>${T('only for an order already placed: fills the country, weight and type, and checks the shipping billed')}</small></span><span class="sc-orderrow"><input name="order" data-sc-order type="text" inputmode="text" autocomplete="off" placeholder="${esc(T('e.g. 1042'))}" maxlength="60"><button type="button" class="btn" data-sc-fill>${T('Fill from order')}</button></span></label><p class="form-msg" data-sc-ordermsg role="status"></p></details>` : ''}
+            ${customs.length ? `<div class="dest-list"><h4>${T('Custom destinations')}</h4>${customs.map(c => `<div class="dest-row"><span>${esc(T(nameOf(R, c)))} (${c})</span><small dir="ltr">${M(R[c].general)} / ${M(R[c].battery)} / ${M(R[c].cosmetic)} ${T('per kg')}</small>${R[c].eu ? `<small>${T('EU tax')}</small>` : ''}${admin ? `<button type="button" class="btn btn-sm" data-dest-remove="${c}">${T('Remove')}</button>` : ''}</div>`).join('')}</div>` : ''}
+            ${admin && (cfg.data.log || []).length ? `<details class="sc-log"><summary>${T('Change log')}</summary><ul>${cfg.data.log.map(e => `<li data-no-i18n>${esc(e.text)} · ${esc(e.by)} (${esc(e.role)}) · ${esc(new Date(e.at * 1000).toLocaleString(loc(lang()), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</li>`).join('')}</ul></details>` : ''}
+            </div>
+          </details>
         </form>
-        <div class="calc-out" data-calc-out><small>${T('Shipping fee')}</small><strong>—</strong><div class="bd">${T('Enter the weight or the size (or both).')}</div></div>
-        <div class="sc-check" data-sc-check hidden></div>
-        ${admin ? `<details class="sc-order"><summary>${T('Check an existing order (optional)')}</summary><label class="field"><span>${T('Order number')} <small>${T('only for an order already placed: fills the country, weight and type, and checks the shipping billed')}</small></span><span class="sc-orderrow"><input name="order" data-sc-order type="text" inputmode="text" autocomplete="off" placeholder="${esc(T('e.g. 1042'))}" maxlength="60"><button type="button" class="btn" data-sc-fill>${T('Fill from order')}</button></span></label><p class="form-msg" data-sc-ordermsg role="status"></p></details>` : ''}
-        <div class="sc-size" data-sc-size></div>
-        <div class="sc-actions"><button type="button" class="btn btn-sm" data-sc-compare aria-expanded="false">${T('Compare all countries')}</button><button type="button" class="btn btn-sm" data-sc-save>${T('Save as preset')}</button></div>
-        <form class="sc-presetform" data-sc-presetform hidden novalidate><input name="pname" maxlength="40" placeholder="${esc(T('Preset name, e.g. Lighter 0.1 kg battery'))}" aria-label="${esc(T('Preset name'))}"><button class="btn btn-primary btn-sm" type="submit">${T('Save')}</button><button class="btn btn-sm" type="button" data-sc-save-cancel>${T('Cancel')}</button><p class="form-msg" data-sc-presetmsg></p></form>
-        <div class="sc-compare" data-sc-comparebox hidden></div>
-        <div data-sc-chips>${chips()}</div>
-        <div class="dest-add"><button type="button" class="btn btn-sm" data-dest-open>${T('+ Add destination')}</button></div>
         <form class="form-grid dest-form" data-dest-form hidden novalidate>
           <label class="field"><span>${T('Country')}</span><select name="country">${addable.map(([c, n]) => `<option value="${c}">${esc(T(n))}</option>`).join('')}</select></label>
           ${rate('general', 'General goods')}${rate('battery', 'Battery / sensitive')}${rate('cosmetic', 'Cosmetics / liquids / food')}
@@ -130,9 +144,14 @@
           <div class="full set-actions"><button class="btn btn-primary" type="submit">${T('Save destination')}</button><button class="btn" type="button" data-dest-cancel>${T('Cancel')}</button><p class="form-msg" data-dest-msg></p></div>
           <p class="note full">${T('Type the real rate per kg. The Q4 +$1 is not added to custom destinations.')}</p>
         </form>
-        <div class="sc-sec sc-shared" data-sc-shared>${sharedHtml()}</div>
-        ${customs.length ? `<div class="dest-list"><h4>${T('Custom destinations')}</h4>${customs.map(c => `<div class="dest-row"><span>${esc(T(nameOf(R, c)))} (${c})</span><small dir="ltr">${M(R[c].general)} / ${M(R[c].battery)} / ${M(R[c].cosmetic)} ${T('per kg')}</small>${R[c].eu ? `<small>${T('EU tax')}</small>` : ''}${admin ? `<button type="button" class="btn btn-sm" data-dest-remove="${c}">${T('Remove')}</button>` : ''}</div>`).join('')}</div>` : ''}
-        ${admin && (cfg.data.log || []).length ? `<details class="sc-log"><summary>${T('Change log')}</summary><ul>${cfg.data.log.map(e => `<li data-no-i18n>${esc(e.text)} · ${esc(e.by)} (${esc(e.role)}) · ${esc(new Date(e.at * 1000).toLocaleString(loc(lang()), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</li>`).join('')}</ul></details>` : ''}
+        <details class="sc-fold" data-sc-past${st.past ? ' open' : ''}><summary><b>${T('Past prices')}</b><small>${T('Prices made before, and your saved presets')}</small></summary>
+          <div class="sc-foldin">
+          <div data-sc-chips>${chips()}</div>
+          <div class="sc-actions"><button type="button" class="btn btn-sm" data-sc-save>${T('Save as preset')}</button></div>
+          <form class="sc-presetform" data-sc-presetform hidden novalidate><input name="pname" maxlength="40" placeholder="${esc(T('Preset name, e.g. Lighter 0.1 kg battery'))}" aria-label="${esc(T('Preset name'))}"><button class="btn btn-primary btn-sm" type="submit">${T('Save')}</button><button class="btn btn-sm" type="button" data-sc-save-cancel>${T('Cancel')}</button><p class="form-msg" data-sc-presetmsg></p></form>
+          <div class="sc-sec sc-shared" data-sc-shared>${sharedHtml()}</div>
+          </div>
+        </details>
       </div>`;
     }
 
@@ -140,32 +159,42 @@
     const peakNote = q => {
       if (!q.peak) return '';
       const o = opts(), jan = o.peakUntil === '2027-01-01';
-      return `<br>${jan ? `${T('Includes the Q4 peak rate')} (+${M(q.peak)}/${T('kg')} ${T('until 1 January')}).` : T('Includes the peak rate') + ` (+${M(q.peak)}/${T('kg')} ${T('until')} ${dayText(o.peakUntil, lang())}).`}`;
+      return `${jan ? `${T('Includes the Q4 peak rate')} (+${M(q.peak)}/${T('kg')} ${T('until 1 January')}).` : T('Includes the peak rate') + ` (+${M(q.peak)}/${T('kg')} ${T('until')} ${dayText(o.peakUntil, lang())}).`}`;
     };
-    const breakdown = q => `<span dir="ltr" class="bd-f">${q.chargeable} ${T('kg')}${q.usedVolumetric ? ` (${T('size-based')})` : ''} × ${M(q.perKg)}/${T('kg')} = ${M(q.freight)} + ${M(q.registration)} ${T('registration')}${q.euTax ? ` + ${M(q.euTax)} ${T('EU tax')}` : ''}</span>`;
+    const row = (a, b, cls = '') => `<div class="sc-row ${cls}"><span>${T(a)}</span><b dir="ltr">${b}</b></div>`;
+    // The big number (Erwin, 23 Dec 2026): what the client pays for admins, product + shipping for the supplier (who never gets our fee).
+    const bigPrice = cost => round2(cost + (feeNow() || 0));
+    const priceNow = () => { const v = el.querySelector('[data-calc]').price.value.trim(); return v !== '' && Number(v) >= 0 ? Number(v) : null; };
+    const FROM = { 1688: 'from 1688', listing: 'from listing', est: 'estimated' };
     function result() {
-      const out = el.querySelector('[data-calc-out]'), f = el.querySelector('[data-calc]'), q = quote(cfg.data, input());
+      const out = el.querySelector('[data-calc-out]'), f = el.querySelector('[data-calc]'), q = quote(cfg.data, input()), price = priceNow();
       st.last = q;
-      variants();
-      if (!q) { out.innerHTML = `<small>${T('Shipping fee')}</small><strong>—</strong><div class="bd">${T('Enter the weight or the size (or both).')}</div>`; check(null); size(null); return; }
-      const packNote = q.packing !== 'rigid' && q.volumetric > 0 && !q.small ? `<br><span>${T('Size-based weight uses the packed size')}</span> (<span>${T(q.packing === 'soft' ? 'squeezed into a bag' : 'vacuum-packed')}</span>, <span dir="ltr">${fraction(q.factor)}</span> <span>${T('of the product size')}</span>).` : '';
-      const smallNote = q.small ? `<br><span>${T('Every side is under 40 cm: charged by weight only.')}</span>` : '';
-      const est = (q.basis === 'size' ? `<br><b>${T('Estimate from the size only (weight unknown).')}</b>${q.packing === 'rigid' ? ' ' + T('This is the maximum if shipped as a rigid box.') : ''}`
-        : q.basis === 'estimate' ? `<br><b>${T('Weight estimated from the size and material:')}</b> ${T('about')} <span dir="ltr">${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh} ${T('kg')})</span>.`
-        : q.basis === 'weight' ? `<br><b>${T('Estimate from the weight only (size unknown).')}</b> ${T('Same price if the box is at most')} <span dir="ltr">${q.cube} × ${q.cube} × ${q.cube} ${T('cm')} (${q.maxCm3} cm³)</span>.` : '') + packNote + smallNote;
-      const name = nameOf(rates(), f.country.value), notes = `${est}${peakNote(q)}${q.estimated ? `<br>${T('Estimated rate (not confirmed by the supplier yet).')}` : ''}${q.rounded ? `<br>${T('Rounded up')}: +${M(q.rounded)}` : ''}`;
-      const bd = breakdown(q), price = f.price && f.price.value.trim() !== '' ? Number(f.price.value) : NaN;
-      // Copy the result as plain text (Erwin, 6 Dec 2026: "the details should be easily copied").
-      const copyBtn = `<div class="sc-copyrow"><button type="button" class="btn btn-sm sc-copy" data-sc-copy>${T('Copy details')}</button>${st.read && (st.read.fields.variants || []).length ? `<button type="button" class="btn btn-sm sc-copy" data-sc-copyvars>${T('Copy all variants')}</button>` : ''}</div>`;
-      const vname = st.read && st.variant != null && st.read.fields.variants[st.variant] ? `<span class="sc-vname" dir="auto" data-no-i18n>${esc(st.read.fields.variants[st.variant].name)}</span>` : '';
-      if (!(price >= 0)) out.innerHTML = `<small>${T('Shipping fee to')} ${esc(T(name))}</small>${vname}<strong>${M(q.total)}</strong><div class="bd">${bd}${notes}</div>${copyBtn}`;
-      else {
-        const c = v => Math.round(v * 100), prodC = c(price), shipC = c(q.total), costC = prodC + shipC;
-        // The supplier sees product + shipping only; the client price with our fee is for admins (never sent to the supplier).
-        const client = admin ? (feeC => `<br><span dir="ltr" class="bd-f">${T('Client pays')} ${M((costC + feeC) / 100)} (${T('with our fee')} ${M(feeC / 100)})</span>`)(c(feeNow())) : '';
-        out.innerHTML = `<small>${T('Cost to')} ${esc(T(name))}</small>${vname}<strong>${M(costC / 100)}</strong><div class="bd"><span dir="ltr" class="bd-f">${T('Product')} ${M(prodC / 100)} + ${T('shipping')} ${M(shipC / 100)} = ${T('Cost')} ${M(costC / 100)}</span>${client}<br>${bd}${notes}</div>${copyBtn}`;
-      }
-      check(q); size(q);
+      variants(); how(q, price); check(q); size(q);
+      const v = st.read && st.variant != null ? st.read.fields.variants[st.variant] : null, title = st.read ? [st.read.fields.title, v && v.name].filter(Boolean).join(' · ') : '';
+      const vname = title ? `<span class="sc-vname" dir="auto" data-no-i18n>${esc(title)}</span>` : '';
+      if (!q) { out.innerHTML = `${vname}<small>${T('Price')}</small><strong>—</strong><div class="bd">${T(price != null ? 'Type the weight to see the price.' : 'Paste a link, or type the weight, to see the price.')}</div>`; return; }
+      const cost = price != null ? round2(price + q.total) : null, fee = feeNow(), part = (a, n) => `<span><span>${T(a)}</span> <bdi>${M(n)}</bdi></span>`;
+      const weight = q.basis === 'size' ? `<b>${T('Estimate from the size only (weight unknown).')}</b>`
+        : q.basis === 'estimate' ? `<b>${T('Weight estimated from the size and material:')}</b> ${T('about')} <span dir="ltr">${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh} ${T('kg')})</span>`
+        : `<span>${T('Weight')}</span> <bdi>${q.actual} ${T('kg')}</bdi>${st.weightFrom ? ` · <span>${T(FROM[st.weightFrom])}</span>${st.pack ? ` · <span>${T('packing included')}</span>` : ''}` : ''}`;
+      out.innerHTML = `${vname}<small><span>${T(cost == null ? 'Shipping' : admin ? 'The client pays' : 'Total cost')}</span> · <span>${esc(T(nameOf(rates(), f.country.value)))}</span></small><strong>${M(cost == null ? q.total : bigPrice(cost))}</strong>
+        ${cost == null ? `<div class="bd">${T(admin ? 'Add the product price to see what the client pays.' : 'Add the product price to see the total cost.')}</div>` : `<div class="sc-sum">${part('Product', price)}<i>+</i>${part('Shipping', q.total)}${admin ? `<i>+</i>${part('Our fee', fee)}` : ''}</div>`}
+        ${cost != null && admin ? `<div class="sc-ours">${part('Our cost', cost)} <small>${T('only our team sees this')}</small></div>` : ''}
+        <div class="bd">${weight}${q.usedVolumetric && q.basis === 'both' ? `<br><span>${T('Charged as')}</span> <bdi>${q.chargeable} ${T('kg')}</bdi> <span>${T('because the box is big')}</span>` : ''}${q.estimated ? `<br>${T('Estimated rate (not confirmed by the supplier yet).')}` : ''}</div>
+        ${admin && cost == null ? '' : `<div class="sc-copyrow"><button type="button" class="btn btn-sm sc-copy" ${admin ? 'data-sc-copyclient' : 'data-sc-copy'}>${T(admin ? 'Copy for the client' : 'Copy')}</button></div>`}`;
+    }
+    // More details: every line that makes the price; the lines add up to the big number.
+    function how(q, price) {
+      const box = el.querySelector('[data-sc-how]'); box.hidden = !q; if (!q) { box.innerHTML = ''; return; }
+      const notes = [
+        q.basis === 'size' && q.packing === 'rigid' ? T('This is the maximum if shipped as a rigid box.') : '',
+        q.basis === 'weight' ? `<b>${T('Estimate from the weight only (size unknown).')}</b> ${T('Same price if the box is at most')} <span dir="ltr">${q.cube} × ${q.cube} × ${q.cube} ${T('cm')} (${q.maxCm3} cm³)</span>.` : '',
+        q.packing !== 'rigid' && q.volumetric > 0 && !q.small ? `<span>${T('Weight by box size uses the packed size')}</span> (<span>${T(q.packing === 'soft' ? 'squeezed into a bag' : 'vacuum-packed')}</span>, <span dir="ltr">${fraction(q.factor)}</span> <span>${T('of the product size')}</span>).` : '',
+        q.small ? T('Every side is under 40 cm: charged by weight only.') : '', peakNote(q)].filter(Boolean);
+      const has = price != null, many = st.read && (st.read.fields.variants || []).length;
+      box.innerHTML = `<h4>${T('How the price is made')}</h4>${has ? row('Product', M(price)) : ''}${row('Weight × price per kg', `${q.chargeable} ${T('kg')} × ${M(q.perKg)}/${T('kg')} = ${M(q.freight)}`)}${row('Fixed fee per parcel', M(q.registration))}${q.euTax ? row('EU tax', M(q.euTax)) : ''}${q.rounded ? row('Rounded up', M(q.rounded)) : ''}${has && admin ? row('Our fee', M(feeNow())) : ''}${row(!has ? 'Shipping' : admin ? 'The client pays' : 'Total cost', M(has ? bigPrice(round2(price + q.total)) : q.total), 'strong')}
+        ${notes.map(n => `<p class="sc-empty">${n}</p>`).join('')}
+        ${admin || many ? `<div class="sc-copyrow">${admin ? `<button type="button" class="btn btn-sm" data-sc-copy>${T('Copy all details')}</button>` : ''}${many ? `<button type="button" class="btn btn-sm" data-sc-copyvars>${T('Copy all options')}</button>` : ''}</div>${admin ? `<p class="sc-empty">${T('For our team only: it shows our cost and our fee.')}</p>` : ''}` : ''}`;
     }
     function check(q) {
       const box = el.querySelector('[data-sc-check]'); if (!box) return;
@@ -177,9 +206,9 @@
     function size(q) {
       const box = el.querySelector('[data-sc-size]'), f = el.querySelector('[data-calc]');
       const has = [f.l, f.w, f.h].every(x => Number(x.value) > 0);
-      if (!q || !has) { box.innerHTML = `<p class="sc-empty">${T('Enter the weight and the size to compare the real and the size-based weight.')}</p>`; return; }
-      const s = shrink(q), row = (a, b, cls = '') => `<div class="sc-row ${cls}"><span>${T(a)}</span><b dir="ltr">${b}</b></div>`;
-      box.innerHTML = `<h4>${T('Real weight vs size-based weight')}</h4>${row(q.basis === 'estimate' ? 'Estimated weight' : 'Real weight', q.basis === 'size' ? T('unknown') : q.basis === 'estimate' ? `${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh})` : q.actual + ' ' + T('kg'))}${row(q.factor < 1 ? 'Packed size-based weight' : 'Size-based weight', !q.sizeOn ? T('off') : `${q.volumetric} ${T('kg')} (${q.dims.join(' × ')}${q.factor < 1 ? ' × ' + fraction(q.factor) : ''} ÷ ${q.divisor})`)}${row('Charged', `${q.chargeable} ${T('kg')}`, 'strong')}<p class="sc-verdict">${q.basis === 'size' ? T('Estimated from the size. Add the weight when you know it.') : q.usedVolumetric ? T('The size-based weight is charged.') : q.basis === 'estimate' ? T('The estimated weight is charged.') : T('The real weight is charged.')}</p>${s && [s.height, s.length, s.width].some(x => x.to >= x.from / 2) ? `<p class="sc-tip">${T('To be charged the real weight, make the box smaller:')}</p>${row('Height', `${s.height.from} → ${s.height.to} ${T('cm')} (−${s.height.by} ${T('cm')})`)}${row('Length', `${s.length.from} → ${s.length.to} ${T('cm')} (−${s.length.by} ${T('cm')})`)}${row('Width', `${s.width.from} → ${s.width.to} ${T('cm')} (−${s.width.by} ${T('cm')})`)}<p class="sc-empty">${T('Shrink any one of these.')}</p>` : ''}`;
+      box.hidden = !q || !has; if (box.hidden) { box.innerHTML = ''; return; }
+      const s = shrink(q);
+      box.innerHTML = `<h4>${T('Real weight vs weight by box size')}</h4>${row(q.basis === 'estimate' ? 'Estimated weight' : 'Real weight', q.basis === 'size' ? T('unknown') : q.basis === 'estimate' ? `${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh})` : q.actual + ' ' + T('kg'))}${row(q.factor < 1 ? 'Packed weight by box size' : 'Weight by box size', !q.sizeOn ? T('off') : `${q.volumetric} ${T('kg')} (${q.dims.join(' × ')}${q.factor < 1 ? ' × ' + fraction(q.factor) : ''} ÷ ${q.divisor})`)}${row('Charged', `${q.chargeable} ${T('kg')}`, 'strong')}<p class="sc-verdict">${q.basis === 'size' ? T('Estimated from the size. Add the weight when you know it.') : q.usedVolumetric ? T('The weight by box size is charged.') : q.basis === 'estimate' ? T('The estimated weight is charged.') : T('The real weight is charged.')}</p>${s && [s.height, s.length, s.width].some(x => x.to >= x.from / 2) ? `<p class="sc-tip">${T('To be charged the real weight, make the box smaller:')}</p>${row('Height', `${s.height.from} → ${s.height.to} ${T('cm')} (−${s.height.by} ${T('cm')})`)}${row('Length', `${s.length.from} → ${s.length.to} ${T('cm')} (−${s.length.by} ${T('cm')})`)}${row('Width', `${s.width.from} → ${s.width.to} ${T('cm')} (−${s.width.by} ${T('cm')})`)}<p class="sc-empty">${T('Shrink any one of these.')}</p>` : ''}`;
     }
     function compare() {
       const box = el.querySelector('[data-sc-comparebox]'), i = input(), rows = [];
@@ -187,7 +216,7 @@
       for (const c of Object.keys(rates())) { if (hidden(cfg, c)) continue; const q = quote(cfg.data, { ...i, country: c }); if (q) { rows.push([c, q]); peak = peak || q.peak; } }
       if (!rows.length) { box.innerHTML = `<p class="sc-empty">${T('Enter the weight or the size to compare the countries.')}</p>`; return; }
       rows.sort((a, b) => a[1].total - b[1].total || a[0].localeCompare(b[0]));
-      box.innerHTML = `<table class="sc-table"><thead><tr><th>${T('Country')}</th><th>${T('Rate per kg')}</th><th>${T('Total')}</th></tr></thead><tbody>${rows.map(([c, q], n) => `<tr${n === 0 ? ' class="best"' : ''}${c === i.country ? ' aria-current="true"' : ''} data-sc-row="${c}"><td>${esc(T(label(c)))}</td><td dir="ltr">${M(q.perKg)}</td><td dir="ltr"><b>${M(q.total)}</b></td></tr>`).join('')}</tbody></table>${peak ? `<p class="sc-empty">${peakNote(rows.find(r => r[1].peak)[1]).replace(/^<br>/, '')}</p>` : ''}`;
+      box.innerHTML = `<table class="sc-table"><thead><tr><th>${T('Country')}</th><th>${T('Rate per kg')}</th><th>${T('Total')}</th></tr></thead><tbody>${rows.map(([c, q], n) => `<tr${n === 0 ? ' class="best"' : ''}${c === i.country ? ' aria-current="true"' : ''} data-sc-row="${c}"><td>${esc(T(label(c)))}</td><td dir="ltr">${M(q.perKg)}</td><td dir="ltr"><b>${M(q.total)}</b></td></tr>`).join('')}</tbody></table>${peak ? `<p class="sc-empty">${peakNote(rows.find(r => r[1].peak)[1])}</p>` : ''}`;
     }
 
     // ----- wiring -----
@@ -204,7 +233,7 @@
     const sharedHtml = () => {
       const list = st.shared || [];
       const row = h => { const cost = h.price != null ? h.price + h.shipping : null, prod = h.title || h.variant ? `<span class="sc-hprod" dir="auto" data-no-i18n>${h.link ? `<a href="${esc(h.link)}" target="_blank" rel="noopener noreferrer">${esc(h.title || h.link)}</a>` : esc(h.title)}${h.variant ? ` · ${esc(h.variant)}` : ''}</span>` : '';
-        return `<li><div class="sc-hwho"><b data-no-i18n>${esc(h.by)}</b>${h.old ? `<small>${T('Earlier quote')}</small>` : `<small dir="auto" data-no-i18n>${esc(new Date(h.at * 1000).toLocaleString(loc(lang()), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>`}</div>${prod}<div class="sc-hres"><span>${esc(T(nameOf(rates(), h.country)))}</span><span dir="ltr" data-no-i18n>${esc(what(h))}</span>${h.price != null ? `<span><span>${T('Product')}</span> <bdi data-no-i18n>${M(h.price)}</bdi></span>` : ''}<span><span>${T('shipping')}</span> <bdi data-no-i18n>${M(h.shipping)}</bdi></span>${cost != null ? `<span><span>${T('Cost')}</span> <b dir="ltr" data-no-i18n>${M(cost)}</b></span>` : ''}</div></li>`; };
+        return `<li><div class="sc-hwho"><b data-no-i18n>${esc(h.by)}</b>${h.old ? `<small>${T('Earlier quote')}</small>` : `<small dir="auto" data-no-i18n>${esc(new Date(h.at * 1000).toLocaleString(loc(lang()), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>`}</div>${prod}<div class="sc-hres"><span>${esc(T(nameOf(rates(), h.country)))}</span><span dir="ltr" data-no-i18n>${esc(what(h))}</span>${h.price != null ? `<span><span>${T('Product')}</span> <bdi data-no-i18n>${M(h.price)}</bdi></span>` : ''}<span><span>${T('shipping')}</span> <bdi data-no-i18n>${M(h.shipping)}</bdi></span>${cost != null ? `<span><span>${T(admin ? 'Our cost' : 'Cost')}</span> <b dir="ltr" data-no-i18n>${M(cost)}</b></span>` : ''}</div></li>`; };
       return `<h4>${T('Calculator history')}</h4><p class="sc-empty">${T('Everyone’s quotes, newest first: who used the calculator and what it gave.')}</p>${list.length ? `<ul class="sc-hist">${list.map(row).join('')}</ul>` : `<p class="sc-empty">${T('No quotes yet.')}</p>`}`;
     };
     // Quotes saved in this browser before the shared list existed: sent once, marked "Earlier quote" (they have no date or product).
@@ -219,32 +248,34 @@
     const loadShared = async () => { try { const d = await api('/history', 'GET'); st.shared = d.history || []; refreshShared(); } catch (e) { /* the list stays as it was */ } };
     const refreshChips = () => { const c = el.querySelector('[data-sc-chips]'); if (c) c.innerHTML = chips(); };
     let timer; const saveLater = () => { clearTimeout(timer); timer = setTimeout(setHistory, 1500); };
-    const fill = p => { const f = el.querySelector('[data-calc]'); if (p.country && f.country.querySelector(`option[value="${p.country}"]`)) f.country.value = p.country; f.category.value = p.category || 'general'; f.weight.value = p.weight || ''; f.l.value = p.l || ''; f.w.value = p.w || ''; f.h.value = p.h || ''; f.material.value = MATERIALS.includes(p.material) ? p.material : ''; f.packing.value = PACKINGS.includes(p.packing) ? p.packing : defaultPacking(f.material.value); st.packPicked = PACKINGS.includes(p.packing); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); };
+    const fill = p => { const f = el.querySelector('[data-calc]'); st.weightFrom = st.baseFrom = ''; if (p.country && f.country.querySelector(`option[value="${p.country}"]`)) f.country.value = p.country; f.category.value = p.category || 'general'; f.weight.value = p.weight || ''; f.l.value = p.l || ''; f.w.value = p.w || ''; f.h.value = p.h || ''; f.material.value = MATERIALS.includes(p.material) ? p.material : ''; f.packing.value = PACKINGS.includes(p.packing) ? p.packing : defaultPacking(f.material.value); st.packPicked = PACKINGS.includes(p.packing); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); };
+    // A preset, a past price or an order replaces the product that was read, so its name and price must not stay on the card.
+    const reuse = p => {
+      if (st.read) { st.read = st.variant = null; st.readUrl = ''; st.pack = 0; st.readBaseWeight = null; el.querySelector('[data-calc]').price.value = ''; el.querySelector('[data-sc-rurl]').value = ''; el.querySelector('[data-sc-rmsg]').textContent = ''; sources(); }
+      fill(p); el.querySelector('[data-calc-out]').scrollIntoView({ block: 'nearest' });
+    };
     async function api(path, method, body) { return cfg.call(cfg.base + path, { method, body }); }
     const adopt = d => { cfg.data = { ...cfg.data, ...d }; if (cfg.onData) cfg.onData(cfg.data); };
     // ----- read a product listing -----
     const SYM = { USD: '$', CNY: '¥', PHP: '₱', ILS: '₪', EUR: '€', GBP: '£', CAD: 'C$', AUD: 'A$', JPY: '¥', HKD: 'HK$', SGD: 'S$' };
     // ----- variants: every option of the listing with its own price and full cost to the chosen country -----
     // A variant's own weight wins; one without a weight uses the listing's weight (or the weight typed by hand), never another variant's.
+    const readFrom = () => (st.read.source === '1688' ? '1688' : 'listing');
     const baseWeight = () => (st.readBaseWeight != null ? st.readBaseWeight : input().weightKg);
     const variantInput = v => ({ ...input(), weightKg: v && v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight() });
     const variantCost = v => { const q = quote(cfg.data, variantInput(v)); return q && v.usd != null ? { ship: q.total, cost: round2(v.usd + q.total) } : q ? { ship: q.total, cost: null } : null; };
     function variants() {
-      const box = el.querySelector('[data-sc-vars]'), list = st.read ? st.read.fields.variants || [] : []; if (!box) return;
+      const box = el.querySelector('[data-sc-vars]'), list = st.read ? st.read.fields.variants || [] : [];
       if (!list.length) { box.innerHTML = ''; return; }
-      const f = el.querySelector('[data-calc]'), name = nameOf(rates(), f.country.value), cur = st.read.fields.price ? st.read.fields.price.currency : 'USD';
-      const rows = list.map((v, n) => {
+      box.innerHTML = `<h4><span>${T('Pick the option')}</span> <span dir="ltr">(${list.length})</span></h4><div class="sc-opts">${list.map((v, n) => {
         const c = variantCost(v), on = st.variant === n;
-        const orig = v.original != null && cur !== 'USD' ? `<small dir="ltr">${esc((SYM[cur] || '') + num2(v.original))}</small>` : '';
-        return `<tr${on ? ' class="is-on" aria-current="true"' : ''}><td dir="auto" data-no-i18n>${esc(v.name)}${v.weightKg ? ` <small dir="ltr">${esc(round3(v.weightKg + (st.pack || 0)))} kg</small>` : ''}</td><td dir="ltr">${v.usd != null ? M(v.usd) : '—'} ${orig}</td><td dir="ltr"><b>${c && c.cost != null ? M(c.cost) : '—'}</b></td><td><button type="button" class="btn btn-sm${on ? ' btn-primary' : ''}" data-sc-var="${n}" aria-pressed="${on}">${T(on ? 'In use' : 'Use')}</button></td></tr>`;
-      }).join('');
-      box.innerHTML = `<h4><span>${T('Variants')}</span> <span dir="ltr">(${list.length})</span></h4><p class="sc-empty">${T('Each option has its own price. Press Use to put one in the calculator.')}</p>
-        <div class="sc-vwrap"><table class="sc-table sc-vartable"><thead><tr><th>${T('Variant')}</th><th>${T('Price')}</th><th>${T('Cost to')} ${esc(T(name))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        return `<button type="button" class="sc-opt" data-sc-var="${n}" aria-pressed="${on}"><span dir="auto" data-no-i18n>${esc(v.name)}</span> <b dir="ltr" data-no-i18n>${c && c.cost != null ? M(bigPrice(c.cost)) : '—'}</b></button>`;
+      }).join('')}</div>`;
     }
     function useVariant(n) {
       const v = st.read && (st.read.fields.variants || [])[n], f = el.querySelector('[data-calc]'); if (!v) return;
       st.variant = n; f.price.value = v.usd != null ? v.usd : '';
-      f.weight.value = v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight();
+      f.weight.value = v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight(); st.weightFrom = v.weightKg ? readFrom() : st.baseFrom;
       remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare();
     }
     // ----- copy as plain text -----
@@ -264,8 +295,14 @@
         L.push(`${T('Product')} ${plainMoney(price)} + ${T('shipping')} ${plainMoney(q.total)} = ${T('Cost')} ${plainMoney(cost)}`);
         if (admin) { const fee = feeNow(); L.push(`${T('Client pays')} ${plainMoney(round2(cost + fee))} (${T('with our fee')} ${plainMoney(fee)})`); }
       } else L.push(`${T('Shipping fee')}: ${plainMoney(q.total)}`);
-      L.push(`${T('Shipping')}: ${q.chargeable} ${T('kg')}${q.usedVolumetric ? ` (${T('size-based')})` : ''} × ${plainMoney(q.perKg)}/${T('kg')} = ${plainMoney(q.freight)} + ${plainMoney(q.registration)} ${T('registration')}${q.euTax ? ` + ${plainMoney(q.euTax)} ${T('EU tax')}` : ''}`);
+      L.push(`${T('Shipping')}: ${q.chargeable} ${T('kg')}${q.usedVolumetric ? ` (${T('by box size')})` : ''} × ${plainMoney(q.perKg)}/${T('kg')} = ${plainMoney(q.freight)} + ${plainMoney(q.registration)} ${T('fixed fee per parcel')}${q.euTax ? ` + ${plainMoney(q.euTax)} ${T('EU tax')}` : ''}`);
       return L.join('\n');
+    }
+    // Ready to send: the name and the price only. No link, cost or fee, and no Chinese name (it would show where we buy).
+    function clientText() {
+      const r = st.read, v = r && st.variant != null ? (r.fields.variants || [])[st.variant] : null, price = priceNow(), q = st.last; if (!q || price == null) return ''; // shipping alone has no fee in it: never quoted
+      const name = [r && r.fields.title, v && v.name].filter(s => s && !/[\u3400-\u9fff]/.test(s)).join(' — '), to = T(nameOf(rates(), input().country));
+      return [name, `Price delivered to ${to}: ${plainMoney(bigPrice(round2(price + q.total)))}`].filter(Boolean).join('\n');
     }
     function variantsText() {
       const r = st.read, list = r ? r.fields.variants || [] : [], f = el.querySelector('[data-calc]'); if (!list.length) return '';
@@ -300,7 +337,7 @@
         ${row('Price', price, priceSrc)}${row('Size', size, d.size ? from : 'estimated')}${row('Weight', weight + pk, d.weight ? from : 'estimated')}
         ${row('Product type', `<span>${T(KIND_LABEL[d.category] || KIND_LABEL.general)}</span>`, 'estimated')}
         ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, 'estimated')}</tbody></table>${rate}
-        ${d.title ? `<p class="sc-rtitle" dir="auto" data-no-i18n>${esc(d.title)}</p>` : ''}${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}${d.pack && d.pack.kg && d.pack.reason ? `<p class="sc-rnote" dir="auto" data-no-i18n data-sc-packnote>${esc(d.pack.reason)}</p>` : ''}<p class="sc-empty">${T('You can change any field above.')}</p>`;
+        ${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}${d.pack && d.pack.kg && d.pack.reason ? `<p class="sc-rnote" dir="auto" data-no-i18n data-sc-packnote>${esc(d.pack.reason)}</p>` : ''}`;
     }
     function applyRead(r) {
       const f = el.querySelector('[data-calc]'), d = r.fields;
@@ -316,8 +353,8 @@
       st.readEst = !d.weight && vol > 0 && dens ? Math.max(0.01, Math.round(vol * dens / 1000 * 100) / 100) : 0;
       st.pack = (d.pack && d.pack.kg) || 0; // packing for the trip abroad, added to every listed weight
       fill({ category: d.category, weight: d.weight ? round3(d.weight.kg + st.pack) : st.readEst ? round3(st.readEst + st.pack) : '', l: '', w: '', h: '', material: d.material, packing: 'rigid' });
-      st.readBaseWeight = f.weight.value;
-      if (st.variant != null) useVariant(st.variant); // its own weight too, when the listing gives one
+      st.readBaseWeight = f.weight.value; st.weightFrom = st.baseFrom = d.weight ? readFrom() : st.readEst ? 'est' : '';
+      result(); if (st.variant != null) useVariant(st.variant); // its own weight too, when the listing gives one
       sources();
     }
     async function runRead(useText) {
@@ -326,14 +363,16 @@
       if (!(useText ? body.text : body.url).trim()) { m.textContent = T(useText ? 'Paste the listing text first.' : 'Paste a link first.'); m.className = 'form-msg err'; return; }
       if (!useText && cfg.data.photo && /^https:\/\/\S+\.(jpe?g|png|webp)(\?\S*)?$/i.test(body.url.trim())) return runPhoto(body.url.trim());
       btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg sc-busy';
-      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); saveLater();
-        // the text pasted for a 1688 link that just failed: still not the real 1688 weight
-        if (!useText) st.failed1688 = ''; else if (st.failed1688 && st.failed1688 === q('[data-sc-rurl]').value) r.warn = 'The 1688 reader did not answer, so the real 1688 package weight is missing. Check the weight by hand.';
-        m.textContent = T(r.warn || 'Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ' + (r.warn ? 'err' : 'ok'); }
+      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); saveLater(); if (!useText && !q('[data-sc-rtext]').hidden) q('[data-sc-rtoggle]').click(); // the link worked: the paste box closes
+        // the text pasted for a 1688 link that just failed (or was read without its real weight): still not the real 1688 weight
+        if (!useText) { st.failed1688 = r.warn ? q('[data-sc-rurl]').value : ''; st.failedWarn = r.warn; } else if (st.failed1688 && st.failed1688 === q('[data-sc-rurl]').value) r.warn = st.failedWarn;
+        const f = q('[data-calc]'), next = r.warn || (!(f.weight.value > 0) ? 'The weight is not on the page. Type it below.' : priceNow() == null ? 'The price is not on the page. Type it below.' : '');
+        m.textContent = T(next || 'Done. The weight and the price are filled in.'); m.className = 'form-msg ' + (next ? 'err' : 'ok');
+        if (!next) q('[data-calc-out]').scrollIntoView({ block: 'nearest' }); }
       catch (ex) {
         m.textContent = ex.message; m.className = 'form-msg err';
         if (!useText && ex.data && ex.data.link) q('[data-sc-rurl]').value = ex.data.link; // the cleaned link, also when it can't be read
-        if (!useText) st.failed1688 = /\b1688\.com\//i.test(q('[data-sc-rurl]').value) ? q('[data-sc-rurl]').value : '';
+        if (!useText) { st.failed1688 = /\b1688\.com\//i.test(q('[data-sc-rurl]').value) ? q('[data-sc-rurl]').value : ''; st.failedWarn = !/run out of credits/.test((ex.data || {}).error) ? 'The 1688 reader did not answer, so the real 1688 package weight is missing. Check the weight by hand.' : 'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand.' + (admin ? ' Top up the Nexscope account.' : ''); }
         if (!useText) { const tb = q('[data-sc-rtext]'); tb.hidden = false; const tg = q('[data-sc-rtoggle]'); tg.setAttribute('aria-expanded', 'true'); tg.textContent = T('Use a link instead'); }
       }
       btns.forEach(b => { b.disabled = false; });
@@ -379,9 +418,11 @@
     }
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');
-      const link = e => { if (e.target.name === 'price') st.variant = null; if (e.target.name === 'weight' && st.read) st.readBaseWeight = f.weight.value; if (e.target.name === 'packing') st.packPicked = true; else if (e.target.name === 'material' && !st.packPicked) f.packing.value = defaultPacking(f.material.value); };
-      f.addEventListener('input', e => { link(e); remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
-      f.addEventListener('change', e => { link(e); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
+      const mine = e => ['country', 'category', 'weight', 'l', 'w', 'h', 'material', 'packing', 'price'].includes(e.target.name); // the link, photo and order boxes sit in the same form
+      const link = e => { if (e.target.name === 'price') st.variant = null; if (e.target.name === 'weight') { st.weightFrom = st.baseFrom = ''; if (st.read) st.readBaseWeight = f.weight.value; } if (e.target.name === 'packing') st.packPicked = true; else if (e.target.name === 'material' && !st.packPicked) f.packing.value = defaultPacking(f.material.value); };
+      f.addEventListener('input', e => { if (!mine(e)) return; link(e); remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
+      f.addEventListener('change', e => { if (!mine(e)) return; link(e); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
+      for (const [k, d] of [['more', '[data-sc-more]'], ['past', '[data-sc-past]']]) el.querySelector(d).addEventListener('toggle', e => { st[k] = e.target.open; });
       result(); bind(); sources();
     }
     function bind() {
@@ -403,7 +444,7 @@
         q('[data-sc-rurl]').value = `https://detail.1688.com/offer/${b.dataset.scMatch}.html`; runRead(false);
       });
       q('[data-sc-rurl]').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runRead(false); } });
-      q('[data-sc-rtoggle]').addEventListener('click', e => { const b = q('[data-sc-rtext]'); b.hidden = !b.hidden; e.currentTarget.setAttribute('aria-expanded', String(!b.hidden)); e.currentTarget.textContent = T(b.hidden ? 'Paste the listing text instead' : 'Use a link instead'); if (!b.hidden) q('[data-sc-rtextarea]').focus(); });
+      q('[data-sc-rtoggle]').addEventListener('click', e => { const b = q('[data-sc-rtext]'); b.hidden = !b.hidden; e.currentTarget.setAttribute('aria-expanded', String(!b.hidden)); e.currentTarget.textContent = T(b.hidden ? 'Link not working? Paste the page text' : 'Use a link instead'); if (!b.hidden) q('[data-sc-rtextarea]').focus(); });
       q('[data-sc-compare]').addEventListener('click', e => { const b = q('[data-sc-comparebox]'); b.hidden = !b.hidden; e.currentTarget.setAttribute('aria-expanded', String(!b.hidden)); if (!b.hidden) compare(); });
       const pf = q('[data-sc-presetform]');
       q('[data-sc-save]').addEventListener('click', () => { if (!st.last) { const m = q('[data-sc-presetmsg]'); pf.hidden = false; m.textContent = T('Enter the weight or the size first.'); m.className = 'form-msg err'; return; } pf.hidden = false; q('[data-sc-presetmsg]').textContent = ''; pf.pname.focus(); });
@@ -415,12 +456,13 @@
         b.disabled = false;
       });
       el.addEventListener('click', async e => {
-        const vb = e.target.closest('[data-sc-var]'); if (vb) { useVariant(Number(vb.dataset.scVar)); return; }
+        const vb = e.target.closest('[data-sc-var]'); if (vb) { const n = Number(vb.dataset.scVar); useVariant(n); el.querySelector(`[data-sc-var="${n}"]`).focus(); return; }
         const cp = e.target.closest('[data-sc-copy]'); if (cp) { copyText(detailsText(), cp); return; }
+        const cc = e.target.closest('[data-sc-copyclient]'); if (cc) { copyText(clientText(), cc); return; }
         const cv = e.target.closest('[data-sc-copyvars]'); if (cv) { copyText(variantsText(), cv); return; }
-        const pr = e.target.closest('[data-sc-preset]'); if (pr) { const p = (cfg.data.presets || []).find(x => x.id === pr.dataset.scPreset); if (p) fill(p); return; }
+        const pr = e.target.closest('[data-sc-preset]'); if (pr) { const p = (cfg.data.presets || []).find(x => x.id === pr.dataset.scPreset); if (p) reuse(p); return; }
         const del = e.target.closest('[data-sc-preset-del]'); if (del) { try { adopt(await api('/presets/remove', 'POST', { id: del.dataset.scPresetDel })); refreshChips(); } catch (ex) { /* already gone */ } return; }
-        const h = e.target.closest('[data-sc-hist]'); if (h) { const x = history[Number(h.dataset.scHist)]; if (x) fill(x); return; }
+        const h = e.target.closest('[data-sc-hist]'); if (h) { const x = history[Number(h.dataset.scHist)]; if (x) reuse(x); return; }
         if (e.target.closest('[data-sc-ack]')) { try { adopt(await api('/ack', 'POST', {})); draw(); } catch (ex) { /* try later */ } }
       });
       q('[data-dest-open]').addEventListener('click', () => { df.hidden = !df.hidden; if (!df.hidden) df.country.focus(); });
@@ -444,7 +486,7 @@
             if (!o) { st.order = null; m.textContent = T('No order with this number.'); m.className = 'form-msg err'; check(null); }
             else {
               st.order = { ref: o.ref, billed: o.shippingFee };
-              fill({ country: o.country, category: o.category, weight: o.weightKg == null ? '' : String(o.weightKg), l: '', w: '', h: '' });
+              reuse({ country: o.country, category: o.category, weight: o.weightKg == null ? '' : String(o.weightKg), l: '', w: '', h: '' });
               m.className = 'form-msg ok'; m.innerHTML = `<span data-no-i18n>${esc(o.ref)} · ${esc(o.client)}</span>${d.orders.length > 1 ? ' · ' + esc(T('more orders have this number')) : ''}`;
               if (!rates()[o.country]) { m.className = 'form-msg err'; m.textContent = T('This order’s country has no rate in the calculator.'); }
               else if (!(o.weightKg > 0)) { m.className = 'form-msg err'; m.textContent = T('This order has no weight yet: enter it above.'); }
@@ -478,7 +520,7 @@
           <label class="field"><span>${T('Heavy density (g/cm³)')}</span>${ni('densityHeavy', o.densityHeavy, ' min="0.01" max="3"')}</label>
           <label class="field"><span>${T('Squeezed-bag factor')} <small>${T('share of the product size, 0.05 to 1')}</small></span>${ni('packSoft', o.packSoft, ' min="0.05" max="1"')}</label>
           <label class="field"><span>${T('Vacuum-pack factor')} <small>${T('share of the product size, 0.05 to 1')}</small></span>${ni('packVacuum', o.packVacuum, ' min="0.05" max="1"')}</label>
-          <label class="check-row full"><input type="checkbox" name="sizeBased"${o.sizeBased !== false ? ' checked' : ''}><span>${T('Use size-based weight')} <small>${T('turn off for lines that charge the real weight only')}</small></span></label></div></section>
+          <label class="check-row full"><input type="checkbox" name="sizeBased"${o.sizeBased !== false ? ' checked' : ''}><span>${T('Use weight by box size')} <small>${T('turn off for lines that charge the real weight only')}</small></span></label></div></section>
         <section><h4>${T('Currency rates')}</h4><p class="sc-empty">${T('US dollars for 1 unit of the currency. Used to turn a listing price into dollars.')}</p><div class="form-grid">
           ${FX_NAMES.map(([c, n]) => `<label class="field"><span>${T(n)}</span><input name="fx_${c}" type="number" min="0.0001" max="100" step="any" inputmode="decimal" value="${esc((o.fx || {})[c] ?? '')}"></label>`).join('')}
           <label class="check-row full"><input type="checkbox" name="fxAuto"${o.fxAuto !== false ? ' checked' : ''}><span>${T('Update the rates automatically once a day')} <small>${T('From a free public source. A rate you type here is kept for a day.')}</small></span></label></div></section>

@@ -111,7 +111,7 @@ export function productUrl(raw) {
 }
 // The phone version of the item page: the page reader tries it too when the desktop page is behind Taobao's login.
 export const taobaoPhoneUrl = clean => { const m = /[?&]id=(\d+)/.exec(clean || ''); return m ? `https://h5.m.taobao.com/awp/core/detail.htm?id=${m[1]}` : null; };
-export const TAOBAO_LOGIN_ERR = 'Taobao shows this item only after a login, so it could not be read. Use Find by photo with a screenshot of the product, or open the link, copy the page text and paste it below.';
+export const TAOBAO_LOGIN_ERR = 'Taobao shows this item only after a login, so it could not be read. Add a photo (a screenshot of the product) above, or open the link, copy the page text and paste it below.';
 // Taobao's login page (what a logged-out reader gets instead of the item): login words and no price on it.
 export const isTaobaoLoginText = t => { const s = String(t || '').slice(0, 8000); return /login\.taobao\.com|login\.tmall\.com|passport\.taobao|密码登录|短信登录|扫码登录|Password login|SMS login/i.test(s) && !/[¥￥]\s?\d/.test(s); };
 
