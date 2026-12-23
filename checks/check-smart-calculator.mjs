@@ -98,13 +98,16 @@ cat = ok(await call('/admin/shipping', 'GET', null, admin)); assert.ok(cat.unsee
 ok(await call('/admin/shipping/options', 'POST', { densityLight: 0.05, sizeBased: true }, admin)); ok(await call('/admin/shipping/ack', 'POST', {}, admin));
 
 // ---------- screens ----------
+const opened = async f => { for (const d of ['[data-sc-more]', '[data-sc-past]']) await f.locator(d + ':not([open]) > summary').click(); };
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
     const tag = `admin-${lang}-${w}`, ctx = await session(admin, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     await page.goto(`${base}/test-admin.html?lang=${lang}`); let ui = page.frame({ name: 'admin' });
-    await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click();
+    await ui.waitForSelector('[data-tab=calculator]'); await ui.locator('[data-tab=calculator] >> visible=true').first().click();
     await ui.waitForSelector('[data-calc]');
-    const calc = ui.locator('[data-calc]'), out = ui.locator('[data-calc-out]');
+    const calc = ui.locator('[data-calc]'), card = ui.locator('[data-calc-out]'),
+      out = { innerText: async () => (await card.innerText()) + '\n' + (await ui.locator('[data-sc-how]').innerText()), scrollIntoViewIfNeeded: () => card.scrollIntoViewIfNeeded() }; // the price card + "How the price is made"
+    await opened(ui);
     const run = async (c, k, kg, l = '', wd = '', h = '', price = '') => { await calc.locator('[name=country]').selectOption(c); await calc.locator('[name=category]').selectOption(k); await calc.locator('[name=weight]').fill(String(kg)); await calc.locator('[name=l]').fill(String(l)); await calc.locator('[name=w]').fill(String(wd)); await calc.locator('[name=h]').fill(String(h)); await calc.locator('[name=price]').fill(String(price)); await ui.waitForTimeout(150); return flat(await out.innerText()); };
     // 1) compare all countries: cheapest first, peak note once
     assert.match(await run('US', 'general', 0.5), /\$13\.50/, tag + ': US 0.5 kg = 19 x 0.5 + 4');
@@ -147,6 +150,7 @@ try {
     await ui.locator('[data-sc-order]').fill('SC-2'); await ui.locator('[data-sc-fill]').click(); await ui.waitForSelector('[data-sc-check].warn');
     const m2 = flat(await ui.locator('[data-sc-check]').innerText()); assert.ok(m2.includes('$7.00') && m2.includes('$5.90') && m2.includes('$1.10'), tag + ': both amounts + difference ' + m2);
     await ui.locator('[data-sc-check]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-order-check.png`) });
+    assert.equal(await ui.locator('[data-sc-copyclient]').count(), 0, tag + ': shipping alone (no fee in it) is never offered as a client price');
     // 4) our fee used in "Client pays": 15.90 + 3.00
     const t4 = await run('US', 'general', 0.1, '', '', '', 10); assert.ok(t4.includes('$18.90') && t4.includes('$3.00'), tag + ': client pays 18.90 with our fee 3.00 ' + t4);
     // 5) history + presets
@@ -154,7 +158,7 @@ try {
     assert.ok(await ui.locator('[data-sc-hist]').count() >= 1, tag + ': history chip');
     if (w === 1440 && lang === 'en') {
       await ui.locator('[data-sc-save]').click(); await ui.locator('[name=pname]').fill('Lighter 0.1 kg battery'); await ui.locator('[data-sc-presetform] [type=submit]').click(); await ui.waitForSelector('[data-sc-preset]');
-      await page.reload(); ui = page.frame({ name: 'admin' }); const u2 = ui; await u2.waitForSelector('[data-tab=settings]'); await u2.locator('[data-tab=settings] >> visible=true').first().click(); await u2.waitForSelector('[data-sc-preset]');
+      await page.reload(); ui = page.frame({ name: 'admin' }); const u2 = ui; await u2.waitForSelector('[data-tab=calculator]'); await u2.locator('[data-tab=calculator] >> visible=true').first().click(); await u2.waitForSelector('[data-calc]'); await opened(u2); await u2.waitForSelector('[data-sc-preset]');
       await u2.locator('[data-sc-preset]').first().click(); assert.equal(await u2.locator('[data-calc] [name=weight]').inputValue(), '0.2', 'preset reused in one click');
       await u2.locator('[data-sc-hist]').first().click(); assert.ok(await u2.locator('[data-calc] [name=weight]').inputValue(), 'history reused in one click');
       await u2.locator('[data-sc-preset-del]').first().click(); await u2.waitForFunction(() => !document.querySelector('[data-sc-preset]'));
@@ -166,7 +170,7 @@ try {
       await dlg.locator('[name=densityLight]').fill('0.1');
       await dlg.locator('[type=submit]').click(); await u2.waitForFunction(() => !document.querySelector('dialog.sc-dlg'));
       const c2 = u2.locator('[data-calc]'); await c2.locator('[name=country]').selectOption('US'); await c2.locator('[name=category]').selectOption('general'); await c2.locator('[name=weight]').fill('0.12'); await c2.locator('[name=price]').fill(''); await u2.waitForTimeout(200);
-      const o2 = flat(await u2.locator('[data-calc-out]').innerText());
+      const o2 = flat(await u2.locator('[data-calc-out]').innerText() + ' ' + await u2.locator('[data-sc-how]').innerText());
       assert.ok(o2.includes('$7.00') && !/peak/i.test(o2) && o2.includes('$2.40') && o2.includes('$0.60'), 'US 0.12 kg: 20 x 0.12 + 4 = 6.40, rounded up to $7.00 (+$0.60), no peak note: ' + o2);
       assert.equal(await c2.locator('[name=country] option[value=NO]').count(), 0, 'hidden country is not offered');
       assert.equal(ok(await call('/admin/overview', 'GET', null, admin)).rates.US.general, 20, 'saved on the server');
@@ -192,12 +196,15 @@ try {
   for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
     const tag = `supplier-${lang}-${w}`, ctx = await session(sup, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
-    const calc = page.locator('[data-calc]'), out = page.locator('[data-calc-out]');
+    const calc = page.locator('[data-calc]'), card = page.locator('[data-calc-out]'),
+      out = { innerText: async () => (await card.innerText()) + '\n' + (await page.locator('[data-sc-how]').innerText()), scrollIntoViewIfNeeded: () => card.scrollIntoViewIfNeeded() }; // the price card + "How the price is made"
+    await opened(page);
     await calc.locator('[name=country]').selectOption('FR'); await calc.locator('[name=category]').selectOption('cosmetic'); await calc.locator('[name=weight]').fill('0.2'); await page.waitForTimeout(150);
     assert.match(flat(await out.innerText()), /\$11\.60/, tag + ': FR 0.2 kg cosmetic = $11.60');
     await calc.locator('[name=price]').fill('10'); await page.waitForTimeout(150);
     const cost = flat(await out.innerText());
-    assert.match(cost, /\$21\.60/, tag + ': product $10 + shipping $11.60 = cost $21.60'); assert.ok(!/client pays|our fee|支付|佣金/i.test(cost), tag + ': cost only, no client price ' + cost);
+    assert.match(cost, /\$21\.60/, tag + ': product $10 + shipping $11.60 = cost $21.60'); const all = flat(await page.locator('[data-ship-root]').innerText()); assert.ok(!/client|our fee|our cost|支付|佣金/i.test(cost + all), tag + ': cost only, no client price or fee anywhere ' + all);
+    assert.equal(await card.locator('strong').innerText(), '$21.60', tag + ': the total cost is the big number');
     assert.equal(await page.locator('[data-sc-order]').count(), 0, tag + ': no order check');
     await calc.locator('[name=l]').fill('45'); await calc.locator('[name=w]').fill('30'); await calc.locator('[name=h]').fill('20'); await page.waitForTimeout(150);
     assert.ok(/4\.5/.test(flat(await page.locator('[data-sc-size]').innerText())), tag + ': size helper (27000 / 6000 = 4.5 kg)');

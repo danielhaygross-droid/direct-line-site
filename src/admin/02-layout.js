@@ -7,7 +7,8 @@
     clients: ['Clients & payments', 'Each client’s account: billed, paid, still owed, and cancelled orders.', 'client'],
     claims: ['Claims', 'Problems clients report with an order, and what we decided.'],
     products: ['Client products', 'Products clients sent for a price, and their cost revision requests.'],
-    settings: ['Fees & settings', 'Our fee per order, how clients pay, shipping, the supplier sheet and team accounts.'],
+    calculator: ['Calculator', 'Paste a product link or type the weight, and see what the client pays.'],
+    settings: ['Fees & settings', 'Our fee per order, how clients pay, the supplier sheet and team accounts.'],
   };
   function headHTML(tab) {
     const [title, line, act] = HEADS[tab] || HEADS.overview;
@@ -24,7 +25,7 @@
       <section class="adm-head" data-adm-head>${headHTML(S.tab)}</section>
       <div class="attn-slot" data-attn-slot></div>
       <div class="kpi-wrap" data-kpi-wrap><section class="kpis" data-kpis></section></div>
-      <div class="seg" role="tablist" data-main-tabs>${[['overview', 'Overview'], ['orders', 'Orders'], ['clients', 'Clients'], ['claims','Claims'], ['products','Products'], ['settings', 'Fees & settings']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}<span data-tab-badge="${k}"></span></button>`).join('')}</div>
+      <div class="seg" role="tablist" data-main-tabs>${[['overview', 'Overview'], ['orders', 'Orders'], ['clients', 'Clients'], ['claims','Claims'], ['products','Products'], ['calculator', 'Calculator'], ['settings', 'Fees & settings']].map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}<span data-tab-badge="${k}"></span></button>`).join('')}</div>
       <section data-tab-body style="display:grid;gap:14px"></section>`;
     // Inside the Control page its sidebar is the navigation (Erwin, 23 Oct 2026): no second row of tabs here.
     try { if (window.parent !== window && window.parent.document.querySelector('.nav-item[data-client-tab]')) document.body.classList.add('in-control'); } catch (e) { /* another origin */ }
@@ -124,6 +125,7 @@
       body.innerHTML = `<div class="bar"><label class="search"><span class="sr">Search clients</span>${ic('search')}<input type="search" placeholder="Search clients…" value="${esc(S.cq)}" data-cq></label>${sortPick('admin-clients', CLIENT_SORTS)}</div>
         <div data-receipts-slot></div><section class="card" data-list></section><div data-cancelled-slot></div>`;
     } else if (S.tab === 'overview') body.innerHTML = '<div class="ovw" data-overview></div>';
+    else if (S.tab === 'calculator') { body.innerHTML = '<section class="card card-pad" data-calc-card><div data-ship-root></div></section>'; bindCalc(); return; }
     else body.innerHTML = settingsHTML();
     renderList();
     if (S.tab === 'settings') bindSettings();

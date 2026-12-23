@@ -53,24 +53,39 @@ try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
     const tag = `${lang}-${w}`, ctx = await session(admin, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
-    await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click();
+    await ui.waitForSelector('[data-tab=calculator]'); await ui.locator('[data-tab=calculator] >> visible=true').first().click();
     await ui.waitForSelector('[data-calc]');
+    // the simple screen (23 Dec 2026): two steps and one price; the technical fields start closed
+    await page.waitForTimeout(300); await page.screenshot({ path: path.join(out_, `${tag}-start.png`), fullPage: true });
+    for (const n of ['category', 'l', 'material', 'packing']) assert.equal(await ui.locator(`[data-calc] [name=${n}]`).isVisible(), false, tag + ': ' + n + ' starts closed');
+    for (const n of ['country', 'weight', 'price', 'rurl']) assert.equal(await ui.locator(`[data-calc] [name=${n}]`).isVisible(), true, tag + ': ' + n + ' is on the screen');
+    await ui.locator('[data-calc] [name=weight]').fill('0.1'); await ui.locator('[data-calc] [name=price]').fill('10');
+    await page.waitForTimeout(150); await page.screenshot({ path: path.join(out_, `${tag}-simple.png`), fullPage: true });
+    await ui.locator('[data-sc-more] > summary').click(); // and stays open while typing
     const calc = () => ui.locator('[data-calc]'), out = ui.locator('[data-calc-out]');
     const run = async (c, k, kg, price) => { await calc().locator('[name=country]').selectOption(c); await calc().locator('[name=category]').selectOption(k); await calc().locator('[name=weight]').fill(String(kg)); await calc().locator('[name=price]').fill(price === undefined ? '' : String(price)); await ui.waitForTimeout(150); return flat(await out.innerText()); };
     // 1) product price
     assert.match(await run('US', 'general', 0.1), /\$5\.90/, tag + ': no price = shipping fee');
     const t = await run('US', 'general', 0.1, 10), pay = (15.9 + fee).toFixed(2), feeS = fee.toFixed(2);
-    assert.match(t, /\$15\.90/, tag + ': cost 15.90 ' + t);
+    assert.match(t, /\$15\.90/, tag + ': our cost 15.90 ' + t);
     assert.ok(t.includes('$10.00') && t.includes('$5.90'), tag + ': product + shipping shown ' + t);
     assert.ok(t.includes('$' + pay) && t.includes('$' + feeS), tag + ': client pays ' + pay + ' with fee ' + feeS + ' | ' + t);
-    assert.equal(flat(await out.locator('strong').innerText()), '$15.90', tag + ': Cost is the big number');
-    // layout: phone fields stack full width, size boxes as tall as the others, hint under the price input, Hebrew placeholder
+    assert.equal(flat(await out.locator('strong').innerText()), '$' + pay, tag + ': what the client pays is the big number');
+    // typed, then one click on Copy: leaving the field must not redraw the card under the mouse (the click was lost)
+    await ui.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async x => { window.__copied.push(x); }; });
+    await calc().locator('[name=price]').click(); await page.keyboard.press('Control+A'); await page.keyboard.type('10'); await ui.locator('[data-sc-copyclient]').click(); await page.waitForTimeout(150);
+    assert.deepEqual(await ui.evaluate(() => window.__copied), ['Price delivered to United States: $' + pay], tag + ': the first click after typing copies the client price');
+    // the sum under the big number, and every line in More details, add up to it
+    const money = async sel => (await out.locator(sel).allInnerTexts()).map(x => Number(x.replace(/[^\d.]/g, '')));
+    const parts = await money('.sc-sum bdi'); assert.equal(parts.length, 3); assert.equal(parts.reduce((a, b) => a + b, 0).toFixed(2), pay, tag + ': product + shipping + fee = client pays');
+    assert.equal((await money('.sc-ours bdi'))[0], 15.9, tag + ': our cost is the smaller line');
+    const rows = (await ui.locator('[data-sc-how] .sc-row b').allInnerTexts()).map(x => Number(x.split('=').pop().replace(/[^\d.]/g, '')));
+    assert.equal(rows.slice(0, -1).reduce((a, b) => a + b, 0).toFixed(2), pay, tag + ': the lines in More details add up ' + rows); assert.equal(rows.at(-1).toFixed(2), pay);
+    // layout: phone fields stack full width, size boxes as tall as the others, Hebrew placeholder
     const box = async sel => calc().locator(sel).boundingBox(), full = (await box('[name=country]')).width;
-    if (w === 390) { for (const n of ['category', 'weight', 'price']) assert.ok(Math.abs((await box(`[name=${n}]`)).width - full) < 2, tag + ': ' + n + ' full width'); assert.ok(full > 300, tag + ': destination wide enough'); }
+    if (w === 390) { for (const n of ['category', 'material']) assert.ok(Math.abs((await box(`[name=${n}]`)).width - full) < 4, tag + ': ' + n + ' full width'); for (const n of ['weight', 'price']) assert.ok((await box(`[name=${n}]`)).width > 120, tag + ': ' + n + ' wide enough'); assert.ok(full > 280, tag + ': destination wide enough'); }
     assert.ok((await box('[name=l]')).height >= 43, tag + ': size boxes tall enough');
     if (lang === 'he') assert.equal(await calc().locator('[name=price]').getAttribute('placeholder'), 'למשל 10', tag + ': price placeholder in Hebrew');
-    const hint = await calc().locator('.field:has([name=price]) small').boundingBox();
-    assert.ok(hint.y + hint.height <= (await box('[name=price]')).y + 1, tag + ': price hint is above the input, on its own line');
     await out.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-price.png`) });
     // 2) estimates are marked
     assert.match(await calc().locator('[name=country] option[value=AT]').innerText(), lang === 'en' ? /\(estimate\)/ : /הערכה/, tag + ': estimate marked');
@@ -84,7 +99,7 @@ try {
     assert.match(await calc().locator('[name=country] option[value=JP]').innerText(), lang === 'en' ? /\(custom\)/ : /מותאם/, tag + ': custom marked');
     await ui.locator('[data-calc-card]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-custom.png`) });
     // 4) it survives a reload
-    await page.reload(); const ui2 = page.frame({ name: 'admin' }); await ui2.waitForSelector('[data-tab=settings]'); await ui2.locator('[data-tab=settings] >> visible=true').first().click(); await ui2.waitForSelector('[data-dest-remove=JP]');
+    await page.reload(); const ui2 = page.frame({ name: 'admin' }); await ui2.waitForSelector('[data-tab=calculator]'); await ui2.locator('[data-tab=calculator] >> visible=true').first().click(); await ui2.waitForSelector('[data-sc-more]'); await ui2.locator('[data-sc-more] > summary').click(); await ui2.waitForSelector('[data-dest-remove=JP]');
     // 5) remove it (only the custom one)
     await ui2.locator('[data-dest-remove=JP]').click(); await ui2.waitForFunction(() => !document.querySelector('[data-dest-remove=JP]'));
     assert.equal(await ui2.locator('[data-calc] [name=country] option[value=JP]').count(), 0, tag + ': removed');
@@ -92,6 +107,6 @@ try {
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }
   assert.equal(ok(await call('/admin/overview', 'GET', null, admin)).rates.JP, undefined, 'removed on the server');
-  console.log('PASS calculator: product price adds up (cost + our fee), custom destinations add/reload/remove, admin only (EN, HE, 1440, 390)');
+  console.log('PASS calculator: one simple screen, the big number is what the client pays and its parts add up, custom destinations add/reload/remove, admin only (EN, HE, 1440, 390)');
 } finally { await browser.close(); server.close(); }
 console.log('Screenshots:', out_);

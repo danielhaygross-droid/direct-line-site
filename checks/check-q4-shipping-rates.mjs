@@ -42,10 +42,10 @@ try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
     const tag = `${lang}-${w}`, ctx = await session(admin, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
-    await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click();
-    await ui.waitForSelector('[data-calc]');
+    await ui.waitForSelector('[data-tab=calculator]'); await ui.locator('[data-tab=calculator] >> visible=true').first().click();
+    await ui.waitForSelector('[data-calc]'); await ui.locator('[data-sc-more] > summary').click();
     const calc = ui.locator('[data-calc]'), out = ui.locator('[data-calc-out]');
-    const run = async (c, k, kg) => { await calc.locator('[name=country]').selectOption(c); await calc.locator('[name=category]').selectOption(k); await calc.locator('[name=weight]').fill(String(kg)); await ui.waitForTimeout(150); return flat(await out.innerText()); };
+    const run = async (c, k, kg) => { await calc.locator('[name=country]').selectOption(c); await calc.locator('[name=category]').selectOption(k); await calc.locator('[name=weight]').fill(String(kg)); await ui.waitForTimeout(150); return flat(await out.innerText() + ' ' + await ui.locator('[data-sc-how]').innerText()); };
     // The supplier's own Q4 examples (1 Dec 2026).
     assert.match(await run('US', 'general', 0.1), /\$5\.90/, tag + ': 0.1 kg general to US = $5.90');
     assert.match(await run('FR', 'cosmetic', 0.2), /\$11\.60/, tag + ': 0.2 kg cosmetic to FR = $11.60');

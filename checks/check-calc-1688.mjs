@@ -205,8 +205,10 @@ ok(await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012
 process.env.NEXSCOPE_API_KEY = 'nx-test-not-real';
 
 // ---------- screens ----------
-const BUSY = { en: 'Comparing your photo with products on 1688.', he: 'משווה את התמונה שלכם למוצרים ב-1688.', zh: '正在把你的图片和1688上的商品对比。' }, DROP = { en: /Drag a photo here, paste it with Ctrl\+V/, he: /גררו תמונה לכאן, הדביקו עם Ctrl\+V/, zh: /把图片拖到这里，按 Ctrl\+V 粘贴/ };
+const BUSY = { en: 'Comparing your photo with products on 1688.', he: 'משווה את התמונה שלכם למוצרים ב-1688.', zh: '正在把你的图片和1688上的商品对比。' }, DROP = { en: /Drag it here, paste it with Ctrl\+V/, he: /גררו לכאן, הדביקו עם Ctrl\+V/, zh: /拖到这里、按 Ctrl\+V 粘贴/ };
 const PACK = { en: 'packaging, estimated by AI', he: 'אריזה, הערכה של AI', zh: '包装，AI估算' }, FROM = { en: 'from 1688', he: 'מ-1688', zh: '来自1688' }, SAME = { en: 'Same product', he: 'אותו מוצר', zh: '同款' };
+// the technical fields and the history start closed on the simple screen
+const opened = async f => { for (const d of ['[data-sc-more]', '[data-sc-past]']) await f.locator(d + ':not([open]) > summary').click(); };
 async function flow(ui, page, tag, lang, w) {
   assert.equal(await ui.locator('[data-sc-photo]').count(), 1, tag + ': photo button shown');
   await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-photo-button.png`) });
@@ -223,7 +225,7 @@ async function flow(ui, page, tag, lang, w) {
   if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': matches: no horizontal scroll');
   await ui.locator('[data-sc-matches]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-matches.png`) });
   const d0 = calls.detail; await ui.locator('[data-sc-match="623456789012"]').click();
-  await ui.waitForSelector('.sc-vartable'); assert.equal(calls.detail, d0 + 1, tag + ': Use reads that 1688 product');
+  await ui.waitForSelector('.sc-opt'); assert.equal(calls.detail, d0 + 1, tag + ': Use reads that 1688 product');
   assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), 'https://detail.1688.com/offer/623456789012.html');
   assert.equal(await ui.locator('.sc-match.is-on').count(), 1, tag + ': the chosen match is marked');
   const calc = ui.locator('[data-calc]');
@@ -231,8 +233,9 @@ async function flow(ui, page, tag, lang, w) {
   const tbl = flat(await ui.locator('.sc-srctable').innerText()); assert.ok(tbl.includes(FROM[lang]) && tbl.includes('¥32.50 → $4.51'), tag + ': says the data is from 1688 ' + tbl);
   assert.ok(tbl.includes('0.9 kg') && tbl.includes('+ 0.4 kg') && tbl.includes(PACK[lang]), tag + ': the packaging is shown next to the listed weight ' + tbl);
   assert.equal(await ui.locator('[data-sc-packnote]').innerText(), 'Outer carton and bubble wrap for a long metal bar.', tag + ': and why');
-  const vrows = await ui.locator('.sc-vartable tbody tr').allInnerTexts(); assert.equal(vrows.length, 3); assert.ok(/1\.22 kg/.test(vrows[0]) && /1\.5 kg/.test(vrows[1]) && !/kg/.test(vrows[2]), tag + ': each option shows its packed weight (real + 0.4 kg) ' + vrows);
-  await ui.locator('[data-sc-var="1"]').click(); await ui.waitForTimeout(150); assert.equal(await calc.locator('[name=weight]').inputValue(), '1.5', tag + ': the 60 cm option uses its own weight 1.1 + 0.4 kg packaging'); const rowCost = (await ui.locator('.sc-vartable tr.is-on td').nth(2).innerText()).trim(); assert.ok(flat(await ui.locator('[data-calc-out]').innerText()).includes(rowCost), tag + ': the option row costs the same as the result (packaging included) ' + rowCost);
+  const vrows = await ui.locator('.sc-opt').allInnerTexts(); assert.equal(vrows.length, 3, tag + ': three options ' + vrows); assert.ok(vrows.slice(0, 2).every(v => /\$\d+\.\d\d/.test(v)), tag + ': each option shows its own price ' + vrows);
+  await ui.locator('[data-sc-var="1"]').click(); await ui.waitForTimeout(150); assert.equal(await calc.locator('[name=weight]').inputValue(), '1.5', tag + ': the 60 cm option uses its own weight 1.1 + 0.4 kg packaging'); const optPrice = (await ui.locator('.sc-opt[aria-pressed=true] b').innerText()).trim(); assert.equal((await ui.locator('[data-calc-out] strong').innerText()).trim(), optPrice, tag + ': the option costs the same as the big number (packaging included)');
+  const rowCost = tag.startsWith('admin') ? (await ui.locator('.sc-ours bdi').innerText()).trim() : optPrice; // the shared history keeps our cost, never our fee
   // the finished quote lands in the shared history at the bottom, with who made it and its result
   await ui.waitForFunction(c => [...document.querySelectorAll('.sc-hist li')].some(li => li.innerText.includes(c) && /towel/i.test(li.innerText)), rowCost, { timeout: 8000 });
   const hist = flat(await ui.locator('.sc-shared').innerText()); assert.match(hist, { en: /Calculator history/, he: /היסטוריית המחשבון/, zh: /计算器记录/ }[lang], tag + ': history heading in the page language');
@@ -290,7 +293,7 @@ async function flow(ui, page, tag, lang, w) {
   calls.status = 402; calls.noPage = true; await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('[data-sc-rtextarea]:visible', { timeout: 15000 }); calls.status = 200; calls.noPage = false;
   const why = await ui.locator('[data-sc-rmsg]').innerText(); assert.match(why, { en: /run out of credits\. Fill in by hand/, he: /נגמר/, zh: /额度已用完/ }[lang], tag + ': credits are the reason ' + why);
   await ui.locator('[data-sc-rtextarea]').fill('Towel bar 10 yuan'); await ui.locator('[data-sc-readtext]').click();
-  await ui.waitForFunction(re => new RegExp(re).test(document.querySelector('[data-sc-rmsg]').textContent), { en: 'did not answer, so the real', he: 'לא ענה, ולכן', zh: '没有响应，缺少' }[lang], { timeout: 15000 });
+  await ui.waitForFunction(re => new RegExp(re).test(document.querySelector('[data-sc-rmsg]').textContent), { en: 'run out of credits, so the real', he: 'נגמר הקרדיט', zh: '额度已用完，缺少' }[lang], { timeout: 15000 });
 }
 // a quote saved only in this browser before the shared list existed (once per new browser)
 const seedOld = (page, key, q) => page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [key, JSON.stringify([q])]);
@@ -305,22 +308,22 @@ try {
     const tag = `admin-${lang}-${w}`, ctx = await session(admin, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     if (w === 1440) await seedOld(page, 'dl_calc_history_admin', { country: 'GB', category: 'general', weight: '0.5', total: 6.4 });
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
-    await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
+    await ui.waitForSelector('[data-tab=calculator]'); await ui.locator('[data-tab=calculator] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]'); await opened(ui);
     if (w === 1440) await earlier(ui, tag, lang, /0\.5 kg[\s\S]*\$6\.40/);
     await flow(ui, page, tag, lang, w);
     { const d = await ui.locator('.sc-hwho small[dir=auto]').first().innerText(); assert.ok(dateRe[lang].test(d), tag + ': history date in this language ' + d); }
-    if (lang === 'he') assert.ok(/חיפוש לפי תמונה/.test(await ui.locator('[data-sc-drop] b').innerText()), tag + ': Hebrew');
+    if (lang === 'he') assert.ok(/הוסיפו תמונה/.test(await ui.locator('[data-sc-drop] b').innerText()), tag + ': Hebrew');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }
   for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
     const tag = `supplier-${lang}-${w}`, ctx = await session(sup, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     if (w === 1440) await seedOld(page, 'dl_calc_history_supplier', { country: 'US', category: 'general', weight: '0.2', total: 7.8 });
-    await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
+    await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]'); await opened(page);
     if (w === 1440) await earlier(page, tag, lang, /0\.2 kg[\s\S]*\$7\.80/);
     { const d = await page.locator('.sc-hwho small[dir=auto]').first().innerText(); assert.ok(dateRe[lang].test(d), tag + ': history date in this language ' + d); }
-    if (lang === 'en' && w === 1440) { await page.reload(); await page.waitForSelector('.sc-sup [data-calc]'); await page.waitForSelector('.sc-hist li'); assert.equal(await page.locator('.sc-hist li', { hasText: 'Earlier quote' }).filter({ hasText: '0.2 kg' }).count(), 1, tag + ': after a reload the earlier quote is not sent again'); }
+    if (lang === 'en' && w === 1440) { await page.reload(); await page.waitForSelector('.sc-sup [data-calc]'); await opened(page); await page.waitForSelector('.sc-hist li'); assert.equal(await page.locator('.sc-hist li', { hasText: 'Earlier quote' }).filter({ hasText: '0.2 kg' }).count(), 1, tag + ': after a reload the earlier quote is not sent again'); }
     await flow(page, page, tag, lang, w);
-    if (lang === 'zh') assert.ok(/按图片查找/.test(await page.locator('[data-sc-drop] b').innerText()), tag + ': Chinese');
+    if (lang === 'zh') assert.ok(/添加照片/.test(await page.locator('[data-sc-drop] b').innerText()), tag + ': Chinese');
     assert.ok(!/7\.77|Client pays|our fee/i.test(await page.locator('.sc-sup').innerText()), tag + ': no fee on the supplier screen');
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
   }

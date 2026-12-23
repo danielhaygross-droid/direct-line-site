@@ -110,12 +110,14 @@ cat = ok(await call('/admin/shipping', 'GET', null, admin)); assert.equal(cat.op
 r = ok(await read(sup, 'supplier', { text: PILLOW_TEXT })); assert.equal(r.fields.price.usd, 9.95, 'manual rate 0.02 used (497.50 × 0.02)'); assert.equal(r.fxMeta.source, 'manual');
 ok(await call('/supplier/shipping/options', 'POST', { fx: { PHP: 0.01733 }, fxAuto: true }, sup));
 // ---------- screens ----------
+// the screen as people first see it: More details closed
+const asSeen = async (f, page, name) => { const more = f.locator('[data-sc-more] > summary'); await more.click(); await f.locator('[data-ship-root]').evaluate(e => e.scrollIntoView()); if (page.viewportSize().width < 640) await f.locator('[data-calc-out]').evaluate(e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(250); await page.screenshot({ path: path.join(out_, name) }); await more.click(); };
 const fillBox = async (L, text) => { await L.locator('[data-sc-rtoggle]').click(); await L.locator('[data-sc-rtextarea]').fill(text); await L.locator('[data-sc-readtext]').click(); await L.waitForSelector('.sc-srctable', { timeout: 8000 }).catch(async e => { throw new Error('read failed: ' + await L.locator('[data-sc-rmsg]').innerText()); }); };
 try {
   for (const lang of ['en', 'he']) for (const w of [1440, 390]) {
     const tag = `admin-${lang}-${w}`, ctx = await session(admin, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
-    await ui.waitForSelector('[data-tab=settings]'); await ui.locator('[data-tab=settings] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]');
+    await ui.waitForSelector('[data-tab=calculator]'); await ui.locator('[data-tab=calculator] >> visible=true').first().click(); await ui.waitForSelector('[data-calc]'); await ui.locator('[data-sc-more] > summary').click();
     const calc = ui.locator('[data-calc]'); await calc.locator('[name=country]').selectOption('FR');
     await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader-empty.png`) });
     await fillBox(ui, PILLOW_TEXT); await ui.waitForTimeout(200);
@@ -146,7 +148,7 @@ try {
       await ui.locator('[data-sc-rurl]').fill(TB); assert.equal(await ui.locator('[data-sc-rurl]').inputValue(), TB, 'the whole Taobao link stays in the box');
       await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => /only after a login/.test(document.querySelector('[data-sc-rmsg]').textContent));
       assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), true, 'Taobao login: the text box opens');
-      assert.match(await ui.locator('[data-sc-rmsg]').textContent(), /Find by photo with a screenshot/, 'points to the photo search');
+      assert.match(await ui.locator('[data-sc-rmsg]').textContent(), /Add a photo \(a screenshot of the product\)/, 'points to the photo search');
       assert.match(await ui.locator('[data-sc-rurl]').inputValue(), /^https:\/\/item\.taobao\.com\/item\.htm\?id=695187295066(&skuId=\d+)?$/, 'the box shows the cleaned link, also when it could not be read');
       assert.ok(calls.taobao.length >= 3 && calls.taobao.every(u => !/bxsign|ali_trackid|pvid/.test(u)), 'only the clean item link is opened ' + calls.taobao);
       assert.ok(calls.taobao.includes('https://r.jina.ai/https://h5.m.taobao.com/awp/core/detail.htm?id=695187295066'), 'the phone page is tried ' + calls.taobao);
@@ -158,17 +160,24 @@ try {
       assert.ok(tbCopy.includes('https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540') && !/bxsign/.test(tbCopy), 'copied details carry the short clean link ' + tbCopy);
       // 6 Dec 2026: any shop link (here Amazon, through the page reader), every variant with its own price and cost, copy buttons.
       await calc.locator('[name=country]').selectOption('US');
-      await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('.sc-vartable');
-      assert.ok(calls.reader >= 1, 'read through the page reader');
-      const vrows = await ui.locator('.sc-vartable tbody tr').allInnerTexts(); assert.equal(vrows.length, 3, 'three variants ' + vrows);
-      assert.ok(/30 min/.test(vrows[0]) && /\$8\.\d\d/.test(vrows[0]) && /60 min/.test(vrows[1]), 'names and dollar prices ' + vrows);
-      assert.equal(await ui.locator('.sc-vartable tr.is-on').count(), 1, 'the listing price (lowest) is the variant in use');
-      const costOf = async i => num((await ui.locator('.sc-vartable tbody tr').nth(i).locator('td').nth(2).innerText()));
+      await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('.sc-opt');
+      assert.ok(calls.reader >= 1, 'read through the page reader'); assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), false, 'the link worked: the paste box closes');
+      const vrows = await ui.locator('.sc-opt').allInnerTexts(); assert.equal(vrows.length, 3, 'three variants ' + vrows);
+      assert.ok(/30 min/.test(vrows[0]) && /\$\d+\.\d\d/.test(vrows[0]) && /60 min/.test(vrows[1]), 'names and dollar prices ' + vrows);
+      assert.equal(await ui.locator('.sc-opt[aria-pressed=true]').count(), 1, 'the listing price (lowest) is the variant in use');
+      const costOf = async i => num((await ui.locator('.sc-opt').nth(i).locator('b').innerText()));
       assert.ok(await costOf(1) > await costOf(0), 'the 60 min costs more than the 30 min');
       await ui.locator('[data-sc-var="1"]').click(); await ui.waitForTimeout(150);
       assert.equal(await calc.locator('[name=weight]').inputValue(), '0.9', 'its own weight is used'); assert.equal(Number(await calc.locator('[name=price]').inputValue()), Number((81 * (await ui.evaluate(() => 0)) + 0).toFixed(2)) || Number(await calc.locator('[name=price]').inputValue()), 'price set');
       const outV = flat(await ui.locator('[data-calc-out]').innerText()); assert.ok(/60 min/.test(outV), 'the result names the variant ' + outV);
-      assert.equal(num(outV.match(/Cost \$[\d.]+/)[0]), await costOf(1), 'the result and the variant row agree');
+      assert.equal(num(await ui.locator('[data-calc-out] strong').innerText()), await costOf(1), 'the big number and the option agree');
+      assert.match(outV, /from listing/, 'says where the weight comes from ' + outV);
+      // the text for the client: name, country and one price. Never our cost, our fee or the link.
+      await ui.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
+      await ui.locator('[data-sc-copyclient]').click(); await ui.waitForFunction(() => window.__copied.length === 1);
+      const forClient = await ui.evaluate(() => window.__copied[0]), ours = num(await ui.locator('.sc-ours bdi').innerText());
+      assert.equal(forClient, `Wooden hourglass sand timer — 60 min\nPrice delivered to United States: $${(await costOf(1)).toFixed(2)}`, 'text for the client');
+      assert.ok(ours < await costOf(1) && !forClient.includes(ours.toFixed(2)) && !/http|fee|cost/i.test(forClient), 'no cost, fee or link in it ' + forClient);
       await ui.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
       await ui.locator('[data-sc-copy]').click(); await ui.waitForFunction(() => window.__copied.length === 1);
       const copied = await ui.evaluate(() => window.__copied[0]);
@@ -177,14 +186,14 @@ try {
       const cv = await ui.evaluate(() => window.__copied[1]); assert.equal(cv.split('\n').filter(l => / → Cost \$/.test(l)).length, 3, 'all variants copied ' + cv);
       assert.ok(/Copied/.test(await ui.locator('[data-sc-copyvars]').innerText()), 'the button says Copied');
       await ui.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });
-      await calc.locator('[name=price]').fill('20'); await ui.waitForTimeout(150); assert.equal(await ui.locator('.sc-vartable tr.is-on').count(), 0, 'a typed price leaves the variants');
+      await calc.locator('[name=price]').fill('20'); await ui.waitForTimeout(150); assert.equal(await ui.locator('.sc-opt[aria-pressed=true]').count(), 0, 'a typed price leaves the variants');
     }
     if (!(w === 1440 && lang === 'en')) {
-      await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('.sc-vartable');
+      await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('.sc-opt');
       if (w === 390) assert.ok(await ui.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': variants: no horizontal scroll');
       await ui.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });
-      await ui.locator('[data-calc-out]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-result-copy.png`) });
     }
+    await asSeen(ui, page, `${tag}-result-copy.png`);
     await ui.locator('[data-sc-options]').click(); await ui.waitForSelector('dialog.sc-dlg[open]');
     assert.equal(await ui.locator('dialog.sc-dlg [name=fx_PHP]').inputValue(), '0.01733', tag + ': currency rates in Options');
     await ui.locator('dialog.sc-dlg [name=fx_CNY]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-options-currency.png`) });
@@ -193,27 +202,27 @@ try {
   }
   for (const lang of ['en', 'zh']) for (const w of [1440, 390]) {
     const tag = `supplier-${lang}-${w}`, ctx = await session(sup, w), page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
-    await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]');
+    await page.goto(`${base}/supplier/?lang=${lang}#calculator`); await page.waitForSelector('.sc-sup [data-calc]'); await page.locator('[data-sc-more] > summary').click();
     const calc = page.locator('[data-calc]'); await calc.locator('[name=country]').selectOption('FR');
     await page.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader-empty.png`) });
     await fillBox(page, PILLOW_TEXT); await page.waitForTimeout(200);
     assert.deepEqual([await calc.locator('[name=l]').inputValue(), await calc.locator('[name=w]').inputValue(), await calc.locator('[name=h]').inputValue()], ['', '', ''], tag + ': no size in the boxes');
     assert.equal(await calc.locator('[name=weight]').inputValue(), '0.51'); assert.equal(await calc.locator('[name=material]').inputValue(), 'light'); assert.equal(await calc.locator('[name=price]').inputValue(), '8.62'); assert.equal(await calc.locator('[name=country]').inputValue(), 'FR');
     const tbl = flat(await page.locator('.sc-srctable').innerText()); assert.ok(tbl.includes('₱497.50 → $8.62'), tag + ' ' + tbl);
-    assert.ok(lang === 'en' ? /from listing/.test(tbl) && /estimated/.test(tbl) : /来自页面/.test(tbl) && /估算/.test(tbl) && /读取商品页面/.test(await page.locator('[data-sc-readbox]').innerText()), tag + ': source column ' + tbl);
+    assert.ok(lang === 'en' ? /from listing/.test(tbl) && /estimated/.test(tbl) : /来自页面/.test(tbl) && /估算/.test(tbl) && /是什么商品/.test(await page.locator('[data-sc-readbox]').innerText()), tag + ': source column ' + tbl);
     if (lang === 'zh') assert.ok(!/[a-z]{5,}/i.test(flat(await page.locator('[data-sc-readbox]').innerText()).replace(/Memory cotton pillow|Only the product size is written\.|https?:\S+|AliExpress|Alibaba|Amazon|Shein|Etsy|eBay|Temu/g, '')), tag + ': no English left in the box');
     const body = await page.evaluate(() => document.body.innerText + document.body.innerHTML); assert.ok(!/7\.77|client pays|our fee|commission|markup|profit/i.test(body), tag + ': no fee on the page');
     await page.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-reader.png`) });
     if (w === 390) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': no horizontal scroll');
-    await page.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await page.locator('[data-sc-read]').click(); await page.waitForSelector('.sc-vartable');
-    assert.equal(await page.locator('.sc-vartable tbody tr').count(), 3, tag + ': variants');
+    await page.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await page.locator('[data-sc-read]').click(); await page.waitForSelector('.sc-opt');
+    assert.equal(await page.locator('.sc-opt').count(), 3, tag + ': variants');
     await page.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
     await page.locator('[data-sc-var="2"]').click(); await page.locator('[data-sc-copy]').click(); await page.locator('[data-sc-copyvars]').click(); await page.waitForFunction(() => window.__copied.length === 2);
     assert.equal(await page.locator('[data-calc] [name=weight]').inputValue(), '2.82', tag + ': a variant with no weight uses the listing weight (14x14x24 heavy), not the last variant'); const sc = await page.evaluate(() => window.__copied.join('\n')); assert.ok(!/7\.77|client pays|our fee|客户支付|我们的费用/i.test(sc), tag + ': copied text has no fee ' + sc);
     if (lang === 'zh') assert.ok(/成本/.test(sc) && /目的地/.test(sc), tag + ': copied text in Chinese ' + sc);
     if (w === 390) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ': variants: no horizontal scroll');
     await page.locator('.sc-vars').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-variants.png`) });
-    await page.locator('[data-calc-out]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-result-copy.png`) });
+    await asSeen(page, page, `${tag}-result-copy.png`);
     await page.locator('[data-sc-options]').click(); await page.waitForSelector('dialog.sc-dlg[open]'); assert.equal(await page.locator('dialog.sc-dlg [name=fx_ILS]').count(), 1, tag + ': currency rates in the supplier Options');
     await page.locator('dialog.sc-dlg [name=fx_CNY]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-options-currency.png`) }); await page.locator('dialog.sc-dlg [data-od-close]').first().click();
     assert.deepEqual(errors, [], tag + ': no page errors'); await ctx.close();
