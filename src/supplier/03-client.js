@@ -3,8 +3,8 @@
   Object.assign(ZH, {
     'Dates': '日期', 'Day': '日', 'Week': '周', 'Month': '月', 'Year': '年', 'From – to': '从 – 到', 'Pick dates': '选择日期',
     'Earlier': '往前', 'Later': '往后', 'Go to date': '跳到日期', 'To': '到', 'Clear': '清除', 'Remove': '移除', 'dates': '个日期',
-    'Tap days to add or remove them. A dot means something happened that day.': '点日期来添加或移除。有圆点的日期表示那天有记录。',
-    'In the dates you picked': '所选日期内', 'Only what happened in these dates. The account statement and how the balance adds up stay all time.': '只算这些日期内发生的。账户对账单和余额构成仍是全部时间。',
+    'Tap days to add or remove them. A dot means something happened that day.': '点日期添加或移除。圆点表示当天有记录。',
+    'In the dates you picked': '所选日期内', 'Only what happened in these dates. The account statement and how the balance adds up stay all time.': '只算所选日期。对账单和余额构成仍是全部时间。',
     'Orders placed': '下单', 'Nothing in these dates.': '这些日期内没有记录。', 'No cancelled orders in these dates.': '这些日期内没有取消的订单。',
   });
   const DF = window.DLDates, r2 = v => Math.round(v * 100) / 100;

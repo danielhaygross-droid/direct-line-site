@@ -326,7 +326,7 @@
       if (!(useText ? body.text : body.url).trim()) { m.textContent = T(useText ? 'Paste the listing text first.' : 'Paste a link first.'); m.className = 'form-msg err'; return; }
       if (!useText && cfg.data.photo && /^https:\/\/\S+\.(jpe?g|png|webp)(\?\S*)?$/i.test(body.url.trim())) return runPhoto(body.url.trim());
       btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg sc-busy';
-      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); saveLater(); m.textContent = T('Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ok'; }
+      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); saveLater(); m.textContent = T(r.warn || 'Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ' + (r.warn ? 'err' : 'ok'); }
       catch (ex) {
         m.textContent = ex.message; m.className = 'form-msg err';
         if (!useText && ex.data && ex.data.link) q('[data-sc-rurl]').value = ex.data.link; // the cleaned link, also when it can't be read

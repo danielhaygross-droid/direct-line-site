@@ -13,6 +13,10 @@ export const NEXSCOPE_MSG = {
   busy: 'The 1688 reader is busy right now. Try again in a minute or fill in by hand.',
   credits: 'The 1688 reader has run out of credits. Fill in by hand for now.',
   creditsAdmin: 'The 1688 reader has run out of credits. Fill in by hand for now. Top up the Nexscope account.',
+  // the link was read from the page instead (no real package weight there): said next to the result
+  warn: 'The 1688 reader did not answer, so the real 1688 package weight is missing. Check the weight by hand.',
+  warnCredits: 'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand.',
+  warnCreditsAdmin: 'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand. Top up the Nexscope account.',
   none: 'No 1688 products found for this photo. Try a clearer photo of the product alone.',
 };
 export const nexscopeReady = () => !!process.env.NEXSCOPE_API_KEY;

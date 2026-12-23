@@ -2,12 +2,12 @@
   // ---------- phase 3: product quotes and price requests ----------
   Object.assign(ZH, {
     // Wait for the item to measure (6 Dec 2026).
-    'Back': '返回', 'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '需要商品先到仓库测量和称重。在您给出最终成本之前，不会向客户收取此订单的费用。',
+    'Back': '返回', 'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '商品需先到仓库测量称重。您给出最终成本前，此订单不会向客户收费。',
     'Expected date (optional)': '预计日期（可选）', 'Waiting for the item': '等待商品到货', 'Expected': '预计', 'Saved. The order waits for the item.': '已保存。订单等待商品到货。',
     'Give the final cost once the item is measured and weighed.': '商品测量和称重后，请填写最终成本。',
     'Quotes': '询价', 'Price requests': '降价请求', 'Product quotes': '商品询价',
-    'Clients ask Direct Line what a new product would cost. Answer with your price; Direct Line passes it on.': '客户向 Direct Line 询问新商品的价格。请填写您的价格，Direct Line 会转告客户。',
-    'A client asks for a lower cost. Accept with a new cost, or keep the price and say why.': '客户请求降低成本。可以接受并填写新成本，或保持价格并说明原因。',
+    'Clients ask Direct Line what a new product would cost. Answer with your price; Direct Line passes it on.': '客户询问新商品的价格。请填写您的价格，由 Direct Line 转告。',
+    'A client asks for a lower cost. Accept with a new cost, or keep the price and say why.': '客户请求降价。接受并填写新成本，或保持价格并说明原因。',
     'To answer': '待回复', 'Answered': '已回复', 'Waiting for Direct Line': '等待 Direct Line 确认',
     'Price per item (USD)': '单价（美元）', 'product only': '只含商品', 'Shipping per order (USD)': '每单运费（美元）', 'one parcel': '一个包裹',
     'Available?': '有货吗？', 'Yes': '有货', 'No': '没货', 'Note': '备注', 'optional, Direct Line passes it on': '选填，Direct Line 会转告', 'Why not available?': '为什么没货？',
@@ -15,14 +15,14 @@
     'Expected per month': '每月预计', 'Competitor price': '客户售价', 'Product link': '商品链接', 'Not available': '没货', 'Quoted': '已报价',
     'Nothing to answer.': '没有需要回复的。', 'Nothing here yet.': '这里还没有内容。',
     'Order': '订单', 'Product': '商品', 'Asked': '请求日期', 'Cost now': '现在的成本', 'Price now': '现在的单价',
-    'Accept with a new cost': '接受并填写新成本', 'The new cost is billed to the client right away (a higher cost waits for Direct Line).': '新成本会立即向客户收费（更高的成本需要 Direct Line 确认）。',
+    'Accept with a new cost': '接受并填写新成本', 'The new cost is billed to the client right away (a higher cost waits for Direct Line).': '新成本会立即向客户收费（更高的需 Direct Line 确认）。',
     'Keep the price': '保持价格', 'Say why. Direct Line sends your reason to the client.': '请说明原因。Direct Line 会把原因转告客户。',
     'New total cost (USD)': '新总成本（美元）', 'New price per item (USD)': '新单价（美元）', 'Reason': '原因', 'e.g. the factory price went up': '例如：工厂涨价了',
     'You offered': '您报的价格', 'Direct Line is checking it.': 'Direct Line 正在确认。', 'New cost': '新成本', 'Cost kept': '成本不变', 'Order cancelled': '订单已取消',
     'Type the price per item (USD).': '请填写单价（美元）。', 'Price not clear: write one price, or Name: price on each line.': '价格不清楚：请写一个价格，或每行写 名称: 价格。',
     'Type the shipping per order in US dollars, e.g. 4.50.': '请填写美元每单运费，例如 4.50。', 'Say why it is not available.': '请说明为什么没货。',
     'Say why the cost can’t be lower.': '请说明为什么成本不能降低。', 'This request is already answered.': '这个请求已经回复了。',
-    'Type the new total cost in US dollars, e.g. 17.90.': '请填写美元新总成本，例如 17.90。', 'That is the same price. To keep it, choose Keep the price and say why.': '价格相同。如果要保持价格，请选择「保持价格」并说明原因。',
+    'Type the new total cost in US dollars, e.g. 17.90.': '请填写美元新总成本，例如 17.90。', 'That is the same price. To keep it, choose Keep the price and say why.': '价格相同。要保持价格，请选「保持价格」并说明原因。',
   });
   const linkOut = l => (l ? `<a class="sp-plink" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48))}</a> <button type="button" class="btn btn-sm" data-copy="${esc(l)}">${t('Copy link')}</button>` : '');
   const pic = src => (src ? `<img class="sp-rpic" src="${esc(src)}" alt="" loading="lazy">` : '<span class="sp-rpic none"></span>');
@@ -48,7 +48,7 @@
         <dl class="sp-rkv">${p.expected != null ? `<div><dt>${t('Expected per month')}</dt><dd>${p.expected}</dd></div>` : ''}${p.competitor ? `<div><dt>${t('Competitor price')}</dt><dd>${esc(p.competitor)}</dd></div>` : ''}<div class="wide"><dt>${t('Product link')}</dt><dd>${linkOut(p.link)}</dd></div></dl>
         ${p.photos.length > 1 ? `<div class="sp-rthumbs">${p.photos.slice(1).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')}</div>` : ''}</div></div>
       ${answered && !editing ? `<div class="sp-rans"><span class="sp-pill ${p.status === 'approved' ? 'shipped' : 'red'}">${t(p.status === 'approved' ? 'Quoted' : 'Not available')}</span>
-          ${p.status === 'approved' ? `<span><small>${t('Price per item (USD)')}</small><b class="pre">${esc(a.price)}</b></span>${a.shipping ? `<span><small>${t('Shipping per order (USD)')}</small><b>$${esc(Number.isFinite(Number(a.shipping)) ? Number(a.shipping).toFixed(2) : a.shipping)}</b></span>` : ''}` : ''}
+          ${p.status === 'approved' ? `<span><small>${t('Price per item (USD)')}</small><b class="pre">${esc(usd2(a.price))}</b></span>${a.shipping ? `<span><small>${t('Shipping per order (USD)')}</small><b>${esc(usd2(a.shipping))}</b></span>` : ''}` : ''}
           ${a.note ? `<span><small>${t('Note')}</small><b>${esc(a.note)}</b></span>` : ''}<button type="button" class="btn btn-sm" data-qedit="${p.id}">${t('Change answer')}</button></div>` : quoteForm(p)}</article>`;
   }
   function quotesHTML() {
@@ -60,9 +60,10 @@
   }
 
   // Price requests
+  const usd2 = v => { const s = String(v).trim().replace(/^\$\s*/, '').replace(/^(\d+),(\d{1,2})$/, '$1.$2'); return s && Number.isFinite(Number(s)) ? '$' + Number(s).toFixed(2) : String(v); }; // "3.5", "$3.5", "3,5" -> $3.50; "Small: 3.20" lines stay as typed
   function reqCard(r) {
     const key = r.kind + r.id, choice = S.rChoice[key] || 'accept', isOrder = r.kind === 'order', canWait = isOrder && !r.wait;
-    const now = isOrder ? (r.costNow == null ? '—' : money(r.costNow)) : (r.answer?.price ? (r.answer.price.includes('\n') ? r.answer.price : '$' + r.answer.price) : '—');
+    const now = isOrder ? (r.costNow == null ? '—' : money(r.costNow)) : (r.answer?.price ? usd2(r.answer.price) : '—');
     return `<article class="card sp-rcard"><div class="sp-rtop">${pic(isOrder ? r.photo : r.photos?.[0])}<div class="sp-rinfo">
         <small class="muted">${t(isOrder ? 'Order' : 'Product')} <b>${esc(r.ref)}</b> · ${esc(r.client)}${isOrder && r.askedAt ? ' · ' + t('Asked') + ' ' + esc(fmtDay(r.askedAt)) : ''}</small>
         <h3 class="pre">${esc(isOrder ? r.product : r.name)}</h3>${!isOrder && r.variant ? `<p class="muted">${esc(r.variant)}</p>` : ''}

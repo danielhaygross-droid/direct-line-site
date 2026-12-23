@@ -16,17 +16,17 @@
   if (lang !== 'zh') lang = 'en';
   const ZH = {
     'Send pay reminder': '发送付款提醒', 'Reminder sent': '已发送提醒',
-    'Send this client a reminder to pay their bill? They see it from Direct Line, in the bell and on their Home page.': '要给这个客户发送付款提醒吗？客户会在铃铛和首页看到，显示为 Direct Line 发送。',
+    'Send this client a reminder to pay their bill? They see it from Direct Line, in the bell and on their Home page.': '给这个客户发付款提醒？客户会在铃铛和首页看到（由 Direct Line 发送）。',
     'A reminder was already sent to this client in the last 24 hours.': '过去 24 小时内已给这个客户发过提醒。',
-    'Admin view': '管理员查看', 'Sign in with a supplier login': '用供应商账号登录', 'Back to admin': '返回管理后台', 'Admin view: this is the supplier portal. Your changes are saved, like the supplier’s.': '管理员查看：这是供应商平台。您的修改会像供应商的修改一样保存。',
+    'Admin view': '管理员查看', 'Sign in with a supplier login': '用供应商账号登录', 'Back to admin': '返回管理后台', 'Admin view: this is the supplier portal. Your changes are saved, like the supplier’s.': '管理员查看供应商平台：您的修改同样会保存。',
     'SUPPLIER PORTAL': '供应商平台', 'Billing': '账单', 'Sign in': '登录', 'Username': '用户名', 'Password': '密码', 'Keep me signed in': '保持登录',
     'Sign in to see your billing.': '登录查看您的账单。', 'Wrong username or password.': '用户名或密码不正确。', 'Too many tries. Please wait 15 minutes.': '尝试次数过多，请等待 15 分钟。',
     'Could not connect. Please try again.': '无法连接，请重试。', 'Log out': '退出登录', 'Light / dark': '浅色 / 深色', 'Change password': '修改密码', 'Supplier': '供应商',
-    'What each client has paid for your part of their orders, and what is still open. Direct Line records the payments.': '每个客户为订单中您的部分已付多少，还剩多少未付。付款由 Direct Line 记录。',
+    'What each client has paid for your part of their orders, and what is still open. Direct Line records the payments.': '每个客户已付和未付的金额（您的部分）。由 Direct Line 记录。',
     'Updated': '更新于', '(China time)': '（中国时间）', 'Clients still owe': '客户还需付', 'Credit for clients': '客户余额', 'Paid for your part so far': '您的部分已付合计',
     'Nobody owes anything.': '没有人欠款。', 'No client has credit.': '没有客户有余额。', 'All payments, recorded by Direct Line': '所有付款，由 Direct Line 记录',
     'Credit = Paid − Orders − Cancellation fees.': '余额 = 已付 − 订单 − 取消费。',
-    'Above zero, the client paid more than they owe and it counts toward their next orders. Below zero, the client still owes that amount.': '大于零：客户多付了，会用于下次订单。小于零：客户还需付这个金额。',
+    'Above zero, the client paid more than they owe and it counts toward their next orders. Below zero, the client still owes that amount.': '大于零：客户多付，抵下次订单。小于零：客户还欠。',
     'Balance per client': '每个客户的余额', 'Open a client to see every payment and order': '点开客户查看每笔付款和订单',
     'Client': '客户', 'Orders': '订单', 'Cancellation fees': '取消费', 'Paid for your part': '您的部分已付', 'Still owes / credit': '还需付 / 余额',
     'Still owes': '还需付', 'order': '个订单', 'Credit': '余额', 'All paid': '已付清', 'orders': '个订单', 'cancelled': '已取消', 'All clients': '所有客户', 'Net still owed': '净欠款', 'Net credit': '净余额',
@@ -43,14 +43,14 @@
     'Orders not paid yet': '未付款的订单', 'Cost changed after payment': '付款后成本有变动', 'Back from cancelled orders': '已取消订单退回',
     'Payments not matched to orders, earlier credit': '未对应订单的付款、之前的余额',
     'Below zero means the client paid more.': '小于零表示客户多付了。',
-    'Payments': '付款', 'Payments Direct Line recorded for your part of this client’s orders. Open a payment to see the orders it paid.': 'Direct Line 为该客户订单中您的部分记录的付款。点开付款查看它支付了哪些订单。',
+    'Payments': '付款', 'Payments Direct Line recorded for your part of this client’s orders. Open a payment to see the orders it paid.': 'Direct Line 记录的该客户付款（您的部分）。点开查看对应订单。',
     'Paid on': '付款日期', 'Recorded by': '记录人', 'Orders it paid': '支付的订单', 'Cost when paid': '付款时的成本', 'Sent back to the client': '退还给客户',
     'No payments yet.': '还没有付款。', 'Cancelled': '已取消',
     'Cancelled orders': '已取消的订单', 'Back to the client': '退回给客户', 'Paid for the cancelled orders': '已取消订单的已付金额', 'Kept as credit on the client’s account (no money is sent back).': '作为客户的余额保留（不退钱）。',
     'By cancel date': '按取消日期', 'Cancelled on': '取消日期', 'Paid for it': '已付金额', 'Cancellation fee': '取消费', 'Refund': '退款', 'paid': '已付款', 'not paid': '未付款',
     'No cancelled orders.': '没有已取消的订单。', 'Fee added to the bill': '费用加到账单上',
     'Billed to the client, no payment yet.': '已向客户出账单，还没付款。', 'Order': '订单号', 'Ordered': '下单日期', 'Your cost': '您的成本', 'Nothing open.': '没有未付款的订单。',
-    'The client paid the old cost. The difference is on this balance, so nobody has to find it by hand.': '客户按旧成本付款。差额已计入余额，不需要手动查找。',
+    'The client paid the old cost. The difference is on this balance, so nobody has to find it by hand.': '客户按旧成本付款，差额已计入余额。',
     'Paid cost': '已付成本', 'Cost now': '现在的成本', 'Difference': '差额', 'Client owes it': '客户需补', 'Credit for the client': '客户的余额', 'No cost changes.': '没有成本变动。',
     'Your supplier share for this client': '该客户的供应商分成', 'Not part of the client’s balance.': '不计入客户的余额。',
     'Shown in Billing for all clients together.': '总数显示在账单页（所有客户）。',
@@ -141,7 +141,7 @@
   const remTag = c => c.reminder ? `<small class="sp-remind-tag" data-remind-tag>${t('Reminder sent')} ${esc(remAgo(c.reminder.at))}${c.reminder.by ? ` · ${esc(c.reminder.by)}` : ''}</small>` : '';
   Object.assign(ZH, { 'What to send Direct Line': '需要付给 Direct Line 的款项', 'Still to send': '还需支付', 'Direct Line’s part': 'Direct Line 的部分', 'All months': '所有月份',
     'Direct Line fees': 'Direct Line 服务费', 'Supplier share': '供应商分成', 'Subscriptions': '订阅费', 'Month': '月份', 'Total': '合计', 'Paid': '已付',
-    'Your payments count for the oldest month first. Direct Line records them.': '您的付款先计入最早的月份。付款由 Direct Line 记录。', 'Counts toward the next months.': '计入之后的月份。', 'Nothing to send yet.': '暂时没有需要支付的款项。' });
+    'Your payments count for the oldest month first. Direct Line records them.': '付款先计入最早的月份，由 Direct Line 记录。', 'Counts toward the next months.': '计入之后的月份。', 'Nothing to send yet.': '暂时没有需要支付的款项。' });
   // What to send Direct Line (Erwin, 6 Dec 2026): clients pay the supplier, so Direct Line's fees, the supplier share and the
   // subscriptions are all with the supplier. Month totals only (never our fee on one order); the supplier's payments count
   // for the oldest month first (server/supplier-portal.mjs sendStatement, dist/p/earnings-statement.js).
@@ -219,8 +219,8 @@
   Object.assign(ZH, {
     'Dates': '日期', 'Day': '日', 'Week': '周', 'Month': '月', 'Year': '年', 'From – to': '从 – 到', 'Pick dates': '选择日期',
     'Earlier': '往前', 'Later': '往后', 'Go to date': '跳到日期', 'To': '到', 'Clear': '清除', 'Remove': '移除', 'dates': '个日期',
-    'Tap days to add or remove them. A dot means something happened that day.': '点日期来添加或移除。有圆点的日期表示那天有记录。',
-    'In the dates you picked': '所选日期内', 'Only what happened in these dates. The account statement and how the balance adds up stay all time.': '只算这些日期内发生的。账户对账单和余额构成仍是全部时间。',
+    'Tap days to add or remove them. A dot means something happened that day.': '点日期添加或移除。圆点表示当天有记录。',
+    'In the dates you picked': '所选日期内', 'Only what happened in these dates. The account statement and how the balance adds up stay all time.': '只算所选日期。对账单和余额构成仍是全部时间。',
     'Orders placed': '下单', 'Nothing in these dates.': '这些日期内没有记录。', 'No cancelled orders in these dates.': '这些日期内没有取消的订单。',
   });
   const DF = window.DLDates, r2 = v => Math.round(v * 100) / 100;
@@ -369,7 +369,7 @@
     'To be charged the real weight, make the box smaller:': '要按实际重量计费，需把箱子做小：', 'Shrink any one of these.': '缩小其中任意一个即可。', 'Enter a weight to compare the countries.': '输入重量即可比较各国。',
     'Country': '国家', 'Rate per kg': '每公斤价格', 'Total': '合计', '+ Add destination': '+ 添加目的地', 'Save destination': '保存目的地', 'Destination saved.': '目的地已保存。', 'EU tax (adds $4.00 per parcel)': '欧盟税（每个包裹加 $4.00）',
     'Type the real rate per kg. The Q4 +$1 is not added to custom destinations.': '请输入真实的每公斤价格。自定义目的地不加第四季度的 +$1。', 'Custom destinations': '自定义目的地', 'Remove': '删除', 'Close': '关闭',
-    'Rates per country': '各国费率', '$ per kg, normal rates. The peak surcharge is added on top. A hidden country is not offered in the calculator.': '美元/公斤，为正常价格，旺季加价另外加。隐藏的国家不会出现在计算器里。',
+    'Rates per country': '各国费率', '$ per kg, normal rates. The peak surcharge is added on top. A hidden country is not offered in the calculator.': '美元/公斤，正常价格，旺季加价另加。隐藏的国家不在计算器里显示。',
     'edited': '已修改', 'Hidden': '已隐藏', 'Shown': '显示中', 'Fees': '费用', 'Registration fee (USD)': '挂号费（美元）', 'EU tax (USD)': '欧盟税（美元）', 'Size divisor': '体积重除数', 'cm³ per kg. Empty = the standard value.': '立方厘米/公斤。留空 = 标准值。',
     'Rounding': '进位', 'No rounding': '不进位', 'Up to the next $0.50': '进位到下一个 $0.50', 'Up to the next $1': '进位到下一个 $1', 'Peak / season surcharge': '旺季加价', 'Peak surcharge is on': '旺季加价已开启', 'Extra per kg (USD)': '每公斤加价（美元）',
     'Starts on': '开始日期', 'optional': '可选', 'Normal rates are back on': '恢复正常价格的日期', 'could not be refreshed today': '今天无法更新', 'added on the built-in countries, not on countries you added': '加在内置国家上，不加在你添加的国家上', 'Save options': '保存设置',
@@ -400,7 +400,7 @@
     'off': '已关闭',
     'The estimated weight is charged.': '按估算重量计费。',
     'Estimates': '估算',
-    'Used when the weight is empty or the item is soft. Estimated weight = size × density, shown as a range of ±25%.': '重量为空或物品较软时使用。估算重量 = 尺寸 × 密度，显示 ±25% 的范围。',
+    'Used when the weight is empty or the item is soft. Estimated weight = size × density, shown as a range of ±25%.': '重量为空或物品较软时使用。估算重量 = 尺寸 × 密度（±25%）。',
     'Light / soft density (g/cm³)': '轻 / 软 密度（克/立方厘米）',
     'Medium density (g/cm³)': '中等密度（克/立方厘米）',
     'Heavy density (g/cm³)': '重 密度（克/立方厘米）',
@@ -416,7 +416,7 @@
     'Vacuum-pack factor must be a number from 0.05 to 1.': '真空压缩系数必须是 0.05 到 1 的数字。',
     'Size-based weight must be on or off.': '体积重必须选择开启或关闭。',
     'Read a product listing': '读取商品页面',
-    'Paste an AliExpress, Alibaba, Taobao or 1688 link. The calculator fills in only what the listing says and estimates the rest.': '粘贴速卖通、阿里巴巴、淘宝或1688的链接。计算器只填写页面上写明的内容，其余为估算。',
+    'Paste an AliExpress, Alibaba, Taobao or 1688 link. The calculator fills in only what the listing says and estimates the rest.': '粘贴速卖通、阿里巴巴、淘宝或1688链接。只填页面写明的内容，其余为估算。',
     'Product link': '商品链接',
     'Read': '读取',
     'Paste the listing text instead': '改为粘贴页面文字',
@@ -431,8 +431,8 @@
     'not on the listing': '页面上没有',
     'from listing': '来自页面',
     'from 1688': '来自1688',
-    'Find by photo': '按图片查找', 'Options in your photo': '图片中的选项', 'Calculator history': '计算器记录', 'Earlier quote': '早前的报价', 'No quotes yet.': '还没有报价。', 'Everyone’s quotes, newest first: who used the calculator and what it gave.': '所有人的报价，最新的在前：谁用了计算器，算出了什么。', 'Press Use on a 1688 product to see its own options with their prices.': '在1688商品上点“使用”可查看它自己的选项和价格。', 'Sorted by sales on 1688: the AI photo comparison failed, so these may not match. Try again in a minute.': '按1688销量排序：AI图片对比失败，结果可能不准确。请一分钟后再试。', 'packaging, estimated by AI': '包装，AI估算',
-    'Drag a photo here, paste it with Ctrl+V, or click to upload a file. Finds the same product on 1688 with its real weight and price.': '把图片拖到这里，按 Ctrl+V 粘贴，或点击上传文件。在1688上找到同款商品及其真实重量和价格。', 'Comparing your photo with products on 1688.': '正在把你的图片和1688上的商品对比。', 
+    'Find by photo': '按图片查找', 'Options in your photo': '图片中的选项', 'Calculator history': '计算器记录', 'Earlier quote': '早前的报价', 'No quotes yet.': '还没有报价。', 'Everyone’s quotes, newest first: who used the calculator and what it gave.': '所有人的报价，最新的在前：谁用了计算器，算出了什么。', 'Press Use on a 1688 product to see its own options with their prices.': '在1688商品上点“使用”可查看它自己的选项和价格。', 'Sorted by sales on 1688: the AI photo comparison failed, so these may not match. Try again in a minute.': '按1688销量排序：AI图片对比失败，可能不准。请一分钟后再试。', 'packaging, estimated by AI': '包装，AI估算',
+    'Drag a photo here, paste it with Ctrl+V, or click to upload a file. Finds the same product on 1688 with its real weight and price.': '把图片拖到这里，按 Ctrl+V 粘贴，或点击上传。在1688上找同款的真实重量和价格。', 'Comparing your photo with products on 1688.': '正在把你的图片和1688上的商品对比。', 
     'Same product': '同款',
     'Branded product:': '品牌商品：',
     '1688 only shows look-alike copies, so their price is much lower than the real one.': '1688上只有外观相似的仿款，价格比正品低很多。',
@@ -444,9 +444,12 @@
     'The 1688 reader is not set up yet (NEXSCOPE_API_KEY missing in Vercel).': '1688读取功能尚未设置（Vercel 中缺少 NEXSCOPE_API_KEY）。',
     'The 1688 reader is not set up correctly (check NEXSCOPE_API_KEY in Vercel).': '1688读取功能设置有误（请检查 Vercel 中的 NEXSCOPE_API_KEY）。',
     'The 1688 reader is busy right now. Try again in a minute or fill in by hand.': '1688读取功能目前繁忙。请一分钟后再试或手动填写。',
+    'The 1688 reader did not answer, so the real 1688 package weight is missing. Check the weight by hand.': '1688读取功能没有响应，缺少1688的真实包装重量，请手动核对重量。',
+    'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand.': '1688读取额度已用完，缺少1688的真实包装重量，请手动核对重量。',
+    'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand. Top up the Nexscope account.': '1688读取额度已用完，缺少1688的真实包装重量，请手动核对重量。请为 Nexscope 账户充值。',
     'The 1688 reader has run out of credits. Fill in by hand for now.': '1688读取功能的额度已用完。请先手动填写。',
-    'No 1688 products found for this photo. Try a clearer photo of the product alone.': '没有找到与这张图片匹配的1688商品。请换一张只拍商品的清晰图片。',
-    'Choose a photo (JPG, PNG or WEBP) or paste an image link that starts with https://': '请选择图片（JPG、PNG 或 WEBP），或粘贴以 https:// 开头的图片链接。',
+    'No 1688 products found for this photo. Try a clearer photo of the product alone.': '没找到匹配的1688商品。请换一张只有商品的清晰图片。',
+    'Choose a photo (JPG, PNG or WEBP) or paste an image link that starts with https://': '请选择图片（JPG、PNG、WEBP），或粘贴 https:// 图片链接。',
     'estimated': '估算',
     'Currency rate used': '使用的汇率',
     'updated automatically': '自动更新',
@@ -467,7 +470,7 @@
     'You can change any field above.': '上面的任何一项都可以修改。',
     'Currency rates': '汇率',
     'US dollars for 1 unit of the currency. Used to turn a listing price into dollars.': '1 单位该货币对应的美元。用于把页面价格换算成美元。',
-    'Paste a product link from any shop (AliExpress, Alibaba, Taobao, 1688, Amazon, Temu, Shein, Etsy, eBay...). The calculator fills in only what the listing says and estimates the rest.': '粘贴任何网店的商品链接（AliExpress、Alibaba、淘宝、1688、Amazon、Temu、Shein、Etsy、eBay……）。计算器只填写页面上写明的内容，其余为估算。',
+    'Paste a product link from any shop (AliExpress, Alibaba, Taobao, 1688, Amazon, Temu, Shein, Etsy, eBay...). The calculator fills in only what the listing says and estimates the rest.': '粘贴任何网店的商品链接（速卖通、淘宝、1688、Amazon、Etsy 等）。只填页面写明的内容，其余为估算。',
     'Paste a full product link that starts with https://': '请粘贴以 https:// 开头的完整商品链接。',
     'Copy details': '复制详情',
     'Copy all variants': '复制全部款式',
@@ -496,9 +499,9 @@
     'Paste a full link that starts with https://': '请粘贴以 https:// 开头的完整链接。',
     'This link is not from AliExpress, Alibaba, Taobao, Tmall or 1688.': '这个链接不是速卖通、阿里巴巴、淘宝、天猫或1688的。',
     'The page could not be read. Paste the listing text instead.': '无法读取该页面。请改为粘贴页面文字。',
-    'Taobao shows this item only after a login, so it could not be read. Use Find by photo with a screenshot of the product, or open the link, copy the page text and paste it below.': '淘宝需要登录才显示这个商品，所以无法读取。请用商品截图“按图片查找”，或打开链接，复制页面文字并粘贴到下方。',
+    'Taobao shows this item only after a login, so it could not be read. Use Find by photo with a screenshot of the product, or open the link, copy the page text and paste it below.': '淘宝要登录才显示此商品，无法读取。请用商品截图“按图片查找”，或把页面文字粘贴到下方。',
     'The listing reader is not set up yet (GEMINI_API_KEY missing in Vercel).': '页面读取功能尚未设置（Vercel 中缺少 GEMINI_API_KEY）。',
-    'The free daily limit of the listing reader is reached. Try again later or fill in by hand.': '页面读取功能的每日免费额度已用完。请稍后再试或手动填写。',
+    'The free daily limit of the listing reader is reached. Try again later or fill in by hand.': '今日免费读取额度已用完。请稍后再试或手动填写。',
     'The listing reader is busy right now. Try again in a minute or fill in by hand.': '页面读取功能目前繁忙。请一分钟后再试或手动填写。',
     'The listing could not be understood. Fill in by hand.': '无法理解该页面。请手动填写。',
     'You already read 30 listings today. Try again tomorrow or fill in by hand.': '今天已读取 30 个页面。请明天再试或手动填写。',
@@ -532,7 +535,7 @@
   Object.assign(ZH, {
     'Orders': '订单', 'Newest first. Type in the gold columns: each change saves by itself.': '最新的在最上面。在金色栏里填写：每次修改都会自动保存。',
     'New': '新订单', 'Bought': '已购买', 'Shipped': '已发货', 'Cancelled': '已取消', 'Not bought': '未购买', 'Cancel requested': '客户申请取消',
-    'cancel requests': '个取消申请', 'cancel request': '个取消申请', 'answered': '个已回复', 'You said these can’t be cancelled. Close them: the client is told why and the orders go back to normal.': '这些您已回复无法取消。关闭后客户会收到原因，订单恢复正常。', 'don’t buy or ship them. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。', 'Cancel requests': '取消申请', 'Open them': '查看', 'Don’t buy or ship them. Open each one to accept the cancel or say why it can’t be cancelled.': '不要购买或发货。请逐个打开订单，同意取消或说明无法取消的原因。', 'Don’t buy or ship them. Open each one to accept the cancel or decline it with a reason.': '不要购买或发货。请逐个打开订单，同意取消，或填写原因拒绝取消。', 'Close the answered ones': '关闭已回复的申请', 'Open the order to close the request.': '请打开订单关闭申请。', 'Cancel declined': '已拒绝取消', 'Don’t buy or ship it. Open the order to answer.': '不要购买或发货。请打开订单回复。', 'Don’t buy or ship it. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。',
+    'cancel requests': '个取消申请', 'cancel request': '个取消申请', 'answered': '个已回复', 'You said these can’t be cancelled. Close them: the client is told why and the orders go back to normal.': '您已回复无法取消。关闭后客户会收到原因，订单恢复正常。', 'don’t buy or ship them. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。', 'Cancel requests': '取消申请', 'Open them': '查看', 'Don’t buy or ship them. Open each one to accept the cancel or say why it can’t be cancelled.': '不要购买或发货。请逐个打开，同意取消或说明无法取消的原因。', 'Don’t buy or ship them. Open each one to accept the cancel or decline it with a reason.': '不要购买或发货。请逐个打开，同意取消或填写原因拒绝。', 'Close the answered ones': '关闭已回复的申请', 'Open the order to close the request.': '请打开订单关闭申请。', 'Cancel declined': '已拒绝取消', 'Don’t buy or ship it. Open the order to answer.': '不要购买或发货。请打开订单回复。', 'Don’t buy or ship it. Wait for Direct Line.': '不要购买或发货。请等 Direct Line 通知。',
     'Order, shop or tracking': '订单、店铺或物流单号', 'Show them': '查看', 'Show all': '显示全部', 'More': '更多', 'Accept': '接单', 'Accept all new': '全部接单', 'Edit details': '修改信息', 'Save': '保存', 'Cancel': '取消', 'City': '城市', 'Postal code': '邮编', 'Address line 1': '地址1', 'Address line 2': '地址2', 'State / region': '州/省', 'Change what was ordered or where it ships. Direct Line and the client see the change.': '修改商品或收货地址。Direct Line 和客户会看到。', 'Set this order back to not shipped? The client will see it as processing again.': '改回未发货？客户会看到订单回到处理中。', 'This order is already accepted.': '这个订单已接单。', 'Quantity must be a whole number from 1 to 999.': '数量请填1到999的整数。', 'Nothing to save.': '没有要保存的内容。', 'This order is not shipped.': '这个订单还没发货。', 'Filled in': '已填写', 'All': '全部', 'Period': '时间段', 'All time': '全部时间', 'This week': '本周', 'Last week': '上周', 'This month': '本月', 'Last month': '上个月', 'Custom range': '自定义日期', 'From': '从', 'To': '到', 'Order number, shop, product or tracking': '订单号、店铺、商品或运单号', 'Filters': '筛选', 'Clear filters': '清除筛选',
     'All clients': '所有客户', 'All countries': '所有国家', 'Only orders without a total cost': '只看没有总成本的订单',
     'Order': '订单号', 'Product / variation': '商品 / 款式', 'Qty': '数量', 'Ship to': '寄往', 'Total cost (USD)': '总成本（美元）', 'Cost per product (USD)': '每件成本（美元）',
@@ -549,8 +552,8 @@
     'new orders': '个新订单', 'new order': '个新订单', 'Sound for new orders': '新订单提示音', 'No new orders.': '没有新订单。', 'See new orders': '查看新订单',
     'Type one cost per product, separated by commas, e.g. 10.90, 9.00.': '每件商品一个成本，用逗号分开，例如 10.90, 9.00。',
     'Add the tracking number first.': '请先填写运单号。', 'A shipped order can’t be set back here. Ask Direct Line.': '已发货的订单不能在这里改回。请联系 Direct Line。',
-    'The client asked to cancel this order: don’t ship it. Direct Line will tell you.': '客户申请取消这个订单：不要发货。Direct Line 会通知您。',
-    'The client asked to cancel this order: don’t buy it. Direct Line will tell you.': '客户申请取消这个订单：不要购买。Direct Line 会通知您。',
+    'The client asked to cancel this order: don’t ship it. Direct Line will tell you.': '客户申请取消：不要发货，等 Direct Line 通知。',
+    'The client asked to cancel this order: don’t buy it. Direct Line will tell you.': '客户申请取消：不要购买，等 Direct Line 通知。',
     'Type the total cost in US dollars, e.g. 17.90.': '请填写美元总成本，例如 17.90。', 'Type one tracking number, without spaces.': '请填写一个运单号，不要空格。',
     'Pick a courier from the list.': '请从列表中选择快递公司。', '+ Add courier…': '+ 添加快递公司…', 'Name of the new courier': '新快递公司名称', 'Type the courier name (up to 40 characters).': '请填写快递公司名称（最多40个字符）。', 'Type the fee in US dollars, e.g. 4.': '请填写美元费用，例如 4。', 'Mark the order as possibly delayed first.': '请先标记为可能延迟。',
     'This order is cancelled: its cost can’t change.': '这个订单已取消：成本不能修改。', 'This order is cancelled.': '这个订单已取消。',
@@ -851,9 +854,9 @@
   // service: Google's push servers are blocked in China, so nothing arrives when the portal is closed.
   Object.assign(ZH, {
     'Notifications on this device': '在此设备上通知', 'Notifications are on for this device.': '此设备已开启通知。',
-    'Notifications are blocked in this browser. Allow them in the browser settings (the lock icon next to the address).': '此浏览器已阻止通知。请在浏览器设置中允许（地址栏旁的锁形图标）。',
-    'This browser can’t show notifications. On iPhone: Share, Add to Home Screen, then open the portal from the Home Screen.': '此浏览器无法显示通知。iPhone：点“分享”→“添加到主屏幕”，再从主屏幕打开门户。',
-    'Get a notification on this computer or phone when a new order, cancel request, quote or price request comes in (while the portal is open).': '有新订单、取消申请、询价或降价请求时，在此电脑或手机上收到通知（门户打开时）。',
+    'Notifications are blocked in this browser. Allow them in the browser settings (the lock icon next to the address).': '浏览器已阻止通知。请在设置中允许（地址栏旁的锁形图标）。',
+    'This browser can’t show notifications. On iPhone: Share, Add to Home Screen, then open the portal from the Home Screen.': '此浏览器无法显示通知。iPhone：“分享”→“添加到主屏幕”，再从主屏幕打开。',
+    'Get a notification on this computer or phone when a new order, cancel request, quote or price request comes in (while the portal is open).': '有新订单、取消申请、询价或降价请求时，此设备会收到通知（平台需打开）。',
     'Turn on': '开启', 'Not now': '以后再说',
     'quote to answer': '个询价待回复', 'quotes to answer': '个询价待回复',
     'New order': '新订单', 'Cancel request': '取消申请', 'Quote': '询价', 'Price request': '降价请求', 'Receipt sent back': '收据被退回', 'Nothing new.': '没有新内容。',
@@ -977,7 +980,7 @@
     'Receipts': '收据', 'To make': '待开收据', 'Sent to the client': '已发给客户',
     'Make the receipt for a client payment. Direct Line checks it and sends it to the client.': '为客户的付款开收据。Direct Line 核对后发给客户。',
     'Paid on': '付款日期', 'Paid for your part': '您的部分已付', 'Orders it paid': '这笔付款包含的订单',
-    'Note on the receipt': '收据备注', 'optional, e.g. bank reference': '选填，例如银行流水号', 'Send to Direct Line': '提交给 Direct Line', 'Send to the client': '发给客户', 'Waiting for the client’s billing details': '等待客户填写账单信息', 'Send now': '立即发送', 'The client has no billing details for receipts yet. Ask them to fill them in on their Payments page (or log in as the client and add them).': '客户还没有填写收据的账单信息。请让客户在“付款”页面填写（或以客户身份登录后填写）。',
+    'Note on the receipt': '收据备注', 'optional, e.g. bank reference': '选填，例如银行流水号', 'Send to Direct Line': '提交给 Direct Line', 'Send to the client': '发给客户', 'Waiting for the client’s billing details': '等待客户填写账单信息', 'Send now': '立即发送', 'The client has no billing details for receipts yet. Ask them to fill them in on their Payments page (or log in as the client and add them).': '客户还没填收据的账单信息。请客户在“付款”页面填写（或以客户身份登录后填写）。',
     'Sent back by Direct Line': 'Direct Line 退回', 'Fix it and send it again.': '请修改后重新提交。', 'Send again': '重新提交',
     'Waiting for Direct Line since': '等待 Direct Line 确认，提交于', 'Sent to the client on': '已于此日期发给客户：', 'Receipt': '收据',
     'Nothing to make.': '没有需要开的收据。', 'Earlier payments that already have a receipt from Direct Line': '之前的付款，Direct Line 已经开过收据', 'Payment towards the balance': '付款计入余额', 'by': '提交人',
@@ -1024,7 +1027,7 @@
     'Accept cancel': '同意取消', 'Can’t cancel': '无法取消', 'Why can’t it be cancelled?': '为什么无法取消？',
     'e.g. already bought, or already shipped': '例如：已经购买，或已经发货', 'Send to Direct Line': '提交给 Direct Line', 'Back': '返回',
     'Leave the fee empty if there is no fee.': '如果没有取消费，请留空。',
-    'Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.': '请尽量降低取消费：只收取您已经支付且无法退回的费用。这对我们的客户帮助很大。',
+    'Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.': '请尽量降低取消费：只收您已付且退不回的费用。这对客户帮助很大。',
     'Cancel this order? The client is told right away.': '确定取消这个订单吗？客户会马上收到通知。',
     'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',
     'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。', 'You can still accept the cancel below.': '您仍然可以在下方同意取消。',
@@ -1037,11 +1040,11 @@
     'Other reason': '其他原因', 'Write the reason': '请写明原因',
     'The order goes back to how it was before the request, and the client sees this reason.': '订单恢复到申请前的状态，客户会看到这个原因。',
     'Cancel request declined. The client is told.': '已拒绝取消申请，客户会收到通知。',
-    'This order was already shipped. Only accept the cancel if you can still stop the parcel.': '这个订单已经发货。只有在还能拦截包裹时才同意取消。',
-    'This order was already shipped. Cancel it anyway? The client is told right away.': '这个订单已经发货。仍然要取消吗？客户会马上收到通知。',
-    'This request is still open. Close it to tell the client the cancel is declined.': '这个申请还没有关闭。请关闭它，客户会收到拒绝取消的通知。',
+    'This order was already shipped. Only accept the cancel if you can still stop the parcel.': '订单已发货。还能拦截包裹时才同意取消。',
+    'This order was already shipped. Cancel it anyway? The client is told right away.': '订单已发货，仍要取消吗？客户会马上收到通知。',
+    'This request is still open. Close it to tell the client the cancel is declined.': '申请还没关闭。关闭后，客户会收到拒绝取消的通知。',
     'Close the request': '关闭申请', 'Close request': '关闭申请',
-    'Close the request? The client is told the cancel is declined, with your reason.': '确定关闭申请吗？客户会收到拒绝取消的通知和您的原因。',
+    'Close the request? The client is told the cancel is declined, with your reason.': '关闭申请？客户会收到拒绝取消的通知和您的原因。',
   });
   async function loadReminders() {
     try { S.reminders = await api('/supplier/reminders'); } catch (e) { /* next minute */ }
@@ -1118,12 +1121,12 @@
   // ---------- phase 3: product quotes and price requests ----------
   Object.assign(ZH, {
     // Wait for the item to measure (6 Dec 2026).
-    'Back': '返回', 'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '需要商品先到仓库测量和称重。在您给出最终成本之前，不会向客户收取此订单的费用。',
+    'Back': '返回', 'Wait for the item': '等待商品到货', 'Need the item in the warehouse to measure and weigh it first. The client is not billed for this order until you give the final cost.': '商品需先到仓库测量称重。您给出最终成本前，此订单不会向客户收费。',
     'Expected date (optional)': '预计日期（可选）', 'Waiting for the item': '等待商品到货', 'Expected': '预计', 'Saved. The order waits for the item.': '已保存。订单等待商品到货。',
     'Give the final cost once the item is measured and weighed.': '商品测量和称重后，请填写最终成本。',
     'Quotes': '询价', 'Price requests': '降价请求', 'Product quotes': '商品询价',
-    'Clients ask Direct Line what a new product would cost. Answer with your price; Direct Line passes it on.': '客户向 Direct Line 询问新商品的价格。请填写您的价格，Direct Line 会转告客户。',
-    'A client asks for a lower cost. Accept with a new cost, or keep the price and say why.': '客户请求降低成本。可以接受并填写新成本，或保持价格并说明原因。',
+    'Clients ask Direct Line what a new product would cost. Answer with your price; Direct Line passes it on.': '客户询问新商品的价格。请填写您的价格，由 Direct Line 转告。',
+    'A client asks for a lower cost. Accept with a new cost, or keep the price and say why.': '客户请求降价。接受并填写新成本，或保持价格并说明原因。',
     'To answer': '待回复', 'Answered': '已回复', 'Waiting for Direct Line': '等待 Direct Line 确认',
     'Price per item (USD)': '单价（美元）', 'product only': '只含商品', 'Shipping per order (USD)': '每单运费（美元）', 'one parcel': '一个包裹',
     'Available?': '有货吗？', 'Yes': '有货', 'No': '没货', 'Note': '备注', 'optional, Direct Line passes it on': '选填，Direct Line 会转告', 'Why not available?': '为什么没货？',
@@ -1131,14 +1134,14 @@
     'Expected per month': '每月预计', 'Competitor price': '客户售价', 'Product link': '商品链接', 'Not available': '没货', 'Quoted': '已报价',
     'Nothing to answer.': '没有需要回复的。', 'Nothing here yet.': '这里还没有内容。',
     'Order': '订单', 'Product': '商品', 'Asked': '请求日期', 'Cost now': '现在的成本', 'Price now': '现在的单价',
-    'Accept with a new cost': '接受并填写新成本', 'The new cost is billed to the client right away (a higher cost waits for Direct Line).': '新成本会立即向客户收费（更高的成本需要 Direct Line 确认）。',
+    'Accept with a new cost': '接受并填写新成本', 'The new cost is billed to the client right away (a higher cost waits for Direct Line).': '新成本会立即向客户收费（更高的需 Direct Line 确认）。',
     'Keep the price': '保持价格', 'Say why. Direct Line sends your reason to the client.': '请说明原因。Direct Line 会把原因转告客户。',
     'New total cost (USD)': '新总成本（美元）', 'New price per item (USD)': '新单价（美元）', 'Reason': '原因', 'e.g. the factory price went up': '例如：工厂涨价了',
     'You offered': '您报的价格', 'Direct Line is checking it.': 'Direct Line 正在确认。', 'New cost': '新成本', 'Cost kept': '成本不变', 'Order cancelled': '订单已取消',
     'Type the price per item (USD).': '请填写单价（美元）。', 'Price not clear: write one price, or Name: price on each line.': '价格不清楚：请写一个价格，或每行写 名称: 价格。',
     'Type the shipping per order in US dollars, e.g. 4.50.': '请填写美元每单运费，例如 4.50。', 'Say why it is not available.': '请说明为什么没货。',
     'Say why the cost can’t be lower.': '请说明为什么成本不能降低。', 'This request is already answered.': '这个请求已经回复了。',
-    'Type the new total cost in US dollars, e.g. 17.90.': '请填写美元新总成本，例如 17.90。', 'That is the same price. To keep it, choose Keep the price and say why.': '价格相同。如果要保持价格，请选择「保持价格」并说明原因。',
+    'Type the new total cost in US dollars, e.g. 17.90.': '请填写美元新总成本，例如 17.90。', 'That is the same price. To keep it, choose Keep the price and say why.': '价格相同。要保持价格，请选「保持价格」并说明原因。',
   });
   const linkOut = l => (l ? `<a class="sp-plink" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48))}</a> <button type="button" class="btn btn-sm" data-copy="${esc(l)}">${t('Copy link')}</button>` : '');
   const pic = src => (src ? `<img class="sp-rpic" src="${esc(src)}" alt="" loading="lazy">` : '<span class="sp-rpic none"></span>');
@@ -1164,7 +1167,7 @@
         <dl class="sp-rkv">${p.expected != null ? `<div><dt>${t('Expected per month')}</dt><dd>${p.expected}</dd></div>` : ''}${p.competitor ? `<div><dt>${t('Competitor price')}</dt><dd>${esc(p.competitor)}</dd></div>` : ''}<div class="wide"><dt>${t('Product link')}</dt><dd>${linkOut(p.link)}</dd></div></dl>
         ${p.photos.length > 1 ? `<div class="sp-rthumbs">${p.photos.slice(1).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')}</div>` : ''}</div></div>
       ${answered && !editing ? `<div class="sp-rans"><span class="sp-pill ${p.status === 'approved' ? 'shipped' : 'red'}">${t(p.status === 'approved' ? 'Quoted' : 'Not available')}</span>
-          ${p.status === 'approved' ? `<span><small>${t('Price per item (USD)')}</small><b class="pre">${esc(a.price)}</b></span>${a.shipping ? `<span><small>${t('Shipping per order (USD)')}</small><b>$${esc(Number.isFinite(Number(a.shipping)) ? Number(a.shipping).toFixed(2) : a.shipping)}</b></span>` : ''}` : ''}
+          ${p.status === 'approved' ? `<span><small>${t('Price per item (USD)')}</small><b class="pre">${esc(usd2(a.price))}</b></span>${a.shipping ? `<span><small>${t('Shipping per order (USD)')}</small><b>${esc(usd2(a.shipping))}</b></span>` : ''}` : ''}
           ${a.note ? `<span><small>${t('Note')}</small><b>${esc(a.note)}</b></span>` : ''}<button type="button" class="btn btn-sm" data-qedit="${p.id}">${t('Change answer')}</button></div>` : quoteForm(p)}</article>`;
   }
   function quotesHTML() {
@@ -1176,9 +1179,10 @@
   }
 
   // Price requests
+  const usd2 = v => { const s = String(v).trim().replace(/^\$\s*/, '').replace(/^(\d+),(\d{1,2})$/, '$1.$2'); return s && Number.isFinite(Number(s)) ? '$' + Number(s).toFixed(2) : String(v); }; // "3.5", "$3.5", "3,5" -> $3.50; "Small: 3.20" lines stay as typed
   function reqCard(r) {
     const key = r.kind + r.id, choice = S.rChoice[key] || 'accept', isOrder = r.kind === 'order', canWait = isOrder && !r.wait;
-    const now = isOrder ? (r.costNow == null ? '—' : money(r.costNow)) : (r.answer?.price ? (r.answer.price.includes('\n') ? r.answer.price : '$' + r.answer.price) : '—');
+    const now = isOrder ? (r.costNow == null ? '—' : money(r.costNow)) : (r.answer?.price ? usd2(r.answer.price) : '—');
     return `<article class="card sp-rcard"><div class="sp-rtop">${pic(isOrder ? r.photo : r.photos?.[0])}<div class="sp-rinfo">
         <small class="muted">${t(isOrder ? 'Order' : 'Product')} <b>${esc(r.ref)}</b> · ${esc(r.client)}${isOrder && r.askedAt ? ' · ' + t('Asked') + ' ' + esc(fmtDay(r.askedAt)) : ''}</small>
         <h3 class="pre">${esc(isOrder ? r.product : r.name)}</h3>${!isOrder && r.variant ? `<p class="muted">${esc(r.variant)}</p>` : ''}
