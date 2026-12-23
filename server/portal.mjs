@@ -41,7 +41,7 @@ import { guessCourier } from './supplier-queue.mjs';
 import { STORE_SCHEMA, ensureStores, clientStores, saveStore, orderStore, clientPerformance, withEtsyRef } from './client-stores.mjs';
 
 import { STORAGE_SCHEMA, photoBytes, syncFileStorage, fileStorageStatus } from './file-storage.mjs';
-import { splitNotes } from './order-notes.mjs';
+import { shortTax, splitNotes } from './order-notes.mjs';
 import { SUPPLIER_SHEET_SCHEMA, markPaidDirty, setupSupplierWorkQueue, pollSupplierSheet, supplierSheetStatus, PORTAL_ONLY, applySheetLock, DEFAULT_COURIERS, courierList, updateCourierDropdown } from './supplier-sheet.mjs';
 import { runBackup, listBackups, downloadBackup } from './backup.mjs';
 import { repairSwitchOrders } from './repair-2026-10-29.mjs';
@@ -706,7 +706,7 @@ function orderFields(body) {
     buyer_name: text(body.buyerName, 160), buyer_phone: text(body.buyerPhone, 80),
     address_line_1: text(body.address1, 2000), address_line_2: text(body.address2, 200), city: text(body.city, 100), region: text(body.region, 100), postal_code: text(body.postalCode, 40),
     item_title: text(body.itemTitle, 300), sku: text(body.sku, 120), variant: text(body.variant, 2000), quantity: Number(body.quantity ?? 1), etsy_url: productLinks(body.etsyUrl),
-    notes: text(body.notes, 2000), tax_number: text(body.taxNumber, 300) || null, gift_message: text(body.giftMessage, 1000) || null,
+    notes: text(body.notes, 2000), tax_number: text(shortTax(body.taxNumber), 300) || null, gift_message: text(body.giftMessage, 1000) || null,
   };
   if (![f.weight_kg, f.price, f.selling_price, f.product_cost, f.shipping_fee].every(isMoney)) throw new Error('Numbers must be zero or more');
   if (f.order_date && !/^\d{4}-\d{2}-\d{2}$/.test(f.order_date)) throw new Error('Order date must be a valid date');

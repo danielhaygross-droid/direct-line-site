@@ -190,6 +190,13 @@ assert.equal(no.notes, 'Fragile, please wrap'); assert.match(no.taxNumber, /IM37
 const k = (await call('/orders', 'POST', { clientId: id, orderRef: 'FR-4', buyerName: 'X', destination: 'FR', address1: '1 Rue', etsyUrl: 'https://example.com/i', taxNumber: 'IOSS IM1', notes: FR_NOTES }, admin)).data.order;
 assert.equal(k.taxNumber, 'IOSS IM1'); assert.ok(k.notes.includes('IM3720000224'), 'a typed field is never overwritten; the notes keep the text');
 console.log('PASS new orders: pasted IOSS/gift message moved to their fields; typed fields win');
+// 7b) Etsy's UK VAT box, pasted into the notes or into the Tax number box itself: the sheet gets the number and the value.
+const UK_BOX = 'Please write Etsy’s UK VAT number, 370 6004 28, on your package (use it only for this purpose). This helps ensure that your buyer won’t be charged VAT twice. Make sure to write the value of this order in pounds, £123.17, on your package, too.';
+for (const [ref, where] of [['UK-1', { notes: 'Gold ' + String.fromCharCode(10) + UK_BOX }], ['UK-2', { notes: 'Gold', taxNumber: UK_BOX }]]) {
+  const uk = (await call('/orders', 'POST', { clientId: id, orderRef: ref, buyerName: 'X', destination: 'GB', address1: '1 High Street', etsyUrl: 'https://example.com/i', ...where }, admin)).data.order;
+  assert.equal(uk?.taxNumber, 'UK VAT 370 6004 28, GBP 123.17', ref); assert.equal(uk.notes, 'Gold', ref);
+}
+console.log('PASS UK orders: the Etsy VAT box becomes a short tax number with the value in pounds');
 // 8) Possibly delayed: the supplier picks it in T and writes a reason in U; the client sees both and is notified.
 wq[6][20] = 'Possibly delayed'; wq[6][21] = 'Wrong variant from the factory, being remade';
 p = await pollSupplierSheet(DB, env, { fetchImpl: fakeFetch }); assert.ok(p.ok, JSON.stringify(p));

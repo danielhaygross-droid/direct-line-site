@@ -102,12 +102,19 @@ try {
     assert.match(await page.locator('[data-edit-progress]').innerText(), lang === 'en' ? /already in progress/ : /כבר בטיפול/, tag + ' in-progress note');
     await page.locator('[name=orderRef]').fill(`FIXED-${lang}-${width}`);
     await page.locator('[name=buyerName]').fill('Maria Schmidt');
+    // Etsy's UK VAT text pasted as it is: saved as a short number with the value in pounds.
+    await page.locator('[name=taxNumber]').fill('Please write Etsy’s UK VAT number, 370 6004 28, on your package (use it only for this purpose). This helps ensure that your buyer won’t be charged VAT twice. Make sure to write the value of this order in pounds, £123.17, on your package, too.');
+    assert.match(await page.locator('[data-f=taxNumber] small').innerText(), /VAT.*IOSS/, tag + ' the hint names VAT');
+    assert.equal(/[א-ת]/.test(await page.locator('[data-f=taxNumber] small').innerText()), lang === 'he', tag + ' the hint is translated');
+    await page.locator('[data-f=taxNumber]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${lang}-${width}-tax.png`) });
     await page.screenshot({ path: path.join(out, `${lang}-${width}-form.png`) });
     await page.locator('[data-submit]').click();
     await page.waitForFunction(() => !document.querySelector('[data-edit-progress]'), null, { timeout: 10000 });
     const saved = await row(target);
-    assert.equal(saved.order_ref, `FIXED-${lang}-${width}`, tag + ' order number changed'); assert.equal(saved.buyer_name, 'Maria Schmidt'); assert.equal(saved.status, 'processing');
+    assert.equal(saved.order_ref, `FIXED-${lang}-${width}`, tag + ' order number changed'); assert.equal(saved.buyer_name, 'Maria Schmidt'); assert.equal(saved.tax_number, 'UK VAT 370 6004 28, GBP 123.17', tag + ' tax number'); assert.equal(saved.status, 'processing');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, tag + ' no sideways scroll');
+    await page.goto(`${base}/portal/?lang=${lang}#/orders`); await page.reload(); await page.locator(`[data-open-order="${target.id}"]`).first().click();
+    const tax = page.getByText('UK VAT 370 6004 28, GBP 123.17'); await tax.waitFor(); await tax.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${lang}-${width}-tax-saved.png`) });
     // After it ships the edit is gone.
     await status(target, 'shipped'); await page.keyboard.press('Escape'); await page.goto(`${base}/portal/?lang=${lang}#/orders`); await page.reload(); await page.waitForSelector(`[data-open-order="${target.id}"]`);
     await page.locator(`[data-open-order="${target.id}"]`).first().click(); await page.waitForTimeout(500);
