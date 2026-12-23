@@ -261,7 +261,10 @@ export async function readListing(DB, b, who) {
   // Counted before any page is fetched (QA 3 Dec 2026: blocked pages used to never count, so fetches were unlimited).
   if (!(await takeRead(DB, who))) return { ok: false, error: READS_FULL };
   // A 1688 product: its real price, package weight and box size for every option (no page reading, no Gemini).
-  if (oid) { const r = await from1688(DB, oid, url); if (r.ok || !key) return r; }
+  let nxError = '';
+  const warned = r => (nxError ? { ...r, warn: nxError === NEXSCOPE_MSG.credits ? NEXSCOPE_MSG.warnCredits : NEXSCOPE_MSG.warn } : r);
+  const failed = r => (nxError === NEXSCOPE_MSG.credits ? { ...r, error: nxError } : r); // nothing read at all: the credits are the reason to show
+  if (oid) { const r = await from1688(DB, oid, url); if (r.ok || !key) return r; nxError = r.error; }
   let text;
   if (pasted) text = pasted.slice(0, MAX_PASTED);
   else {
@@ -271,7 +274,7 @@ export async function readListing(DB, b, who) {
     const real = shareLinkTarget(html) || (new URL(url).hostname.toLowerCase() === 'm.tb.cn' ? taobaoShareTarget(html) : null);
     if (real) {
       const id = nexscopeReady() ? offerIdOf(real) : null;
-      if (id) { const r = await from1688(DB, id, real); if (r.ok) return r; }
+      if (id) { const r = await from1688(DB, id, real); if (r.ok) return r; nxError = r.error; }
       url = real; html = await fetchListingHtml(url);
     }
     const taobao = !!taobaoItemUrl(url);
@@ -279,14 +282,14 @@ export async function readListing(DB, b, who) {
     else {
       text = await fetchListingViaReader(url); // site blocked our server: try the free page reader
       if (!text && taobao) text = await fetchListingViaReader(taobaoPhoneUrl(url)); // Taobao: the phone page as well
-      if (!text) return { ok: false, needText: true, link: url, error: taobao ? TAOBAO_LOGIN_ERR : 'The page could not be read. Paste the listing text instead.' };
+      if (!text) return failed({ ok: false, needText: true, link: url, error: taobao ? TAOBAO_LOGIN_ERR : 'The page could not be read. Paste the listing text instead.' });
     }
   }
   const g = await callGemini(text, key, process.env.GEMINI_MODEL || DEFAULT_MODEL);
-  if (!g.ok) return g;
+  if (!g.ok) return failed(g);
   const { fx, meta } = await currentFx(DB, await readOptions(DB));
   const fields = listingToFields(g.listing, fx); fields.pack = await packagingKg(fields);
-  return { ok: true, fields, fxMeta: meta, ...(pasted ? {} : { link: url }) };
+  return warned({ ok: true, fields, fxMeta: meta, ...(pasted ? {} : { link: url }) });
 }
 
 // Routes for both logins. ctx.admin = true for /admin/shipping..., false for /supplier/shipping... (caller decides who may get here).
@@ -340,7 +343,7 @@ export async function routeShipping(request, path, ctx, who) {
     return json({ ok: true });
   }
   // Only an admin is told to top up the account; a supplier sees no account details.
-  const forWho = r => (admin && r.error === NEXSCOPE_MSG.credits ? { ...r, error: NEXSCOPE_MSG.creditsAdmin } : r);
+  const forWho = r => (!admin ? r : r.error === NEXSCOPE_MSG.credits ? { ...r, error: NEXSCOPE_MSG.creditsAdmin } : r.warn === NEXSCOPE_MSG.warnCredits ? { ...r, warn: NEXSCOPE_MSG.warnCreditsAdmin } : r);
   if (sub === '/read' && method === 'POST') { const r = forWho(await readListing(DB, await body(), who)); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
   if (sub === '/photo' && method === 'POST') {
     if (!nexscopeReady()) return json({ ok: false, error: NEXSCOPE_MSG.nokey }, 503);

@@ -52,7 +52,7 @@ test('portal: Earned / Cost / Profit, panel lines, "Your numbers" form with "You
   assert.ok(portal.includes("$('#numbers-form')?.dataset.dirty"), 'the open form is not redrawn');
   assert.ok(portal.includes('S.me.preview || o.status === \'cancelled\' ? \'\' : `<details class="card card-pad more" data-numbers-fold>'), 'no form in the admin preview or on cancelled orders');
   assert.ok(!/etsy_fee_percent|feeRates|etsyFeePercent|6\.5%|9\.5%|3%/.test(portal), 'no invented fee rates anywhere');
-  for (const s of ['Earned', 'You earned', 'Or: You earned', 'Add Etsy fee', 'Etsy fee', 'Your profit', 'Your numbers', 'Save numbers', 'Numbers saved', 'The Etsy fee must be zero or more', 'What you earned must be zero or more', 'orders missing Etsy earnings']) assert.ok(i18n.includes(`'${s}':`), s);
+  for (const s of ['Earned', 'You earned', 'Or: You earned', 'Add Etsy fee', 'Etsy fee', 'Your profit', 'Your numbers', 'Save numbers', 'Numbers saved', 'The Etsy fee must be zero or more', 'What you earned must be zero or more', 'orders missing earnings']) assert.ok(i18n.includes(`'${s}':`), s);
 });
 
 test('profit only for USD orders: other currencies are not mixed into the USD totals, and are counted', () => {

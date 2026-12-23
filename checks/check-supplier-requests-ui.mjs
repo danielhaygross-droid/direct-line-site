@@ -44,7 +44,7 @@ const sup = (await call('/login', 'POST', { username: 'sup-ada', password: 'supp
 const P1 = ok(await call('/products', 'POST', { link: 'https://example.com/item/ceramic-lamp', name: 'Ceramic table lamp', variant: 'Sand glaze / EU plug', expectedQuantity: 20, photos: [photo, photo] }, client)).product.id;
 const P2 = ok(await call('/products', 'POST', { link: 'https://example.com/item/linen-apron', name: 'Linen apron', variant: 'One size / Olive', expectedQuantity: 10, photos: [photo] }, client)).product.id;
 const P3 = ok(await call('/products', 'POST', { link: 'https://example.com/item/mug', name: 'Enamel camping mug', photos: [photo] }, client)).product.id;
-ok(await call('/supplier/quotes/' + P3, 'PUT', { price: '2.80', shipping: '3.00', available: true, note: 'Ships in 3 days' }, sup));
+ok(await call('/supplier/quotes/' + P3, 'PUT', { price: '2.8', shipping: '3', available: true, note: 'Ships in 3 days' }, sup));
 ok(await call('/products/' + P3 + '/cost-revision', 'POST', { competitorPrice: 2.5 }, client));
 const store = ok(await call('/client-stores', 'GET', null, client)).stores[0];
 const mk = async (ref, cost, name) => {
@@ -83,6 +83,7 @@ try {
     await page.goto(`${base}/supplier/?lang=${lang}#requests`); await page.waitForSelector('form[data-req]');
     text = flat(await page.locator('body').innerText());
     for (const n of ['0.37', '24.97', '19.27', '3.17']) assert.ok(!text.includes(n), `${tag} requests: shows ${n}`);
+    assert.ok(text.includes('$2.80'), tag + ': a price typed as 2.8 shows as $2.80');
     if (lang === 'en' && w === 1440) { assert.match(text, /\$24\.60/); assert.match(text, /\$21\.00/); }
     await page.screenshot({ path: path.join(out, `${tag}-requests.png`), fullPage: true });
     if (lang === 'en' && w === 1440) {

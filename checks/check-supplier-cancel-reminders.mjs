@@ -135,7 +135,7 @@ try {
     const { ctx, page } = await session(sup, w); page.on('pageerror', e => errors.push('cxtab-' + lang + w + ': ' + e.message));
     await page.goto(`${base}/supplier/?lang=${lang}#orders`); await page.waitForSelector('[data-cx-open] [data-cxreq]');
     const alert = await page.locator('[data-cx-open]').innerText();
-    assert.match(alert, lang === 'zh' ? /1\s*个取消申请[\s\S]*逐个打开订单/ : /1 cancel request[\s\S]*Open each one to accept the cancel/, 'banner counts only the unanswered request');
+    assert.match(alert, lang === 'zh' ? /1\s*个取消申请[\s\S]*逐个打开/ : /1 cancel request[\s\S]*Open each one to accept the cancel/, 'banner counts only the unanswered request');
     // 16 Dec 2026 (Ada): the answered one is in a calm line of its own, not in the red count.
     assert.match(await page.locator('[data-cx-answered]').innerText(), lang === 'zh' ? /1\s*个已回复/ : /1 answered/, 'answered line');
     assert.doesNotMatch(alert, /Wait for Direct Line/, 'banner no longer says wait');

@@ -5,9 +5,9 @@
   // service: Google's push servers are blocked in China, so nothing arrives when the portal is closed.
   Object.assign(ZH, {
     'Notifications on this device': '在此设备上通知', 'Notifications are on for this device.': '此设备已开启通知。',
-    'Notifications are blocked in this browser. Allow them in the browser settings (the lock icon next to the address).': '此浏览器已阻止通知。请在浏览器设置中允许（地址栏旁的锁形图标）。',
-    'This browser can’t show notifications. On iPhone: Share, Add to Home Screen, then open the portal from the Home Screen.': '此浏览器无法显示通知。iPhone：点“分享”→“添加到主屏幕”，再从主屏幕打开门户。',
-    'Get a notification on this computer or phone when a new order, cancel request, quote or price request comes in (while the portal is open).': '有新订单、取消申请、询价或降价请求时，在此电脑或手机上收到通知（门户打开时）。',
+    'Notifications are blocked in this browser. Allow them in the browser settings (the lock icon next to the address).': '浏览器已阻止通知。请在设置中允许（地址栏旁的锁形图标）。',
+    'This browser can’t show notifications. On iPhone: Share, Add to Home Screen, then open the portal from the Home Screen.': '此浏览器无法显示通知。iPhone：“分享”→“添加到主屏幕”，再从主屏幕打开。',
+    'Get a notification on this computer or phone when a new order, cancel request, quote or price request comes in (while the portal is open).': '有新订单、取消申请、询价或降价请求时，此设备会收到通知（平台需打开）。',
     'Turn on': '开启', 'Not now': '以后再说',
     'quote to answer': '个询价待回复', 'quotes to answer': '个询价待回复',
     'New order': '新订单', 'Cancel request': '取消申请', 'Quote': '询价', 'Price request': '降价请求', 'Receipt sent back': '收据被退回', 'Nothing new.': '没有新内容。',

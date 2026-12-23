@@ -125,6 +125,11 @@ assert.ok(!/nx-test|7\.77|ourFee|commission|profit/i.test(JSON.stringify(r)), 'n
 assert.equal(calls.detail, 3); assert.equal(calls.gemini, 0);
 // 1688 down: the normal page reader takes over (Gemini key set); without Gemini the 1688 error is shown
 calls.status = 500; r = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' })); assert.equal(r.fields.title, 'Read by Gemini'); assert.equal(r.source, undefined);
+// 23 Dec 2026: the page reader taking over is never silent: the weight is not the real 1688 one. Only an admin hears about the account.
+assert.match(r.warn, /did not answer.*the real 1688 package weight is missing/, 'busy: warned');
+calls.status = 402; r = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' })); assert.ok(/run out of credits.*the real 1688 package weight is missing/.test(r.warn) && !/Nexscope|account/i.test(r.warn), 'no credits: supplier warned, no account details');
+r = ok(await read(admin, 'admin', { url: 'https://detail.1688.com/offer/623456789012.html' })); assert.match(r.warn, /Top up the Nexscope account\./, 'admin is told to top up');
+calls.status = 200; r = ok(await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' })); assert.equal(r.warn, undefined, 'real 1688 data: no warning'); calls.detail--; calls.status = 500;
 delete process.env.GEMINI_API_KEY; let x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /1688 reader is busy/);
 calls.status = 401; x = await read(sup, 'supplier', { url: 'https://detail.1688.com/offer/623456789012.html' }); assert.match(x.data.error, /not set up correctly \(check NEXSCOPE_API_KEY/);
 // 20 Dec 2026: 0 Nexscope credits showed as "busy". Now the screen says so; only an admin is told to top up the account.
@@ -275,6 +280,12 @@ async function flow(ui, page, tag, lang, w) {
   Object.assign(vision, { price: 0, currency: '' }); await ui.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'shot.png', { type: 'image/png' })); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, PNG.toString('base64'));
   await ui.waitForSelector('[data-sc-photoprice]', { state: 'detached', timeout: 15000 }); await ui.waitForSelector('.sc-brand', { timeout: 15000 }); assert.ok((await ui.locator('.sc-brand').innerText()).includes('Satechi'), tag + ': brand note without a price');
   Object.assign(vision, { brand: '', price: 0, currency: '', same: [0], options: [] });
+  // no 1688 credits: the link is still read from the page, with a red warning in the page language
+  calls.status = 402; await ui.locator('[data-sc-rurl]').fill('https://detail.1688.com/offer/623456789012.html'); await ui.locator('[data-sc-read]').click();
+  await ui.waitForFunction(() => /err/.test(document.querySelector('[data-sc-rmsg]').className), null, { timeout: 15000 }); calls.status = 200;
+  const warn = await ui.locator('[data-sc-rmsg]').innerText(); assert.match(warn, { en: /run out of credits, so the real 1688 package weight is missing/, he: /נגמר הקרדיט/, zh: /额度已用完，缺少/ }[lang], tag + ': credits warning ' + warn);
+  assert.equal(/Nexscope/.test(warn), tag.startsWith('admin'), tag + ': only the admin sees the account name');
+  await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-no-credits.png`) });
 }
 // a quote saved only in this browser before the shared list existed (once per new browser)
 const seedOld = (page, key, q) => page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [key, JSON.stringify([q])]);

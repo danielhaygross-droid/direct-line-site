@@ -150,6 +150,11 @@ try {
       assert.equal(await u.locator('[data-bulk-toggle]').getAttribute('aria-expanded'), 'true', tag);
       await page.screenshot({ path: path.join(out, `${lang}-${width}-bulk-open.png`) });
     } else assert.equal(await u.locator('[data-bulk-toggle]').isVisible(), false, tag + ' no Change button on desktop');
+    // Shipped for orders without a tracking number asks first, like one order does (23 Dec 2026).
+    await u.locator('[data-bulk-status]').selectOption('shipped'); await u.locator('[data-bulk="status"]').click(); await page.waitForTimeout(300);
+    assert.match(await u.locator('[data-bulk="status"]').innerText(), lang === 'en' ? /^Ship 2 without tracking$/ : /2 .*בלי מספר מעקב/, tag + ' bulk Shipped asks first');
+    assert.notEqual((await row(pd)).status, 'shipped', tag + ' nothing shipped yet'); await page.screenshot({ path: path.join(out, `${lang}-${width}-bulk-ship-ask.png`) });
+    await u.waitForFunction(() => !document.querySelector('[data-bulk="status"]').dataset.armed, null, { timeout: 6000 });
     await u.locator('[data-bulk-status]').selectOption('cancelled'); await u.locator('[data-bulk="status"]').click();
     const bw = u.locator('dialog[data-cancel-window]'); await bw.waitFor();
     assert.equal((await row(rq)).status, 'cancellation_requested', tag + ' bulk: the window only asks');

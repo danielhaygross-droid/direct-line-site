@@ -25,6 +25,9 @@
     if (kind === 'addrflag') body = { clearAddressFlag: true };
     if (kind === 'fee') { const v = $('[data-bulk-fee]', bar).value; if (v === '' || !(Number(v) >= 0)) { msg.textContent = 'Enter the fee first.'; return; } body = { commission: v }; }
     if (kind === 'archive' && !btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = `Click again to archive ${ids.length}`; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = 'Archive'; } }, 4000); return; }
+    // Same rule as one order (14-events.js): Shipped without a tracking number is a choice, never silent.
+    const noTrack = body?.status === 'shipped' ? ids.filter(id => { const o = S.orders.find(x => x.id === id); return o && o.status !== 'shipped' && !o.trackingNumber; }).length : 0;
+    if (noTrack && !btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = `Ship ${noTrack} without tracking`; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = 'Set status'; } }, 4000); return; }
     $$('button, select, input', bar).forEach(x => { x.disabled = true; });
     const failed = [], failedIds = [];
     for (const [i, id] of ids.entries()) {

@@ -4,7 +4,7 @@
     'Receipts': '收据', 'To make': '待开收据', 'Sent to the client': '已发给客户',
     'Make the receipt for a client payment. Direct Line checks it and sends it to the client.': '为客户的付款开收据。Direct Line 核对后发给客户。',
     'Paid on': '付款日期', 'Paid for your part': '您的部分已付', 'Orders it paid': '这笔付款包含的订单',
-    'Note on the receipt': '收据备注', 'optional, e.g. bank reference': '选填，例如银行流水号', 'Send to Direct Line': '提交给 Direct Line', 'Send to the client': '发给客户', 'Waiting for the client’s billing details': '等待客户填写账单信息', 'Send now': '立即发送', 'The client has no billing details for receipts yet. Ask them to fill them in on their Payments page (or log in as the client and add them).': '客户还没有填写收据的账单信息。请让客户在“付款”页面填写（或以客户身份登录后填写）。',
+    'Note on the receipt': '收据备注', 'optional, e.g. bank reference': '选填，例如银行流水号', 'Send to Direct Line': '提交给 Direct Line', 'Send to the client': '发给客户', 'Waiting for the client’s billing details': '等待客户填写账单信息', 'Send now': '立即发送', 'The client has no billing details for receipts yet. Ask them to fill them in on their Payments page (or log in as the client and add them).': '客户还没填收据的账单信息。请客户在“付款”页面填写（或以客户身份登录后填写）。',
     'Sent back by Direct Line': 'Direct Line 退回', 'Fix it and send it again.': '请修改后重新提交。', 'Send again': '重新提交',
     'Waiting for Direct Line since': '等待 Direct Line 确认，提交于', 'Sent to the client on': '已于此日期发给客户：', 'Receipt': '收据',
     'Nothing to make.': '没有需要开的收据。', 'Earlier payments that already have a receipt from Direct Line': '之前的付款，Direct Line 已经开过收据', 'Payment towards the balance': '付款计入余额', 'by': '提交人',

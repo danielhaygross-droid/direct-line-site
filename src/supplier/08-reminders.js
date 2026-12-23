@@ -9,7 +9,7 @@
     'Accept cancel': '同意取消', 'Can’t cancel': '无法取消', 'Why can’t it be cancelled?': '为什么无法取消？',
     'e.g. already bought, or already shipped': '例如：已经购买，或已经发货', 'Send to Direct Line': '提交给 Direct Line', 'Back': '返回',
     'Leave the fee empty if there is no fee.': '如果没有取消费，请留空。',
-    'Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.': '请尽量降低取消费：只收取您已经支付且无法退回的费用。这对我们的客户帮助很大。',
+    'Please keep the cancellation fee as low as possible: only charge what you already paid and can’t get back. It helps our clients a lot.': '请尽量降低取消费：只收您已付且退不回的费用。这对客户帮助很大。',
     'Cancel this order? The client is told right away.': '确定取消这个订单吗？客户会马上收到通知。',
     'Order cancelled': '订单已取消', 'Sent to Direct Line': '已发送给 Direct Line',
     'You said it can’t be cancelled': '您已回复无法取消', 'Direct Line will decide and tell you.': 'Direct Line 会决定并通知您。', 'You can still accept the cancel below.': '您仍然可以在下方同意取消。',
@@ -22,11 +22,11 @@
     'Other reason': '其他原因', 'Write the reason': '请写明原因',
     'The order goes back to how it was before the request, and the client sees this reason.': '订单恢复到申请前的状态，客户会看到这个原因。',
     'Cancel request declined. The client is told.': '已拒绝取消申请，客户会收到通知。',
-    'This order was already shipped. Only accept the cancel if you can still stop the parcel.': '这个订单已经发货。只有在还能拦截包裹时才同意取消。',
-    'This order was already shipped. Cancel it anyway? The client is told right away.': '这个订单已经发货。仍然要取消吗？客户会马上收到通知。',
-    'This request is still open. Close it to tell the client the cancel is declined.': '这个申请还没有关闭。请关闭它，客户会收到拒绝取消的通知。',
+    'This order was already shipped. Only accept the cancel if you can still stop the parcel.': '订单已发货。还能拦截包裹时才同意取消。',
+    'This order was already shipped. Cancel it anyway? The client is told right away.': '订单已发货，仍要取消吗？客户会马上收到通知。',
+    'This request is still open. Close it to tell the client the cancel is declined.': '申请还没关闭。关闭后，客户会收到拒绝取消的通知。',
     'Close the request': '关闭申请', 'Close request': '关闭申请',
-    'Close the request? The client is told the cancel is declined, with your reason.': '确定关闭申请吗？客户会收到拒绝取消的通知和您的原因。',
+    'Close the request? The client is told the cancel is declined, with your reason.': '关闭申请？客户会收到拒绝取消的通知和您的原因。',
   });
   async function loadReminders() {
     try { S.reminders = await api('/supplier/reminders'); } catch (e) { /* next minute */ }

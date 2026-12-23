@@ -10,7 +10,7 @@
   const remTag = c => c.reminder ? `<small class="sp-remind-tag" data-remind-tag>${t('Reminder sent')} ${esc(remAgo(c.reminder.at))}${c.reminder.by ? ` · ${esc(c.reminder.by)}` : ''}</small>` : '';
   Object.assign(ZH, { 'What to send Direct Line': '需要付给 Direct Line 的款项', 'Still to send': '还需支付', 'Direct Line’s part': 'Direct Line 的部分', 'All months': '所有月份',
     'Direct Line fees': 'Direct Line 服务费', 'Supplier share': '供应商分成', 'Subscriptions': '订阅费', 'Month': '月份', 'Total': '合计', 'Paid': '已付',
-    'Your payments count for the oldest month first. Direct Line records them.': '您的付款先计入最早的月份。付款由 Direct Line 记录。', 'Counts toward the next months.': '计入之后的月份。', 'Nothing to send yet.': '暂时没有需要支付的款项。' });
+    'Your payments count for the oldest month first. Direct Line records them.': '付款先计入最早的月份，由 Direct Line 记录。', 'Counts toward the next months.': '计入之后的月份。', 'Nothing to send yet.': '暂时没有需要支付的款项。' });
   // What to send Direct Line (Erwin, 6 Dec 2026): clients pay the supplier, so Direct Line's fees, the supplier share and the
   // subscriptions are all with the supplier. Month totals only (never our fee on one order); the supplier's payments count
   // for the oldest month first (server/supplier-portal.mjs sendStatement, dist/p/earnings-statement.js).
