@@ -57,7 +57,12 @@ for (const lang of ['en', 'he']) {
       assert.ok(await page.locator('.sidebar').isVisible(), tag + ' sidebar shows on desktop');
       assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.menu-scrim')).display), 'none', tag + ' no dim layer on desktop');
       assert.equal(await page.evaluate(() => document.querySelector('.sidebar').inert), false, tag + ' desktop sidebar usable');
-      await page.screenshot({ path: path.join(out, `${tag}-shell.png`) }); await ctx.close(); continue;
+      await page.screenshot({ path: path.join(out, `${tag}-shell.png`) });
+      await page.locator('.sidebar [data-client-tab=calculator]').click(); // its own menu entry opens the calculator itself
+      let shown = false; for (let i = 0; i < 50 && !shown; i++) { await page.waitForTimeout(200); for (const f of page.frames()) if (await f.locator('[data-ship-root] [data-calc] [name=rurl]').isVisible().catch(() => false)) shown = true; }
+      assert.ok(shown, tag + ' the Calculator menu entry shows the calculator');
+      assert.ok(await page.locator('.sidebar [data-client-tab=calculator]').evaluate(e => e.classList.contains('active')), tag + ' the Calculator entry is the marked one');
+      await ctx.close(); continue;
     }
     assert.equal(await page.evaluate(() => document.querySelector('.sidebar').inert), true, tag + ' closed menu is out of the keyboard order');
     const open = async () => { await page.locator('.phone-bar [data-phone=more]:visible, .mobile-menu:visible').first().click(); await page.waitForTimeout(350); assert.ok(await page.evaluate(() => document.body.classList.contains('menu-open')), tag + ' menu opens'); assert.equal(await page.locator('.phone-bar [data-phone=more]:visible, .mobile-menu:visible').first().getAttribute('aria-expanded'), 'true'); };

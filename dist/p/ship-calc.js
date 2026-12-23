@@ -421,7 +421,8 @@
       const mine = e => ['country', 'category', 'weight', 'l', 'w', 'h', 'material', 'packing', 'price'].includes(e.target.name); // the link, photo and order boxes sit in the same form
       const link = e => { if (e.target.name === 'price') st.variant = null; if (e.target.name === 'weight') { st.weightFrom = st.baseFrom = ''; if (st.read) st.readBaseWeight = f.weight.value; } if (e.target.name === 'packing') st.packPicked = true; else if (e.target.name === 'material' && !st.packPicked) f.packing.value = defaultPacking(f.material.value); };
       f.addEventListener('input', e => { if (!mine(e)) return; link(e); remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
-      f.addEventListener('change', e => { if (!mine(e)) return; link(e); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
+      // a typed box already redrew on input; redrawing again as it loses focus would swap the button being clicked
+      f.addEventListener('change', e => { if (!mine(e) || (e.isTrusted && e.target.tagName === 'INPUT')) return; link(e); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
       for (const [k, d] of [['more', '[data-sc-more]'], ['past', '[data-sc-past]']]) el.querySelector(d).addEventListener('toggle', e => { st[k] = e.target.open; });
       result(); bind(); sources();
     }

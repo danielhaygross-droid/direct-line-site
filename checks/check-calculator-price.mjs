@@ -71,6 +71,10 @@ try {
     assert.ok(t.includes('$10.00') && t.includes('$5.90'), tag + ': product + shipping shown ' + t);
     assert.ok(t.includes('$' + pay) && t.includes('$' + feeS), tag + ': client pays ' + pay + ' with fee ' + feeS + ' | ' + t);
     assert.equal(flat(await out.locator('strong').innerText()), '$' + pay, tag + ': what the client pays is the big number');
+    // typed, then one click on Copy: leaving the field must not redraw the card under the mouse (the click was lost)
+    await ui.evaluate(() => { window.__copied = []; navigator.clipboard.writeText = async x => { window.__copied.push(x); }; });
+    await calc().locator('[name=price]').click(); await page.keyboard.press('Control+A'); await page.keyboard.type('10'); await ui.locator('[data-sc-copyclient]').click(); await page.waitForTimeout(150);
+    assert.deepEqual(await ui.evaluate(() => window.__copied), ['Price delivered to United States: $' + pay], tag + ': the first click after typing copies the client price');
     // the sum under the big number, and every line in More details, add up to it
     const money = async sel => (await out.locator(sel).allInnerTexts()).map(x => Number(x.replace(/[^\d.]/g, '')));
     const parts = await money('.sc-sum bdi'); assert.equal(parts.length, 3); assert.equal(parts.reduce((a, b) => a + b, 0).toFixed(2), pay, tag + ': product + shipping + fee = client pays');
