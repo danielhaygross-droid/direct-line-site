@@ -70,6 +70,11 @@ try {
     }
     await page.goto(`${base}/portal/?lang=${lang}#/home`); await page.waitForSelector('[data-client-chart] .mc-svg'); await page.waitForTimeout(300);
     assert.equal(await page.locator('[data-client-chart] [data-mc-key]').count(), 4, tag + ' 4 lines with All stores');
+    // "Show as a table" scrolls inside its own box, never the page (23 Dec 2026).
+    await page.locator('[data-client-chart] .mc-table > summary').click(); await page.locator('[data-client-chart] .mc-table .tbl').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tag + ' the chart table does not widen the page');
+    await page.locator('[data-client-chart] .mc-table').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${tag}-chart-table.png`) });
+    await page.locator('[data-client-chart] .mc-table > summary').click(); await page.locator('[data-client-chart] .mc-plot').scrollIntoViewIfNeeded();
     await page.locator('[data-client-chart]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `${tag}-home-chart.png`) });
     // Month card on tap / hover (29 Oct 2026).
     { const bx = await page.locator('[data-client-chart] .mc-plot').boundingBox(), x = bx.x + bx.width - 40, y = bx.y + bx.height / 2;

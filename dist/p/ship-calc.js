@@ -326,10 +326,14 @@
       if (!(useText ? body.text : body.url).trim()) { m.textContent = T(useText ? 'Paste the listing text first.' : 'Paste a link first.'); m.className = 'form-msg err'; return; }
       if (!useText && cfg.data.photo && /^https:\/\/\S+\.(jpe?g|png|webp)(\?\S*)?$/i.test(body.url.trim())) return runPhoto(body.url.trim());
       btns.forEach(b => { b.disabled = true; }); m.textContent = T('Reading the listing…'); m.className = 'form-msg sc-busy';
-      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); saveLater(); m.textContent = T(r.warn || 'Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ' + (r.warn ? 'err' : 'ok'); }
+      try { const r = await api('/read', 'POST', body); st.readUrl = useText ? '' : String(r.link || body.url).trim(); if (r.link) q('[data-sc-rurl]').value = r.link; applyRead(r); saveLater();
+        // the text pasted for a 1688 link that just failed: still not the real 1688 weight
+        if (!useText) st.failed1688 = ''; else if (st.failed1688 && st.failed1688 === q('[data-sc-rurl]').value) r.warn = 'The 1688 reader did not answer, so the real 1688 package weight is missing. Check the weight by hand.';
+        m.textContent = T(r.warn || 'Done. Check the values below and change anything that looks wrong.'); m.className = 'form-msg ' + (r.warn ? 'err' : 'ok'); }
       catch (ex) {
         m.textContent = ex.message; m.className = 'form-msg err';
         if (!useText && ex.data && ex.data.link) q('[data-sc-rurl]').value = ex.data.link; // the cleaned link, also when it can't be read
+        if (!useText) st.failed1688 = /\b1688\.com\//i.test(q('[data-sc-rurl]').value) ? q('[data-sc-rurl]').value : '';
         if (!useText) { const tb = q('[data-sc-rtext]'); tb.hidden = false; const tg = q('[data-sc-rtoggle]'); tg.setAttribute('aria-expanded', 'true'); tg.textContent = T('Use a link instead'); }
       }
       btns.forEach(b => { b.disabled = false; });

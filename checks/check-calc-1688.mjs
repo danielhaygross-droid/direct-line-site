@@ -84,7 +84,7 @@ hooks.fetch = async (url, o = {}) => {
     calls.gemini++; return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Read by Gemini', price: 10, currency: 'CNY', material: 'medium', packing: 'rigid', productType: 'general', notes: '' }) }] } }] }); }
   if (u.startsWith('https://open.er-api.com/')) return reply(200, { result: 'success', rates: { CNY: 7.2, PHP: 57.7, ILS: 3.2 } });
   if (u.startsWith('https://detail.1688.com/')) { calls.page++; return new Response('<html><title>captcha</title></html>', { status: 200, headers: { 'content-type': 'text/html' } }); }
-  if (u.startsWith('https://r.jina.ai/')) { calls.page++; return new Response('Towel bar 1688 page text. Price ¥10. '.repeat(10)); }
+  if (u.startsWith('https://r.jina.ai/')) { calls.page++; if (calls.noPage) return new Response('', { status: 500 }); return new Response('Towel bar 1688 page text. Price ¥10. '.repeat(10)); }
   throw new Error('unexpected fetch ' + u);
 };
 const read = (cookie, role, body) => call(`/${role}/shipping/read`, 'POST', body, cookie);
@@ -286,6 +286,11 @@ async function flow(ui, page, tag, lang, w) {
   const warn = await ui.locator('[data-sc-rmsg]').innerText(); assert.match(warn, { en: /run out of credits, so the real 1688 package weight is missing/, he: /נגמר הקרדיט/, zh: /额度已用完，缺少/ }[lang], tag + ': credits warning ' + warn);
   assert.equal(/Nexscope/.test(warn), tag.startsWith('admin'), tag + ': only the admin sees the account name');
   await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-no-credits.png`) });
+  // the page can't be read either: the credits are the reason, and pasting the text keeps the weight warning
+  calls.status = 402; calls.noPage = true; await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('[data-sc-rtextarea]:visible', { timeout: 15000 }); calls.status = 200; calls.noPage = false;
+  const why = await ui.locator('[data-sc-rmsg]').innerText(); assert.match(why, { en: /run out of credits\. Fill in by hand/, he: /נגמר/, zh: /额度已用完/ }[lang], tag + ': credits are the reason ' + why);
+  await ui.locator('[data-sc-rtextarea]').fill('Towel bar 10 yuan'); await ui.locator('[data-sc-readtext]').click();
+  await ui.waitForFunction(re => new RegExp(re).test(document.querySelector('[data-sc-rmsg]').textContent), { en: 'did not answer, so the real', he: 'לא ענה, ולכן', zh: '没有响应，缺少' }[lang], { timeout: 15000 });
 }
 // a quote saved only in this browser before the shared list existed (once per new browser)
 const seedOld = (page, key, q) => page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [key, JSON.stringify([q])]);
