@@ -145,4 +145,4 @@ details.sc-order[open]>summary{margin-bottom:10px}
 @media (max-width:640px){.sc .dims input{padding-inline:10px}.sc-readrow{flex-wrap:wrap}.sc-readrow input{flex-basis:100%}.sc-readrow .btn{flex:1;min-height:44px}.sc-step{padding:14px}.sc-foldin{padding:4px 14px 14px}.sc-fold>summary small{flex-basis:100%;padding-inline-start:17px}}
 .sc-copypage{margin:0 0 8px;font-size:14px;line-height:1.5}.sc-copypage ol{margin:8px 0;padding-inline-start:22px;display:grid;gap:10px}.sc-copypage small{color:var(--muted)}.sc-copypage kbd{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--surface-2);font-family:inherit;font-size:13px;font-weight:600}
 /* a phone has no Ctrl key: only the link and the screenshot tip */
-@media (pointer:coarse){.sc-copypage:has(small) li+li{display:none}}
+@media (pointer:coarse){.sc-copypage:has(small) li+li{display:none}.sc-copypage:has(small) ol{list-style:none;padding-inline-start:0}}

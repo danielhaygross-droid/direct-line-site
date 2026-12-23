@@ -325,9 +325,9 @@
     function sources() {
       const box = el.querySelector('[data-sc-rsrc]'), r = st.read; if (!box) return;
       if (!r) { box.innerHTML = ''; return; }
-      const d = r.fields, q = st.last, from = r.source === '1688' ? 'from 1688' : 'from listing', row = (a, b, src) => `<tr><th scope="row">${T(a)}</th><td>${b}</td><td><span class="sc-src ${src !== 'estimated' ? 'is-listing' : 'is-est'}">${T(src)}</span></td></tr>`;
+      const d = r.fields, q = st.last, from = r.source === '1688' ? 'from 1688' : 'from listing', row = (a, b, src) => `<tr><th scope="row">${T(a)}</th><td>${b}</td><td>${src ? `<span class="sc-src ${src !== 'estimated' ? 'is-listing' : 'is-est'}">${T(src)}</span>` : ''}</td></tr>`;
       const ltr = v => `<span dir="ltr" data-no-i18n>${esc(v)}</span>`, of = o => ` (<span>${T(o)}</span>)`;
-      let price = `<span>${T('not on the listing')}</span>`, priceSrc = 'estimated', rate = '';
+      let price = `<span>${T('not on the listing')}</span>`, priceSrc = '', rate = '';
       if (d.price) {
         priceSrc = from;
         if (d.price.currency === 'USD') price = ltr('$' + num2(d.price.original));
@@ -338,7 +338,7 @@
       const weight = d.weight ? ltr(d.weight.kg + ' kg') + of(d.weight.of) : st.readEst ? ltr('≈ ' + st.readEst + ' kg') + ` (<span>${T('not on the listing, estimated from the size and material')}</span>)` : `<span>${T('not on the listing: type the weight')}</span>`;
       const pk = d.pack && d.pack.kg ? ` + ${ltr(d.pack.kg + ' kg')} (<span>${T('packaging, estimated by AI')}</span>)` : '';
       box.innerHTML = `<table class="sc-table sc-srctable"><thead><tr><th>${T('What was read')}</th><th>${T('Value')}</th><th>${T('Source')}</th></tr></thead><tbody>
-        ${row('Price', price, priceSrc)}${row('Size', size, d.size ? from : 'estimated')}${row('Weight', weight + pk, d.weight ? from : 'estimated')}
+        ${row('Price', price, priceSrc)}${row('Size', size, d.size ? from : '')}${row('Weight', weight + pk, d.weight ? from : st.readEst ? 'estimated' : '')}
         ${row('Product type', `<span>${T(KIND_LABEL[d.category] || KIND_LABEL.general)}</span>`, 'estimated')}
         ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, 'estimated')}</tbody></table>${rate}
         ${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}${d.pack && d.pack.kg && d.pack.reason ? `<p class="sc-rnote" dir="auto" data-no-i18n data-sc-packnote>${esc(d.pack.reason)}</p>` : ''}`;
@@ -390,7 +390,7 @@
       } catch (ex) {
         const d = ex.data || {};
         if (!useText && d.link) q('[data-sc-rurl]').value = d.link; // the cleaned link, also when it can't be read
-        if (!st.readUrl || st.readUrl !== q('[data-sc-rurl]').value.trim()) dropLast(); // the same link again keeps what is there
+        if (useText || !st.readUrl || st.readUrl !== q('[data-sc-rurl]').value.trim()) dropLast(); // only the same link again keeps what is there; a pasted page may be another product
         m.textContent = ex.message; m.className = 'form-msg ' + (d.needText && d.link ? 'sc-next' : 'err');
         if (d.needText && d.link) steps(d.link);
         else { const tb = q('[data-sc-rtext]'); tb.hidden = false; const tg = q('[data-sc-rtoggle]'); tg.setAttribute('aria-expanded', 'true'); tg.textContent = T('Use a link instead'); }
