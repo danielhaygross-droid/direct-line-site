@@ -53,7 +53,8 @@ try {
     const label = ui.locator('label:has([name=taxNumber])'), hint = await label.locator('small').innerText();
     assert.match(hint, /VAT.*IOSS/, tag); assert.equal(/[א-ת]/.test(hint), lang === 'he', tag + ' hint language');
     await label.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, `admin-${lang}-${width}-form.png`) });
-    await ui.locator('[name=taxNumber]').fill(BOX); await ui.locator('[data-submit]').click();
+    await ui.locator('[name=taxNumber]').fill((BOX + '  Using shipping labels purchased from Etsy? We’ll do this all for you.  Learn More').slice(0, 300)); // what a real paste leaves in the box
+    await ui.locator('[data-submit]').click();
     const value = ui.locator('dd', { hasText: SHORT }).first(); await value.waitFor({ state: 'attached' });
     await value.evaluate(e => { const d = e.closest('details'); if (d) d.open = true; }); await value.scrollIntoViewIfNeeded();
     assert.ok(await value.isVisible(), tag + ' shown in the order panel'); assert.equal((await value.innerText()).trim(), SHORT);

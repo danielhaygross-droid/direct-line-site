@@ -7,9 +7,17 @@ const AMOUNT_LINE = /^[A-Z]{3}\s*[\d.,]+$|^[\d.,]+\s*[A-Z]{3}$|^[£€]\s*[\d.,]
 // The box Etsy shows on a UK order ("Please write Etsy's UK VAT number, 370 6004 28, on your package ... £123.17 ...").
 // It is written the way the sheet already has it: "UK VAT 370 6004 28, GBP 123.17". Etsy's last sentence may be cut off,
 // because the Tax number box holds 300 characters; anything else after the box is the client's own text and stays.
-const ETSY_UK_BOX = new RegExp(String.raw`(?:please )?write etsy['’]?s uk vat number,? ((?:GB ?)?\d[\d\s]{7,13}\d) ?,? on your package(?: ?\(use it only for this purpose\))?\.?(?: ?This helps ensure that your buyer won['’]t be charged VAT twice\.)?(?: ?Make sure to write the value of this order in pounds,? (£ ?\d(?:[\d.,]*\d)?) ?,? on your package,? too\.?)?(?: ?Using shipping labels purchased from Etsy\? ?We['’]ll do this (?:all for you\.?(?: ?Learn More)?|[a-z ]{0,12}$))?`
+const ETSY_UK_BOX = new RegExp(String.raw`(?:please )?write etsy['’]?s uk vat number,? ((?:GB ?)?\d[\d\s]{7,13}\d) ?,? on your package(?: ?\(use it only for this purpose\))?\.?(?: ?This helps ensure that your buyer won['’]t be charged VAT twice\.)?(?: ?Make sure to write the value of this order in pounds,? (£ ?\d(?:[\d.,]*\d)?) ?,? on your package,? too\.?)?(?: ?Using shipping labels purchased from Etsy\? ?We['’]ll do this all for you\.?(?: ?Learn More\b)?)?`
   .replaceAll(' ?', '\\s*').replace(/ /g, '\\s+'), 'i'); // any white space, also line breaks and non-breaking spaces
-export const shortTax = value => String(value ?? '').replace(ETSY_UK_BOX, (_, number, amount) => `\nUK VAT ${number.replace(/\s+/g, ' ')}${amount ? ', GBP ' + amount.slice(1).trim() : ''}\n`).trim();
+const ETSY_END = "using shipping labels purchased from etsy? we'll do this all for you. learn more";
+export function shortTax(value) {
+  const all = String(value ?? ''), box = ETSY_UK_BOX.exec(all);
+  if (!box) return all.trim();
+  let rest = all.slice(box.index + box[0].length);
+  const end = rest.replace(/\s+/g, ' ').replace(/’/g, "'").trim().toLowerCase();
+  if (all.length >= 295 && (ETSY_END.startsWith(end) || 'learn more'.startsWith(end))) rest = ''; // Etsy's own last words, cut off by the 300 characters
+  return `${all.slice(0, box.index)}\nUK VAT ${box[1].replace(/\s+/g, ' ')}${box[2] ? ', GBP ' + box[2].slice(1).trim() : ''}\n${rest}`.trim();
+}
 const GIFT_LINE = /^gift\s+(?:message|note)\s*:?\s*(.*)$/i;
 const tidy = lines => lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 

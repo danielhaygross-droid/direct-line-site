@@ -14,7 +14,9 @@ test('the UK VAT box from an Etsy order becomes a short tax number with the valu
   const box = ['Please write Etsy’s UK VAT number, 370 6004 28, on your package (use it only for this purpose). This helps ensure that your buyer won’t be charged VAT twice. Make sure to write the value of this order in pounds, £123.17, on your package, too.', '', 'Using shipping labels purchased from Etsy? We’ll do this all for you.', '', 'Learn More'];
   const short = 'UK VAT 370 6004 28, GBP 123.17';
   assert.deepEqual(splitNotes(['Fragile', ...box, 'Gold please'].join(NL)), { notes: ['Fragile', '', 'Gold please'].join(NL), taxNumber: short, giftMessage: '' });
-  assert.equal(shortTax(box.join('').slice(0, 300)), short, 'pasted into the Tax number box, which stops at 300 characters');
+  // A real paste into the Tax number box: line breaks become spaces and the browser stops at 300 characters, so the value's length moves the cut.
+  for (const gap of ['', ' ', '  ']) for (const value of ['£1', '£9.50', '£23.17', '£123.17', '£1,234.50']) for (const lead of ['', '      ', '            '])
+    assert.equal(shortTax((lead + box.filter(Boolean).join(gap).replace('£123.17', value)).slice(0, 300)), 'UK VAT 370 6004 28, GBP ' + value.slice(1), JSON.stringify([gap, value, lead.length]));
   assert.equal(shortTax(box[0].replace(/ Make sure.*/, '')), 'UK VAT 370 6004 28', 'no value given: none is made up');
   assert.equal(shortTax('IOSS IM3720000224, EUR 72.37'), 'IOSS IM3720000224, EUR 72.37');
 });
