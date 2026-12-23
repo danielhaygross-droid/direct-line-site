@@ -169,7 +169,7 @@ try {
       assert.ok(tbCopy.includes('https://item.taobao.com/item.htm?id=695187295066&skuId=5105868151540') && !/bxsign/.test(tbCopy), 'copied details carry the short clean link ' + tbCopy);
       // 6 Dec 2026: any shop link (here Amazon, through the page reader), every variant with its own price and cost, copy buttons.
       await calc.locator('[name=country]').selectOption('US');
-      await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForSelector('.sc-opt');
+      await ui.locator('[data-sc-rurl]').fill('https://www.amazon.com/dp/B0HOURGLASS'); await ui.locator('[data-sc-read]').click(); await ui.waitForFunction(() => !document.querySelector('[data-sc-read]').disabled); /* the last product's options are still there while it reads */ await ui.waitForSelector('.sc-opt');
       assert.ok(calls.reader >= 1, 'read through the page reader'); assert.equal(await ui.locator('[data-sc-rtext]').isVisible(), false, 'the link worked: the paste box closes');
       const vrows = await ui.locator('.sc-opt').allInnerTexts(); assert.equal(vrows.length, 3, 'three variants ' + vrows);
       assert.ok(/30 min/.test(vrows[0]) && /\$\d+\.\d\d/.test(vrows[0]) && /60 min/.test(vrows[1]), 'names and dollar prices ' + vrows);
