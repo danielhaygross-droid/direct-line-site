@@ -11,12 +11,9 @@ export const NEXSCOPE_MSG = {
   nokey: 'The 1688 reader is not set up yet (NEXSCOPE_API_KEY missing in Vercel).',
   setup: 'The 1688 reader is not set up correctly (check NEXSCOPE_API_KEY in Vercel).',
   busy: 'The 1688 reader is busy right now. Try again in a minute or fill in by hand.',
-  credits: 'The 1688 reader has run out of credits.',
-  creditsAdmin: 'The 1688 reader has run out of credits. Top up the Nexscope account.',
+  credits: 'The 1688 reader is not available right now.', // no Nexscope credits; the reason is in the server log. On screen only what to do next (Erwin, 24 Dec 2026)
   // the link was read from the page instead (no real package weight there): said next to the result
   warn: 'The 1688 reader did not answer, so the real 1688 package weight is missing. Check the weight by hand.',
-  warnCredits: 'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand.',
-  warnCreditsAdmin: 'The 1688 reader has run out of credits, so the real 1688 package weight is missing. Check the weight by hand. Top up the Nexscope account.',
   none: 'No 1688 products found for this photo. Try a clearer photo of the product alone.',
 };
 export const nexscopeReady = () => !!process.env.NEXSCOPE_API_KEY;
@@ -92,7 +89,7 @@ async function geminiJson(parts, schema, ms = TIMEOUT_MS) {
   return g.ok ? g.data : null;
 }
 // Erwin, 17 Dec 2026: the listing gives the product's weight (or the seller's box); the parcel weighs more once it is packed for the
-// trip abroad (Ye: a 1 kg stand ships as 1.5 kg). Gemini judges the extra kg from what the product is. failed: it gave no usable answer, so the screen says the packing is missing (24 Dec 2026: Gemini was busy and the price came out without packing, without a word).
+// trip abroad (Ye: a 1 kg stand ships as 1.5 kg). Gemini judges the extra kg from what the product is. failed: it gave no usable answer, so the screen shows no price until the packing is in (24 Dec 2026: Gemini was busy and the price came out too low, without a word).
 export async function packagingKg(f) {
   const w = f.weight?.kg ?? (f.variants || []).find(v => v.weightKg)?.weightKg;
   if (!(w > 0) && !f.size) return { kg: 0 };

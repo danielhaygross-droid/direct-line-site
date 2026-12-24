@@ -104,7 +104,7 @@
               <div class="sc-matches" data-sc-matches></div>
               <p class="sc-or">${T('No link? Type the weight')}</p>
               <div class="sc-type">
-                <label class="field"><span>${T('Weight (kg)')}</span><input name="weight" type="number" min="0" max="1000" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 0.25'))}" value="${esc(st.weight || '')}"></label>
+                <label class="field"><span>${T('Packed weight (kg)')}</span><input name="weight" type="number" min="0" max="1000" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 0.25'))}" value="${esc(st.weight || '')}"></label>
                 <label class="field"><span>${T('Product price ($)')}</span><input name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${esc(T('e.g. 10'))}" value="${esc(st.price || '')}"></label>
               </div>
             </section>
@@ -166,19 +166,21 @@
     const bigPrice = cost => round2(cost + (feeNow() || 0));
     const priceNow = () => { const v = el.querySelector('[data-calc]').price.value.trim(); return v !== '' && Number(v) >= 0 ? Number(v) : null; };
     const FROM = { 1688: 'from 1688', listing: 'from listing', est: 'estimated' };
+    // Erwin, 24 Dec 2026: no price without the weight and the packing. A listed weight whose packing could not be estimated gives none until it is read again or typed.
+    const noPack = (from = st.weightFrom) => !!(from && st.read?.fields.pack?.failed);
     function result() {
-      const out = el.querySelector('[data-calc-out]'), f = el.querySelector('[data-calc]'), q = quote(cfg.data, input()), price = priceNow();
+      const out = el.querySelector('[data-calc-out]'), f = el.querySelector('[data-calc]'), q = noPack() ? null : quote(cfg.data, input()), typed = priceNow(), price = q && !q.actual ? null : typed; // from the size alone: the shipping only
       st.last = q;
       variants(); how(q, price); check(q); size(q);
       const v = st.read && st.variant != null ? st.read.fields.variants[st.variant] : null, title = st.read ? [st.read.fields.title, v && v.name].filter(Boolean).join(' · ') : '';
       const vname = title ? `<span class="sc-vname" dir="auto" data-no-i18n>${esc(title)}</span>` : '';
-      if (!q) { out.innerHTML = `${vname}<small>${T('Price')}</small><strong>—</strong><div class="bd">${T(price != null ? 'Type the weight to see the price.' : 'Paste a link, or type the weight, to see the price.')}</div>`; return; }
+      if (!q) { out.innerHTML = `${vname}<small>${T('Price')}</small><strong>—</strong><div class="bd">${T(typed != null || noPack() ? 'Type the packed weight to see the price.' : 'Paste a link, or type the weight, to see the price.')}</div>`; return; }
       const cost = price != null ? round2(price + q.total) : null, fee = feeNow(), part = (a, n) => `<span><span>${T(a)}</span> <bdi>${M(n)}</bdi></span>`;
       const weight = q.basis === 'size' ? `<b>${T('Estimate from the size only (weight unknown).')}</b>`
         : q.basis === 'estimate' ? `<b>${T('Weight estimated from the size and material:')}</b> ${T('about')} <span dir="ltr">${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh} ${T('kg')})</span>`
         : `<span>${T('Weight')}</span> <bdi>${q.actual} ${T('kg')}</bdi>${st.weightFrom ? ` · <span>${T(FROM[st.weightFrom])}</span>${st.pack ? ` · <span>${T('packing included')}</span>` : ''}` : ''}`;
       out.innerHTML = `${vname}<small><span>${T(cost == null ? 'Shipping' : admin ? 'The client pays' : 'Total cost')}</span> · <span>${esc(T(nameOf(rates(), f.country.value)))}</span></small><strong>${M(cost == null ? q.total : bigPrice(cost))}</strong>
-        ${cost == null ? `<div class="bd">${T(admin ? 'Add the product price to see what the client pays.' : 'Add the product price to see the total cost.')}</div>` : `<div class="sc-sum">${part('Product', price)}<i>+</i>${part('Shipping', q.total)}${admin ? `<i>+</i>${part('Our fee', fee)}` : ''}</div>`}
+        ${cost == null ? `<div class="bd">${T(typed != null ? 'Type the packed weight to see the price.' : admin ? 'Add the product price to see what the client pays.' : 'Add the product price to see the total cost.')}</div>` : `<div class="sc-sum">${part('Product', price)}<i>+</i>${part('Shipping', q.total)}${admin ? `<i>+</i>${part('Our fee', fee)}` : ''}</div>`}
         ${cost != null && admin ? `<div class="sc-ours">${part('Our cost', cost)} <small>${T('only our team sees this')}</small></div>` : ''}
         <div class="bd">${weight}${q.usedVolumetric && q.basis === 'both' ? `<br><span>${T('Charged as')}</span> <bdi>${q.chargeable} ${T('kg')}</bdi> <span>${T('because the box is big')}</span>` : ''}${q.estimated ? `<br>${T('Estimated rate (not confirmed by the supplier yet).')}` : ''}</div>
         ${admin && cost == null ? '' : `<div class="sc-copyrow"><button type="button" class="btn btn-sm sc-copy" ${admin ? 'data-sc-copyclient' : 'data-sc-copy'}>${T(admin ? 'Copy for the client' : 'Copy')}</button></div>`}`;
@@ -213,8 +215,8 @@
     function compare() {
       const box = el.querySelector('[data-sc-comparebox]'), i = input(), rows = [];
       let peak = 0;
-      for (const c of Object.keys(rates())) { if (hidden(cfg, c)) continue; const q = quote(cfg.data, { ...i, country: c }); if (q) { rows.push([c, q]); peak = peak || q.peak; } }
-      if (!rows.length) { box.innerHTML = `<p class="sc-empty">${T('Enter the weight or the size to compare the countries.')}</p>`; return; }
+      for (const c of Object.keys(rates())) { if (hidden(cfg, c)) continue; const q = noPack() ? null : quote(cfg.data, { ...i, country: c }); if (q) { rows.push([c, q]); peak = peak || q.peak; } }
+      if (!rows.length) { box.innerHTML = `<p class="sc-empty">${T(noPack() ? 'Type the packed weight to see the price.' : 'Enter the weight or the size to compare the countries.')}</p>`; return; }
       rows.sort((a, b) => a[1].total - b[1].total || a[0].localeCompare(b[0]));
       box.innerHTML = `<table class="sc-table"><thead><tr><th>${T('Country')}</th><th>${T('Rate per kg')}</th><th>${T('Total')}</th></tr></thead><tbody>${rows.map(([c, q], n) => `<tr${n === 0 ? ' class="best"' : ''}${c === i.country ? ' aria-current="true"' : ''} data-sc-row="${c}"><td>${esc(T(label(c)))}</td><td dir="ltr">${M(q.perKg)}</td><td dir="ltr"><b>${M(q.total)}</b></td></tr>`).join('')}</tbody></table>${peak ? `<p class="sc-empty">${peakNote(rows.find(r => r[1].peak)[1])}</p>` : ''}`;
     }
@@ -266,7 +268,7 @@
     const readFrom = () => (st.read.source === '1688' ? '1688' : 'listing');
     const baseWeight = () => (st.readBaseWeight != null ? st.readBaseWeight : input().weightKg);
     const variantInput = v => ({ ...input(), weightKg: v && v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight() });
-    const variantCost = v => { const q = quote(cfg.data, variantInput(v)); return q && v.usd != null ? { ship: q.total, cost: round2(v.usd + q.total) } : q ? { ship: q.total, cost: null } : null; };
+    const variantCost = v => { const q = noPack(v.weightKg ? readFrom() : st.baseFrom) ? null : quote(cfg.data, variantInput(v)); return q && q.actual && v.usd != null ? { ship: q.total, cost: round2(v.usd + q.total) } : q ? { ship: q.total, cost: null } : null; };
     function variants() {
       const box = el.querySelector('[data-sc-vars]'), list = st.read ? st.read.fields.variants || [] : [];
       if (!list.length) { box.innerHTML = ''; return; }
@@ -294,7 +296,7 @@
       const what = [Number(f.weight.value) > 0 ? `${f.weight.value} ${T('kg')}` : '', [f.l.value, f.w.value, f.h.value].every(x => Number(x) > 0) ? `${f.l.value} × ${f.w.value} × ${f.h.value} ${T('cm')}` : ''].filter(Boolean).join(', ');
       if (what) L.push(`${T('Weight / size')}: ${what}`);
       const price = f.price.value.trim() !== '' ? Number(f.price.value) : NaN;
-      if (price >= 0) {
+      if (price >= 0 && q.actual) {
         const cost = round2(price + q.total);
         L.push(`${T('Product')} ${plainMoney(price)} + ${T('shipping')} ${plainMoney(q.total)} = ${T('Cost')} ${plainMoney(cost)}`);
         if (admin) { const fee = feeNow(); L.push(`${T('Client pays')} ${plainMoney(round2(cost + fee))} (${T('with our fee')} ${plainMoney(fee)})`); }
@@ -304,7 +306,7 @@
     }
     // Ready to send: the name and the price only. No link, cost or fee, and no Chinese name (it would show where we buy).
     function clientText() {
-      const r = st.read, v = r && st.variant != null ? (r.fields.variants || [])[st.variant] : null, price = priceNow(), q = st.last; if (!q || price == null) return ''; // shipping alone has no fee in it: never quoted
+      const r = st.read, v = r && st.variant != null ? (r.fields.variants || [])[st.variant] : null, price = priceNow(), q = st.last; if (!q || !q.actual || price == null) return ''; // shipping alone has no fee in it: never quoted
       const name = [r && r.fields.title, v && v.name].filter(s => s && !/[\u3400-\u9fff]/.test(s)).join(' — '), to = T(nameOf(rates(), input().country));
       return [name, `Price delivered to ${to}: ${plainMoney(bigPrice(round2(price + q.total)))}`].filter(Boolean).join('\n');
     }
@@ -364,7 +366,7 @@
     // What was filled in and the one thing still to type. Not in red: a page without a weight is normal, not a failure (24 Dec 2026).
     function readDone(r) {
       const m = el.querySelector('[data-sc-rmsg]'), kg = el.querySelector('[data-calc]').weight.value > 0, usd = priceNow() != null;
-      const next = [r.warn, kg && st.read?.fields.pack?.failed && 'The packing weight is missing, so the price may be too low. Try again in a minute, or add it to the weight by hand.', !kg && 'No weight found. Type it below.', r.option ? 'This option has no price of its own here. Check it and type it below.' : !usd && 'No price found. Type it below.'].filter(Boolean);
+      const next = [r.warn, noPack() && 'The packing weight is missing, so there is no price yet. Try again in a minute, or type the packed weight.', !kg && 'No weight found. Type it below.', r.option ? 'This option has no price of its own here. Check it and type it below.' : !usd && 'No price found. Type it below.'].filter(Boolean);
       m.innerHTML = next.length ? `${!kg && usd && !r.option ? `<span>${T('The price is filled in.')}</span> ` : ''}${next.map(x => `<b>${esc(T(x))}</b>`).join(' ')}` : `<span>${T('Done. The weight and the price are filled in.')}</span>`;
       m.className = 'form-msg ' + (next.length ? 'sc-next' : 'ok');
       return next.length;
@@ -447,7 +449,7 @@
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');
       const mine = e => ['country', 'category', 'weight', 'l', 'w', 'h', 'material', 'packing', 'price'].includes(e.target.name); // the link, photo and order boxes sit in the same form
-      const link = e => { if (e.target.name === 'price') st.variant = null; if (e.target.name === 'weight') { st.weightFrom = st.baseFrom = ''; if (st.read) st.readBaseWeight = f.weight.value; } if (e.target.name === 'packing') st.packPicked = true; else if (e.target.name === 'material' && !st.packPicked) f.packing.value = defaultPacking(f.material.value); };
+      const link = e => { if (e.target.name === 'price') st.variant = null; if (e.target.name === 'weight') { if (noPack()) el.querySelector('[data-sc-rmsg]').textContent = ''; st.weightFrom = st.baseFrom = ''; if (st.read) st.readBaseWeight = f.weight.value; } if (e.target.name === 'packing') st.packPicked = true; else if (e.target.name === 'material' && !st.packPicked) f.packing.value = defaultPacking(f.material.value); };
       f.addEventListener('input', e => { if (!mine(e)) return; link(e); remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
       // a typed box already redrew on input; redrawing again as it loses focus would swap the button being clicked
       f.addEventListener('change', e => { if (!mine(e) || (e.isTrusted && e.target.tagName === 'INPUT')) return; link(e); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });

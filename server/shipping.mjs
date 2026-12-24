@@ -262,8 +262,8 @@ export async function readListing(DB, b, who) {
   if (!(await takeRead(DB, who))) return { ok: false, error: READS_FULL };
   // A 1688 product: its real price, package weight and box size for every option (no page reading, no Gemini).
   let nxError = '';
-  const warned = r => (nxError ? { ...r, warn: nxError === NEXSCOPE_MSG.credits ? NEXSCOPE_MSG.warnCredits : NEXSCOPE_MSG.warn } : r);
-  const failed = r => (nxError === NEXSCOPE_MSG.credits ? { ...r, error: nxError } : r); // nothing read at all: the credits are the reason to show
+  const warned = r => (nxError ? { ...r, warn: NEXSCOPE_MSG.warn } : r);
+  const failed = r => (nxError === NEXSCOPE_MSG.credits ? { ...r, error: nxError } : r); // nothing read at all: the reader being off is the reason to show
   if (oid) { const r = await from1688(DB, oid, url); if (r.ok || !key) return r; nxError = r.error; }
   let text;
   if (pasted) text = pasted.slice(0, MAX_PASTED);
@@ -353,13 +353,11 @@ export async function routeShipping(request, path, ctx, who) {
     else await DB.prepare('INSERT INTO calc_history (at, by_name, role, data) VALUES (?, ?, ?, ?)').bind(now(), by, role, JSON.stringify(e)).run();
     return json({ ok: true });
   }
-  // Only an admin is told to top up the account; a supplier sees no account details.
-  const forWho = r => (!admin ? r : r.error === NEXSCOPE_MSG.credits ? { ...r, error: NEXSCOPE_MSG.creditsAdmin } : r.warn === NEXSCOPE_MSG.credits ? { ...r, warn: NEXSCOPE_MSG.creditsAdmin } : r.warn === NEXSCOPE_MSG.warnCredits ? { ...r, warn: NEXSCOPE_MSG.warnCreditsAdmin } : r);
-  if (sub === '/read' && method === 'POST') { const r = forWho(await readListing(DB, await body(), who)); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
+  if (sub === '/read' && method === 'POST') { const r = await readListing(DB, await body(), who); return json(r, r.ok ? 200 : r.needText ? 200 : /not set up/.test(r.error || '') ? 503 : 400); }
   if (sub === '/photo' && method === 'POST') {
     if (!nexscopeReady()) return json({ ok: false, error: NEXSCOPE_MSG.nokey }, 503);
     if (!(await takeRead(DB, who))) return json({ ok: false, error: READS_FULL }, 400);
-    const b = await body(), r = forWho(await photoSearch(b.image, { cropped: b.cropped === true, keyword: b.keyword, look: b.look }));
+    const b = await body(), r = await photoSearch(b.image, { cropped: b.cropped === true, keyword: b.keyword, look: b.look });
     if (r.ok && !r.crop && !r.matches.length) r.fields = await photoFields(DB, r.look);
     return json(r, r.ok ? 200 : 400);
   }

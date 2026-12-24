@@ -81,6 +81,10 @@ try {
     assert.equal((await money('.sc-ours bdi'))[0], 15.9, tag + ': our cost is the smaller line');
     const rows = (await ui.locator('[data-sc-how] .sc-row b').allInnerTexts()).map(x => Number(x.split('=').pop().replace(/[^\d.]/g, '')));
     assert.equal(rows.slice(0, -1).reduce((a, b) => a + b, 0).toFixed(2), pay, tag + ': the lines in More details add up ' + rows); assert.equal(rows.at(-1).toFixed(2), pay);
+    // Erwin, 24 Dec 2026: no price without a weight. The size alone gives only a shipping estimate: no client price, nothing to copy for the client
+    const size = async v => { for (const n of ['l', 'w', 'h']) await calc().locator(`[name=${n}]`).fill(v); }; await size('20'); await calc().locator('[name=weight]').fill(''); await ui.waitForTimeout(150);
+    assert.equal(await out.locator('.sc-sum, .sc-ours, [data-sc-copyclient]').count(), 0, tag + ': size only: no client price and nothing to copy'); const est = flat(await out.locator('strong').innerText()), more = (await ui.locator('[data-sc-how] .sc-row b').allInnerTexts()).map(x => flat(x));
+    assert.ok(/^\$\d/.test(est) && more.at(-1) === est && !more.includes('$10.00'), tag + ': size only: More details ends in the same shipping estimate ' + more); await calc().locator('[name=weight]').fill('0.1'); await size('');
     // layout: phone fields stack full width, size boxes as tall as the others, Hebrew placeholder
     const box = async sel => calc().locator(sel).boundingBox(), full = (await box('[name=country]')).width;
     if (w === 390) { for (const n of ['category', 'material']) assert.ok(Math.abs((await box(`[name=${n}]`)).width - full) < 4, tag + ': ' + n + ' full width'); for (const n of ['weight', 'price']) assert.ok((await box(`[name=${n}]`)).width > 120, tag + ': ' + n + ' wide enough'); assert.ok(full > 280, tag + ': destination wide enough'); }
