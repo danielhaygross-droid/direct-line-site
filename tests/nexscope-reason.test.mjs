@@ -47,9 +47,8 @@ test('a timeout is tried once more: success the second time, busy after two time
   noKeyLogged();
 });
 
-test('the supplier message names no account; only the admin one says to top up', () => {
-  assert.ok(!/Nexscope|account|top up/i.test(NEXSCOPE_MSG.credits));
-  assert.ok(NEXSCOPE_MSG.creditsAdmin.startsWith(NEXSCOPE_MSG.credits) && /Top up the Nexscope account/.test(NEXSCOPE_MSG.creditsAdmin));
+test('no credits: the message names no account, asks for no top-up and does not say to try again', () => {
+  assert.ok(!/Nexscope|account|top up|credits|try again/i.test(NEXSCOPE_MSG.credits));
 });
 
 // 24 Dec 2026, live: "13011 Not enough credits" with HTTP 200. The photo search failed and threw away what Gemini had read in the photo.
