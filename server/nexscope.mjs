@@ -92,7 +92,7 @@ async function geminiJson(parts, schema, ms = TIMEOUT_MS) {
   return g.ok ? g.data : null;
 }
 // Erwin, 17 Dec 2026: the listing gives the product's weight (or the seller's box); the parcel weighs more once it is packed for the
-// trip abroad (Ye: a 1 kg stand ships as 1.5 kg). Gemini judges the extra kg from what the product is; 0 when it can't.
+// trip abroad (Ye: a 1 kg stand ships as 1.5 kg). Gemini judges the extra kg from what the product is. failed: it gave no usable answer, so the screen says the packing is missing (24 Dec 2026: Gemini was busy and the price came out without packing, without a word).
 export async function packagingKg(f) {
   const w = f.weight?.kg ?? (f.variants || []).find(v => v.weightKg)?.weightKg;
   if (!(w > 0) && !f.size) return { kg: 0 };
@@ -100,7 +100,7 @@ export async function packagingKg(f) {
     + `Product: ${f.title || ''}\nType: ${f.category || ''}, material: ${f.material || ''}\nWeight: ${w > 0 ? `${w} kg (${f.weight?.of || 'product'})` : 'not given'}\nSize: ${f.size ? `${f.size.cm.join(' x ')} cm (${f.size.of})` : 'not given'}` }],
   { type: 'OBJECT', properties: { extraKg: { type: 'NUMBER' }, reason: { type: 'STRING' } }, required: ['extraKg', 'reason'] });
   const kg = Number(g?.extraKg);
-  if (!(kg > 0) || kg > Math.max(2, (w || 0) * 2)) return { kg: 0 }; // nonsense answers are ignored
+  if (!g || !(kg >= 0) || kg > Math.max(2, (w || 0) * 2)) return { kg: 0, failed: true }; // nonsense answers are ignored
   return { kg: Math.round(kg * 100) / 100, reason: String(g.reason || '').replace(/\s+/g, ' ').trim().slice(0, 200) };
 }
 const MIME = { '/9j/': 'image/jpeg', iVBOR: 'image/png', UklGR: 'image/webp', R0lGO: 'image/gif' };

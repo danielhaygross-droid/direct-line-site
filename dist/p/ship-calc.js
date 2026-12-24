@@ -364,7 +364,7 @@
     // What was filled in and the one thing still to type. Not in red: a page without a weight is normal, not a failure (24 Dec 2026).
     function readDone(r) {
       const m = el.querySelector('[data-sc-rmsg]'), kg = el.querySelector('[data-calc]').weight.value > 0, usd = priceNow() != null;
-      const next = [r.warn, !kg && 'No weight found. Type it below.', r.option ? 'This option has no price of its own here. Check it and type it below.' : !usd && 'No price found. Type it below.'].filter(Boolean);
+      const next = [r.warn, kg && st.read?.fields.pack?.failed && 'The packing weight is missing, so the price may be too low. Try again in a minute, or add it to the weight by hand.', !kg && 'No weight found. Type it below.', r.option ? 'This option has no price of its own here. Check it and type it below.' : !usd && 'No price found. Type it below.'].filter(Boolean);
       m.innerHTML = next.length ? `${!kg && usd && !r.option ? `<span>${T('The price is filled in.')}</span> ` : ''}${next.map(x => `<b>${esc(T(x))}</b>`).join(' ')}` : `<span>${T('Done. The weight and the price are filled in.')}</span>`;
       m.className = 'form-msg ' + (next.length ? 'sc-next' : 'ok');
       return next.length;
@@ -372,7 +372,7 @@
     // Taobao, Tmall and 1688 open only for a logged-in person, which our server never is but the user's own browser can be.
     // So the user copies the open page: 3 key presses, and Ctrl+V anywhere on the calculator reads it (onPaste).
     const keys = k => `<kbd dir="ltr" data-no-i18n>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'}+${k}</kbd>`;
-    const copySteps = link => `<div class="sc-copypage" data-sc-copypage><b>${T('Copy the page instead')}</b><ol><li><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${T('Open the product page')}</a></li><li><span>${T('Click an empty spot on that page, then press')}</span> ${keys('A')} <span>${T('then')}</span> ${keys('C')}</li><li><span>${T('Come back here and press')}</span> ${keys('V')}</li></ol>${cfg.data.photo ? `<small>${T('On a phone: add a screenshot of the page as a photo instead.')}</small>` : ''}</div>`;
+    const copySteps = link => `<div class="sc-copypage" data-sc-copypage><b>${T('Copy the page instead')}</b><ol><li><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${T('Open the product page')}</a></li><li><span>${T('Click the product name on that page, then press')}</span> ${keys('A')} <span>${T('then')}</span> ${keys('C')}</li><li><span>${T('Come back here and press')}</span> ${keys('V')}</li></ol>${cfg.data.photo ? `<small>${T('On a phone: add a screenshot of the page as a photo instead.')}</small>` : ''}</div>`;
     async function runRead(useText) {
       const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), btns = el.querySelectorAll('[data-sc-read],[data-sc-readtext]');
       const body = useText ? { text: q('[data-sc-rtextarea]').value } : { url: q('[data-sc-rurl]').value };
@@ -442,7 +442,7 @@
       const t = e.clipboardData ? e.clipboardData.getData('text/plain').trim() : '', at = e.target.closest && e.target.closest('input,textarea,select,[contenteditable]');
       if (t.length > 200 && t.split('\n').length > 5 && (!at || at.closest('[data-sc-readbox]'))) { e.preventDefault(); el.querySelector('[data-sc-rtextarea]').value = t.slice(0, 30000); runRead(true); }
       // The steps are on screen but the page was not copied (Ctrl+C with the cursor in the shop's search box copies nothing): say so, not silence.
-      else if (el.querySelector('[data-sc-copypage]') && (!at || (at.matches('[data-sc-rurl]') && !t.includes('.')))) { e.preventDefault(); const m = el.querySelector('[data-sc-rmsg]'); m.textContent = T('The price and weight are not in this copy. Click an empty spot on the product page, select all, copy, and paste again.'); m.className = 'form-msg sc-next'; }
+      else if (el.querySelector('[data-sc-copypage]') && (!at || (at.matches('[data-sc-rurl]') && !t.includes('.')))) { e.preventDefault(); const m = el.querySelector('[data-sc-rmsg]'); m.textContent = T('The price and weight are not in this copy. Click the product name on that page, select all, copy, and paste again. On a phone, add a screenshot instead.'); m.className = 'form-msg sc-next'; }
     }
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');
