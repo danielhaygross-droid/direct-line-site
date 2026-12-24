@@ -124,7 +124,7 @@ details.sc-order[open]>summary{margin-bottom:10px}
 .sc-step h4 i{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--navy,#10201a);color:#fff;font-size:13px;font-style:normal;font-weight:600}
 .sc-step .field{margin:0}.sc-step .field select{width:100%;min-width:0;min-height:44px}
 .sc-or{margin:4px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:14px;font-weight:600}
-.sc-type{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sc-type input{width:100%;min-width:0;min-height:44px}
+.sc-type{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sc-type .field{grid-template-rows:1fr auto}.sc-type input{width:100%;min-width:0;min-height:44px}
 .sc .calc-out small{font-size:14px;color:#dfe4e8}
 .sc-sum,.sc-ours{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:14px;color:#e6eaee}.sc-sum i{font-style:normal;color:#9aa6b2}
 .sc-ours{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.16);color:#c9d0d6}.sc .calc-out .sc-ours small{font-size:13px;color:#b3bdc7}
