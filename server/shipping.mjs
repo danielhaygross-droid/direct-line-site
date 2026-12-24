@@ -4,7 +4,7 @@
 // Everything lives in portal_settings; the constants below are the defaults, so nothing changes until someone edits.
 // STRICT: a supplier login never gets our fee / markup / "client pays" / profit (see supplierSafe + tests/shipping-options.test.mjs).
 
-import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, productUrl, fetchListingHtml, fetchListingViaReader, shareLinkTarget, taobaoItemUrl, taobaoShareTarget, isTaobaoLoginText, TAOBAO_LOGIN_ERR, looksBlocked, pageToText, callGemini, cleanListing, listingToFields } from './listing-reader.mjs';
+import { hooks, FX_DEFAULTS, DEFAULT_MODEL, MESSAGES, MAX_PASTED, listingUrlError, productUrl, fetchListingHtml, fetchListingViaReader, shareLinkTarget, taobaoItemUrl, taobaoShareTarget, isTaobaoLoginText, TAOBAO_LOGIN_ERR, COPY_BAD, looksBlocked, pageToText, callGemini, cleanListing, listingToFields } from './listing-reader.mjs';
 import { nexscopeReady, offerIdOf, productDetail, photoSearch, packagingKg, NEXSCOPE_MSG } from './nexscope.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -288,7 +288,10 @@ export async function readListing(DB, b, who) {
   const g = await callGemini(text, key, process.env.GEMINI_MODEL || DEFAULT_MODEL);
   if (!g.ok) return failed(g);
   const { fx, meta } = await currentFx(DB, await readOptions(DB));
-  const fields = listingToFields(g.listing, fx); fields.pack = await packagingKg(fields);
+  const fields = listingToFields(g.listing, fx);
+  // Only the top of the page was copied (24 Dec 2026: a search word from 1688's top bar came back as the product name): say so.
+  if (pasted && !fields.price && !fields.weight && !fields.size && !fields.variants.length) return { ok: false, needText: true, error: COPY_BAD };
+  fields.pack = await packagingKg(fields);
   return warned({ ok: true, fields, fxMeta: meta, ...(pasted ? {} : { link: url }) });
 }
 

@@ -151,7 +151,7 @@ try {
       // 24 Dec 2026 (Erwin): the link alone can never work, so the screen says what to do: open the page, Ctrl+A, Ctrl+C, Ctrl+V.
       const how = ui.locator('[data-sc-copypage]'), open = how.locator('a');
       assert.deepEqual([await open.innerText(), await open.getAttribute('href'), await open.getAttribute('target'), await open.getAttribute('rel')], ['Open the product page', await ui.locator('[data-sc-rurl]').inputValue(), '_blank', 'noopener noreferrer'], 'a button opens the product page in a new tab');
-      assert.equal(flat(await how.locator('ol').innerText()).trim(), 'Open the product page On that page press Ctrl+A then Ctrl+C Come back here and press Ctrl+V', 'three steps');
+      assert.equal(flat(await how.locator('ol').innerText()).trim(), 'Open the product page Click an empty spot on that page, then press Ctrl+A then Ctrl+C Come back here and press Ctrl+V', 'three steps');
       assert.ok(!/err/.test(await ui.locator('[data-sc-rmsg]').getAttribute('class')), 'a next step, not a red error');
       await ui.locator('[data-sc-readbox]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-taobao-login.png`) });
       // the copied page, with a real Ctrl+V in the link box: read by itself, no other button. Google is busy once, and nobody notices.

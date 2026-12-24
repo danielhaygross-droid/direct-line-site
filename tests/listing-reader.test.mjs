@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hooks, listingUrlError, isKnownListingHost, cleanVariants, fetchListingHtml, pageToText, callGemini, cleanListing, toUsd, listingToFields, FX_DEFAULTS } from '../server/listing-reader.mjs';
+import { readFileSync } from 'node:fs';
+import { hooks, listingUrlError, isKnownListingHost, cleanVariants, fetchListingHtml, pageToText, callGemini, cleanListing, toUsd, listingToFields, FX_DEFAULTS, COPY_BAD } from '../server/listing-reader.mjs';
 import { readListing, normalizeOptions, applyOptionsPatch } from '../server/shipping.mjs';
 
 const realFetch = hooks.fetch;
@@ -239,4 +240,15 @@ test('readListing: Taobao behind its login → a clear message at once, the outs
     assert.equal((await readListing(fakeDb(), { url: 'https://www.aliexpress.com/item/1.html' }, { admin: true, by: 'x' })).error, 'The page could not be read from the link.');
     assert.ok(seen.some(u => u.startsWith(READER_BASE)), 'other shops: asked');
   } finally { if (keep !== undefined) process.env.GEMINI_API_KEY = keep; else delete process.env.GEMINI_API_KEY; }
+});
+
+// 24 Dec 2026: only the top of a 1688 page was copied, and a search word came back as the product.
+test('a pasted page with no price, weight, size or options is called a bad copy', async () => {
+  const keep = process.env.GEMINI_API_KEY, keepFetch = hooks.fetch; process.env.GEMINI_API_KEY = 'test-only';
+  const read = async l => { hooks.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(l) }] } }] })); return readListing(fakeDb(), { text: 'x' }, { admin: true, by: 'x' }); };
+  try {
+    const r = await read({ title: 'Search word' }); assert.deepEqual([r.ok, r.needText, r.error], [false, true, COPY_BAD]);
+    assert.ok(readFileSync(new URL('../dist/p/ship-calc.js', import.meta.url), 'utf8').includes(COPY_BAD), 'the calculator says the same words');
+    for (const l of [{ price: 10, currency: 'CNY' }, { productWeightKg: 0.2 }, { productSizeCm: [10, 5, 2] }]) assert.equal((await read({ title: 'Lighter', ...l })).ok, true, JSON.stringify(l));
+  } finally { hooks.fetch = keepFetch; if (keep === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = keep; }
 });
