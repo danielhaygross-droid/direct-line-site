@@ -84,7 +84,10 @@ try {
     // Erwin, 24 Dec 2026: no price without a weight. The size alone gives only a shipping estimate: no client price, nothing to copy for the client
     const size = async v => { for (const n of ['l', 'w', 'h']) await calc().locator(`[name=${n}]`).fill(v); }; await size('20'); await calc().locator('[name=weight]').fill(''); await ui.waitForTimeout(150);
     assert.equal(await out.locator('.sc-sum, .sc-ours, [data-sc-copyclient]').count(), 0, tag + ': size only: no client price and nothing to copy'); const est = flat(await out.locator('strong').innerText()), more = (await ui.locator('[data-sc-how] .sc-row b').allInnerTexts()).map(x => flat(x));
-    assert.ok(/^\$\d/.test(est) && more.at(-1) === est && !more.includes('$10.00'), tag + ': size only: More details ends in the same shipping estimate ' + more); await calc().locator('[name=weight]').fill('0.1'); await size('');
+    assert.ok(/^\$\d/.test(est) && more.at(-1) === est && !more.includes('$10.00'), tag + ': size only: More details ends in the same shipping estimate ' + more);
+    // the shared history had a total for the same entry; an entry with a weight keeps its total
+    const newest = ui.locator('[data-sc-shared] li').first(); if (w === 1440) { await newest.filter({ hasText: /20 × 20 × 20|20×20×20/ }).waitFor({ state: 'attached', timeout: 8000 }); const h = flat(await newest.textContent()); assert.ok(h.includes('$10.00') && h.includes(est), tag + ': history: product and shipping ' + h); assert.equal(await newest.locator('.sc-hres b').count(), 0, tag + ': history: no total without a weight ' + h); }
+    await calc().locator('[name=weight]').fill('0.1'); await size(''); if (w === 1440) { await newest.filter({ hasText: '$15.90' }).waitFor({ state: 'attached', timeout: 8000 }); }
     // layout: phone fields stack full width, size boxes as tall as the others, Hebrew placeholder
     const box = async sel => calc().locator(sel).boundingBox(), full = (await box('[name=country]')).width;
     if (w === 390) { for (const n of ['category', 'material']) assert.ok(Math.abs((await box(`[name=${n}]`)).width - full) < 4, tag + ': ' + n + ' full width'); for (const n of ['weight', 'price']) assert.ok((await box(`[name=${n}]`)).width > 120, tag + ': ' + n + ' wide enough'); assert.ok(full > 280, tag + ': destination wide enough'); }

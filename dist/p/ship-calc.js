@@ -234,7 +234,7 @@
     // Shared history (Erwin, 18 Dec 2026): everyone's last quotes, with who made them. Product + shipping only, never our fee.
     const sharedHtml = () => {
       const list = st.shared || [];
-      const row = h => { const cost = h.price != null ? h.price + h.shipping : null, prod = h.title || h.variant ? `<span class="sc-hprod" dir="auto" data-no-i18n>${h.link ? `<a href="${esc(h.link)}" target="_blank" rel="noopener noreferrer">${esc(h.title || h.link)}</a>` : esc(h.title)}${h.variant ? ` · ${esc(h.variant)}` : ''}</span>` : '';
+      const row = h => { const cost = h.price != null && h.weight ? h.price + h.shipping : null, prod = h.title || h.variant ? `<span class="sc-hprod" dir="auto" data-no-i18n>${h.link ? `<a href="${esc(h.link)}" target="_blank" rel="noopener noreferrer">${esc(h.title || h.link)}</a>` : esc(h.title)}${h.variant ? ` · ${esc(h.variant)}` : ''}</span>` : '';
         return `<li><div class="sc-hwho"><b data-no-i18n>${esc(h.by)}</b>${h.old ? `<small>${T('Earlier quote')}</small>` : `<small dir="auto" data-no-i18n>${esc(new Date(h.at * 1000).toLocaleString(loc(lang()), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small>`}</div>${prod}<div class="sc-hres"><span>${esc(T(nameOf(rates(), h.country)))}</span><span dir="ltr" data-no-i18n>${esc(what(h))}</span>${h.price != null ? `<span><span>${T('Product')}</span> <bdi data-no-i18n>${M(h.price)}</bdi></span>` : ''}<span><span>${T('shipping')}</span> <bdi data-no-i18n>${M(h.shipping)}</bdi></span>${cost != null ? `<span><span>${T(admin ? 'Our cost' : 'Cost')}</span> <b dir="ltr" data-no-i18n>${M(cost)}</b></span>` : ''}</div></li>`; };
       return `<h4>${T('Calculator history')}</h4><p class="sc-empty">${T('Everyone’s quotes, newest first: who used the calculator and what it gave.')}</p>${list.length ? `<ul class="sc-hist">${list.map(row).join('')}</ul>` : `<p class="sc-empty">${T('No quotes yet.')}</p>`}`;
     };
@@ -281,7 +281,7 @@
       const v = st.read && (st.read.fields.variants || [])[n], f = el.querySelector('[data-calc]'); if (!v) return;
       // an option without its own price: when no option has one, the page's single price stays; otherwise it is another option's price, so never used
       st.variant = n; f.price.value = v.usd != null ? v.usd : st.read.fields.variants.some(x => x.usd != null) ? '' : (st.read.fields.price || {}).usd ?? '';
-      f.weight.value = v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight(); st.weightFrom = v.weightKg ? readFrom() : st.baseFrom;
+      st.weightFrom = v.weightKg ? readFrom() : st.baseFrom; f.weight.value = noPack() ? '' : v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight();
       remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare();
     }
     // ----- copy as plain text -----
@@ -358,14 +358,14 @@
       const vol = d.size ? d.size.cm.reduce((a, b) => a * b, 1) : 0;
       st.readEst = !d.weight && vol > 0 && dens ? Math.max(0.01, Math.round(vol * dens / 1000 * 100) / 100) : 0;
       st.pack = (d.pack && d.pack.kg) || 0; // packing for the trip abroad, added to every listed weight
-      fill({ category: d.category, weight: d.weight ? round3(d.weight.kg + st.pack) : st.readEst ? round3(st.readEst + st.pack) : '', l: '', w: '', h: '', material: d.material, packing: 'rigid' });
+      fill({ category: d.category, weight: d.pack?.failed ? '' : d.weight ? round3(d.weight.kg + st.pack) : st.readEst ? round3(st.readEst + st.pack) : '', l: '', w: '', h: '', material: d.material, packing: 'rigid' });
       st.readBaseWeight = f.weight.value; st.weightFrom = st.baseFrom = d.weight ? readFrom() : st.readEst ? 'est' : '';
       result(); if (st.variant != null) useVariant(st.variant); // its own weight too, when the listing gives one
       sources();
     }
     // What was filled in and the one thing still to type. Not in red: a page without a weight is normal, not a failure (24 Dec 2026).
     function readDone(r) {
-      const m = el.querySelector('[data-sc-rmsg]'), kg = el.querySelector('[data-calc]').weight.value > 0, usd = priceNow() != null;
+      const m = el.querySelector('[data-sc-rmsg]'), kg = noPack() || el.querySelector('[data-calc]').weight.value > 0, usd = priceNow() != null;
       const next = [r.warn, noPack() && 'The packing weight is missing, so there is no price yet. Try again in a minute, or type the packed weight.', !kg && 'No weight found. Type it below.', r.option ? 'This option has no price of its own here. Check it and type it below.' : !usd && 'No price found. Type it below.'].filter(Boolean);
       m.innerHTML = next.length ? `${!kg && usd && !r.option ? `<span>${T('The price is filled in.')}</span> ` : ''}${next.map(x => `<b>${esc(T(x))}</b>`).join(' ')}` : `<span>${T('Done. The weight and the price are filled in.')}</span>`;
       m.className = 'form-msg ' + (next.length ? 'sc-next' : 'ok');
