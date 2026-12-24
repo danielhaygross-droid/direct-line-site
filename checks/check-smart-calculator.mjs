@@ -159,6 +159,10 @@ try {
     await calc.locator('[name=price]').fill(''); await calc.locator('[name=weight]').fill('0.2'); await ui.waitForTimeout(1800);
     assert.ok(await ui.locator('[data-sc-hist]').count() >= 1, tag + ': history chip');
     if (w === 1440 && lang === 'en') {
+      // a too light weight is not saved as a preset and it says why, from the button and from a form that was already open
+      const light = async what => { assert.match(await ui.locator('[data-sc-presetmsg]').innerText(), /^The packed weight must be at least 0\.05 kg\.$/, what); assert.equal(await ui.locator('[data-sc-preset]').count(), 0, what + ': nothing saved'); };
+      await ui.locator('[data-sc-save]').click(); await calc.locator('[name=weight]').fill('0.02'); await ui.locator('[name=pname]').fill('Too light'); await ui.locator('[data-sc-presetform] [type=submit]').click(); await light('open form');
+      await ui.locator('[data-sc-save-cancel]').click(); await ui.locator('[data-sc-save]').click(); await light('button'); await ui.locator('[data-sc-presetform]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-preset-too-light.png`) }); await calc.locator('[name=weight]').fill('0.2');
       await ui.locator('[data-sc-save]').click(); await ui.locator('[name=pname]').fill('Lighter 0.1 kg battery'); await ui.locator('[data-sc-presetform] [type=submit]').click(); await ui.waitForSelector('[data-sc-preset]');
       await page.reload(); ui = page.frame({ name: 'admin' }); const u2 = ui; await u2.waitForSelector('[data-tab=calculator]'); await u2.locator('[data-tab=calculator] >> visible=true').first().click(); await u2.waitForSelector('[data-calc]'); await opened(u2); await u2.waitForSelector('[data-sc-preset]');
       await u2.locator('[data-sc-preset]').first().click(); assert.equal(await u2.locator('[data-calc] [name=weight]').inputValue(), '0.2', 'preset reused in one click');

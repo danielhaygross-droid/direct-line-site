@@ -480,10 +480,11 @@
       q('[data-sc-rtoggle]').addEventListener('click', e => { const b = q('[data-sc-rtext]'); b.hidden = !b.hidden; e.currentTarget.setAttribute('aria-expanded', String(!b.hidden)); e.currentTarget.textContent = T(b.hidden ? 'Link not working? Paste the page text' : 'Use a link instead'); if (!b.hidden) q('[data-sc-rtextarea]').focus(); });
       q('[data-sc-compare]').addEventListener('click', e => { const b = q('[data-sc-comparebox]'); b.hidden = !b.hidden; e.currentTarget.setAttribute('aria-expanded', String(!b.hidden)); if (!b.hidden) compare(); });
       const pf = q('[data-sc-presetform]');
-      q('[data-sc-save]').addEventListener('click', () => { if (!st.last) { const m = q('[data-sc-presetmsg]'); pf.hidden = false; m.textContent = T('Enter the weight or the size first.'); m.className = 'form-msg err'; return; } pf.hidden = false; q('[data-sc-presetmsg]').textContent = ''; pf.pname.focus(); });
+      const canSave = () => { if (st.last) return true; const m = q('[data-sc-presetmsg]'); pf.hidden = false; m.textContent = st.light ? needKg() : T('Enter the weight or the size first.'); m.className = 'form-msg err'; return false; };
+      q('[data-sc-save]').addEventListener('click', () => { if (!canSave()) return; pf.hidden = false; q('[data-sc-presetmsg]').textContent = ''; pf.pname.focus(); });
       q('[data-sc-save-cancel]').addEventListener('click', () => { pf.hidden = true; });
       pf.addEventListener('submit', async e => {
-        e.preventDefault(); const i = input(), m = q('[data-sc-presetmsg]'), b = pf.querySelector('[type=submit]'); b.disabled = true;
+        e.preventDefault(); if (!canSave()) return; const i = input(), m = q('[data-sc-presetmsg]'), b = pf.querySelector('[type=submit]'); b.disabled = true;
         try { adopt(await api('/presets', 'POST', { name: pf.pname.value, country: i.country, category: i.category, weight: i.weightKg, l: i.lengthCm, w: i.widthCm, h: i.heightCm, material: i.material, packing: i.packing })); pf.hidden = true; pf.pname.value = ''; refreshChips(); }
         catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
         b.disabled = false;
