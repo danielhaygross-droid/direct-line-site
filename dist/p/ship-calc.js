@@ -340,7 +340,7 @@
       box.innerHTML = `<table class="sc-table sc-srctable"><thead><tr><th>${T('What was read')}</th><th>${T('Value')}</th><th>${T('Source')}</th></tr></thead><tbody>
         ${row('Price', price, priceSrc)}${row('Size', size, d.size ? from : '')}${row('Weight', weight + pk, d.weight ? from : st.readEst ? 'estimated' : '')}
         ${row('Product type', `<span>${T(KIND_LABEL[d.category] || KIND_LABEL.general)}</span>`, 'estimated')}
-        ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, 'estimated')}</tbody></table>${rate}
+        ${row('Material', `<span>${d.material ? T(MATERIAL_LABEL[d.material]) : '—'}</span>`, d.material ? 'estimated' : '')}</tbody></table>${rate}
         ${d.notes ? `<p class="sc-rnote" dir="auto" data-no-i18n>${esc(d.notes)}</p>` : ''}${d.pack && d.pack.kg && d.pack.reason ? `<p class="sc-rnote" dir="auto" data-no-i18n data-sc-packnote>${esc(d.pack.reason)}</p>` : ''}`;
     }
     function applyRead(r) {
@@ -372,7 +372,7 @@
     // Taobao, Tmall and 1688 open only for a logged-in person, which our server never is but the user's own browser can be.
     // So the user copies the open page: 3 key presses, and Ctrl+V anywhere on the calculator reads it (onPaste).
     const keys = k => `<kbd dir="ltr" data-no-i18n>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'}+${k}</kbd>`;
-    const copySteps = link => `<div class="sc-copypage" data-sc-copypage><b>${T('Copy the page instead')}</b><ol><li><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${T('Open the product page')}</a></li><li><span>${T('On that page press')}</span> ${keys('A')} <span>${T('then')}</span> ${keys('C')}</li><li><span>${T('Come back here and press')}</span> ${keys('V')}</li></ol>${cfg.data.photo ? `<small>${T('On a phone: add a screenshot of the page as a photo instead.')}</small>` : ''}</div>`;
+    const copySteps = link => `<div class="sc-copypage" data-sc-copypage><b>${T('Copy the page instead')}</b><ol><li><a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${T('Open the product page')}</a></li><li><span>${T('Click an empty spot on that page, then press')}</span> ${keys('A')} <span>${T('then')}</span> ${keys('C')}</li><li><span>${T('Come back here and press')}</span> ${keys('V')}</li></ol>${cfg.data.photo ? `<small>${T('On a phone: add a screenshot of the page as a photo instead.')}</small>` : ''}</div>`;
     async function runRead(useText) {
       const q = s => el.querySelector(s), m = q('[data-sc-rmsg]'), box = q('[data-sc-matches]'), btns = el.querySelectorAll('[data-sc-read],[data-sc-readtext]');
       const body = useText ? { text: q('[data-sc-rtextarea]').value } : { url: q('[data-sc-rurl]').value };
@@ -391,8 +391,9 @@
         const d = ex.data || {};
         if (!useText && d.link) q('[data-sc-rurl]').value = d.link; // the cleaned link, also when it can't be read
         if (useText || !st.readUrl || st.readUrl !== q('[data-sc-rurl]').value.trim()) dropLast(); // only the same link again keeps what is there; a pasted page may be another product
-        m.textContent = ex.message; m.className = 'form-msg ' + (d.needText && d.link ? 'sc-next' : 'err');
-        if (d.needText && d.link) steps(d.link);
+        const link = d.needText && (d.link || (st.copyLink === q('[data-sc-rurl]').value && st.copyLink)); // a bad copy: the same steps again
+        m.textContent = ex.message; m.className = 'form-msg ' + (link ? 'sc-next' : 'err');
+        if (link) steps(link);
         else { const tb = q('[data-sc-rtext]'); tb.hidden = false; const tg = q('[data-sc-rtoggle]'); tg.setAttribute('aria-expanded', 'true'); tg.textContent = T('Use a link instead'); }
       }
       btns.forEach(b => { b.disabled = false; });
@@ -440,6 +441,8 @@
       const f = el.querySelector('[data-sc-photo]') && clipImage(e); if (f) { e.preventDefault(); runPhoto(f); return; }
       const t = e.clipboardData ? e.clipboardData.getData('text/plain').trim() : '', at = e.target.closest && e.target.closest('input,textarea,select,[contenteditable]');
       if (t.length > 200 && t.split('\n').length > 5 && (!at || at.closest('[data-sc-readbox]'))) { e.preventDefault(); el.querySelector('[data-sc-rtextarea]').value = t.slice(0, 30000); runRead(true); }
+      // The steps are on screen but the page was not copied (Ctrl+C with the cursor in the shop's search box copies nothing): say so, not silence.
+      else if (el.querySelector('[data-sc-copypage]') && (!at || (at.matches('[data-sc-rurl]') && !t.includes('.')))) { e.preventDefault(); const m = el.querySelector('[data-sc-rmsg]'); m.textContent = T('The price and weight are not in this copy. Click an empty spot on the product page, select all, copy, and paste again.'); m.className = 'form-msg sc-next'; }
     }
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');

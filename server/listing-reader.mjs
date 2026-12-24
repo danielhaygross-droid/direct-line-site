@@ -109,6 +109,8 @@ export function productUrl(raw) {
   c.u.hash = '';
   return c.u.toString();
 }
+// Same words in dist/p/ship-calc.js (onPaste).
+export const COPY_BAD = 'The price and weight are not in this copy. Click an empty spot on the product page, select all, copy, and paste again.';
 export const TAOBAO_LOGIN_ERR = 'Taobao and Tmall open only after a login, so the link alone cannot be read.';
 // Taobao's login page (what a logged-out reader gets instead of the item): login words and no price on it.
 export const isTaobaoLoginText = t => { const s = String(t || '').slice(0, 8000); return /login\.taobao\.com|login\.tmall\.com|passport\.taobao|密码登录|短信登录|扫码登录|Password login|SMS login/i.test(s) && !/[¥￥]\s?\d/.test(s); };
