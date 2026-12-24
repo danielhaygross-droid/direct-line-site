@@ -48,7 +48,7 @@ try {
   await Promise.all([1440, 390].flatMap(width => [...['en', 'he'].map(async lang => {
     const tag = `admin ${lang} ${width}px`, o = await mk(`ADM-${lang}-${width}`), page = await open(admin, width);
     await page.goto(`${base}/test-admin.html?lang=${lang}`); const ui = page.frame({ name: 'admin' });
-    await ui.waitForSelector('[data-tab=orders]', { state: 'attached' }); await ui.locator('[data-tab=orders]').first().evaluate(b => b.click()); await ui.locator('[data-filter="all"]').first().click();
+    await ui.waitForFunction(() => window.DLAdminReady); await ui.locator('[data-tab=orders]').first().evaluate(b => b.click()); await ui.locator('[data-filter="all"]').first().click();
     await ui.locator(`[data-open-order="${o.id}"]`).first().click(); await ui.locator(`[data-edit-order="${o.id}"]`).click();
     const label = ui.locator('label:has([name=taxNumber])'), hint = await label.locator('small').innerText();
     assert.match(hint, /VAT.*IOSS/, tag); assert.equal(/[א-ת]/.test(hint), lang === 'he', tag + ' hint language');
@@ -56,8 +56,9 @@ try {
     await ui.locator('[name=taxNumber]').fill((BOX + '  Using shipping labels purchased from Etsy? We’ll do this all for you.  Learn More').slice(0, 300)); // what a real paste leaves in the box
     await ui.locator('[data-submit]').click();
     const value = ui.locator('dd', { hasText: SHORT }).first(); await value.waitFor({ state: 'attached' });
-    await value.evaluate(e => { const d = e.closest('details'); if (d) d.open = true; }); await value.scrollIntoViewIfNeeded();
-    assert.ok(await value.isVisible(), tag + ' shown in the order panel'); assert.equal((await value.innerText()).trim(), SHORT);
+    // a real click: the panel draws again when the invoices and the chat arrive, and a section opened by script on the old copy is folded in the new one
+    await ui.locator('[data-fold="op-details"] > summary').click(); await value.waitFor(); await value.scrollIntoViewIfNeeded();
+    assert.equal((await value.innerText()).trim(), SHORT, tag + ' shown in the order panel');
     await page.screenshot({ path: path.join(out, `admin-${lang}-${width}-panel.png`) });
     assert.equal((await DB.prepare('SELECT tax_number FROM client_orders WHERE id=?').bind(o.id).first()).tax_number, SHORT, tag + ' saved');
     assert.equal(await wide(page), false, tag + ' no sideways scroll'); assert.deepEqual(page.errors, [], tag);
