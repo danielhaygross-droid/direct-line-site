@@ -83,8 +83,8 @@ let pm = ok(await call('/supplier/shipping/presets', 'POST', pil, sup)).presets;
 pm = ok(await call('/admin/shipping/presets', 'POST', { ...pil, material: 'gold', packing: 'x' }, admin)).presets; assert.equal(pm[0].material, '', 'unknown material is dropped'); assert.equal(pm[0].packing, '', 'unknown packing is dropped');
 ok(await call('/admin/shipping/presets/remove', 'POST', { id: pm[0].id }, admin));
 assert.equal(ok(await call('/supplier/shipping/destination', 'POST', { country: 'JP', general: 20, battery: 22, cosmetic: 25 }, sup)).rates.JP.custom, true);
-const mk = async (ref, fee) => { const o = ok(await call('/orders', 'POST', { clientId: id, orderRef: ref, buyerName: 'Jane', destination: 'US', address1: '1 Test St', city: 'City', postalCode: '10001', etsyUrl: 'https://example.com/p' }, admin)).order.id; await DB.prepare("UPDATE client_orders SET category='general', weight_kg=0.1, shipping_fee=? WHERE id=?").bind(fee, o).run(); };
-await mk('SC-1', 5.9); await mk('SC-2', 7);
+const mk = async (ref, fee, kg = 0.1) => { const o = ok(await call('/orders', 'POST', { clientId: id, orderRef: ref, buyerName: 'Jane', destination: 'US', address1: '1 Test St', city: 'City', postalCode: '10001', etsyUrl: 'https://example.com/p' }, admin)).order.id; await DB.prepare("UPDATE client_orders SET category='general', weight_kg=?, shipping_fee=? WHERE id=?").bind(kg, fee, o).run(); };
+await mk('SC-1', 5.9); await mk('SC-2', 7); await mk('SC-3', 4.57, 0.03);
 const found = ok(await call('/admin/shipping/order?q=SC-2', 'GET', null, admin)).orders[0]; assert.equal(found.country, 'US'); assert.equal(found.weightKg, 0.1); assert.equal(found.shippingFee, 7);
 assert.ok([401, 403, 404].includes((await call('/supplier/shipping/order?q=SC-2', 'GET', null, sup)).status), 'order lookup is admin only');
 ok(await call('/admin/shipping/options', 'POST', { ourFee: 3 }, admin));
@@ -151,6 +151,8 @@ try {
     const m2 = flat(await ui.locator('[data-sc-check]').innerText()); assert.ok(m2.includes('$7.00') && m2.includes('$5.90') && m2.includes('$1.10'), tag + ': both amounts + difference ' + m2);
     await ui.locator('[data-sc-check]').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out_, `${tag}-order-check.png`) });
     assert.equal(await ui.locator('[data-sc-copyclient]').count(), 0, tag + ': shipping alone (no fee in it) is never offered as a client price');
+    // the 0.05 kg minimum is for typing: a real order that is lighter is still compared (25 Dec 2026)
+    await ui.locator('[data-sc-order]').fill('SC-3'); await ui.locator('[data-sc-fill]').click(); await ui.waitForSelector('[data-sc-check].ok'); assert.equal(await calc.locator('[name=weight]').inputValue(), '0.03'); assert.ok(flat(await ui.locator('[data-sc-check]').innerText()).includes('$4.57'), tag + ': a 0.03 kg order is compared');
     // 4) our fee used in "Client pays": 15.90 + 3.00
     const t4 = await run('US', 'general', 0.1, '', '', '', 10); assert.ok(t4.includes('$18.90') && t4.includes('$3.00'), tag + ': client pays 18.90 with our fee 3.00 ' + t4);
     // 5) history + presets
