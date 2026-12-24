@@ -15,6 +15,7 @@
   const fraction = f => (f === 0.5 ? '½' : f === 0.25 ? '¼' : f === 0.75 ? '¾' : Math.round(f * 100) + '%');
   const FX_NAMES = [['CNY', 'Chinese yuan (CNY)'], ['PHP', 'Philippine peso (PHP)'], ['ILS', 'Israeli shekel (ILS)'], ['EUR', 'Euro (EUR)'], ['GBP', 'British pound (GBP)'], ['CAD', 'Canadian dollar (CAD)'], ['AUD', 'Australian dollar (AUD)'], ['JPY', 'Japanese yen (JPY)'], ['HKD', 'Hong Kong dollar (HKD)'], ['SGD', 'Singapore dollar (SGD)']];
   const SMALL_CM = 40; // every side under this: charged by weight only (Ye, 6 Dec 2026)
+  const MIN_KG = 0.05; // typed by hand under this: no price. One press of the arrow in the empty box is 0.01 (25 Dec 2026). The message in needKg names it too
   const KIND_LABEL = { general: 'General goods', battery: 'Battery / sensitive', cosmetic: 'Cosmetics / liquids / food' };
 
   // ---------- math ----------
@@ -68,7 +69,7 @@
     try { history = JSON.parse(localStorage.getItem(hkey) || '[]').filter(h => h && h.country && (h.weight || h.l)).slice(0, 10); } catch (e) { history = []; }
     const saveHistory = () => { try { localStorage.setItem(hkey, JSON.stringify(history.slice(0, 10))); } catch (e) { /* private mode */ } };
 
-    const input = () => { const f = el.querySelector('[data-calc]'); return { country: f.country.value, category: f.category.value, weightKg: f.weight.value, lengthCm: f.l.value, widthCm: f.w.value, heightCm: f.h.value, material: f.material.value, packing: f.packing.value }; };
+    const input = () => { const f = el.querySelector('[data-calc]'); return { country: f.country.value, category: f.category.value, weightKg: st.light ? '' : f.weight.value, lengthCm: f.l.value, widthCm: f.w.value, heightCm: f.h.value, material: f.material.value, packing: f.packing.value }; };
     const remember = () => { const f = el.querySelector('[data-calc]'); Object.assign(st, { country: f.country.value, category: f.category.value, weight: f.weight.value, l: f.l.value, w: f.w.value, h: f.h.value, material: f.material.value, packing: f.packing.value, price: f.price ? f.price.value : '' }); };
     const feeNow = () => { if (!admin) return null; const v = cfg.fee ? cfg.fee() : null; return Number.isFinite(v) ? v : 0; };
 
@@ -168,19 +169,20 @@
     const FROM = { 1688: 'from 1688', listing: 'from listing', est: 'estimated' };
     // Erwin, 24 Dec 2026: no price without the weight and the packing. A listed weight whose packing could not be estimated gives none until it is read again or typed.
     const noPack = (from = st.weightFrom) => !!(from && st.read?.fields.pack?.failed);
+    const needKg = () => T(st.light ? 'The packed weight must be at least 0.05 kg.' : 'Type the packed weight to see the price.');
     function result() {
       const out = el.querySelector('[data-calc-out]'), f = el.querySelector('[data-calc]'), q = noPack() ? null : quote(cfg.data, input()), typed = priceNow(), price = q && !q.actual ? null : typed; // from the size alone: the shipping only
       st.last = q;
       variants(); how(q, price); check(q); size(q);
       const v = st.read && st.variant != null ? st.read.fields.variants[st.variant] : null, title = st.read ? [st.read.fields.title, v && v.name].filter(Boolean).join(' · ') : '';
       const vname = title ? `<span class="sc-vname" dir="auto" data-no-i18n>${esc(title)}</span>` : '';
-      if (!q) { out.innerHTML = `${vname}<small>${T('Price')}</small><strong>—</strong><div class="bd">${T(typed != null || noPack() ? 'Type the packed weight to see the price.' : 'Paste a link, or type the weight, to see the price.')}</div>`; return; }
+      if (!q) { out.innerHTML = `${vname}<small>${T('Price')}</small><strong>—</strong><div class="bd">${typed != null || noPack() || st.light ? needKg() : T('Paste a link, or type the weight, to see the price.')}</div>`; return; }
       const cost = price != null ? round2(price + q.total) : null, fee = feeNow(), part = (a, n) => `<span><span>${T(a)}</span> <bdi>${M(n)}</bdi></span>`;
       const weight = q.basis === 'size' ? `<b>${T('Estimate from the size only (weight unknown).')}</b>`
         : q.basis === 'estimate' ? `<b>${T('Weight estimated from the size and material:')}</b> ${T('about')} <span dir="ltr">${q.weight} ${T('kg')} (${q.estLow}–${q.estHigh} ${T('kg')})</span>`
         : `<span>${T('Weight')}</span> <bdi>${q.actual} ${T('kg')}</bdi>${st.weightFrom ? ` · <span>${T(FROM[st.weightFrom])}</span>${st.pack ? ` · <span>${T('packing included')}</span>` : ''}` : ''}`;
       out.innerHTML = `${vname}<small><span>${T(cost == null ? 'Shipping' : admin ? 'The client pays' : 'Total cost')}</span> · <span>${esc(T(nameOf(rates(), f.country.value)))}</span></small><strong>${M(cost == null ? q.total : bigPrice(cost))}</strong>
-        ${cost == null ? `<div class="bd">${T(typed != null ? 'Type the packed weight to see the price.' : admin ? 'Add the product price to see what the client pays.' : 'Add the product price to see the total cost.')}</div>` : `<div class="sc-sum">${part('Product', price)}<i>+</i>${part('Shipping', q.total)}${admin ? `<i>+</i>${part('Our fee', fee)}` : ''}</div>`}
+        ${cost == null ? `<div class="bd">${typed != null || st.light ? needKg() : T(admin ? 'Add the product price to see what the client pays.' : 'Add the product price to see the total cost.')}</div>` : `<div class="sc-sum">${part('Product', price)}<i>+</i>${part('Shipping', q.total)}${admin ? `<i>+</i>${part('Our fee', fee)}` : ''}</div>`}
         ${cost != null && admin ? `<div class="sc-ours">${part('Our cost', cost)} <small>${T('only our team sees this')}</small></div>` : ''}
         <div class="bd">${weight}${q.usedVolumetric && q.basis === 'both' ? `<br><span>${T('Charged as')}</span> <bdi>${q.chargeable} ${T('kg')}</bdi> <span>${T('because the box is big')}</span>` : ''}${q.estimated ? `<br>${T('Estimated rate (not confirmed by the supplier yet).')}` : ''}</div>
         ${admin && cost == null ? '' : `<div class="sc-copyrow"><button type="button" class="btn btn-sm sc-copy" ${admin ? 'data-sc-copyclient' : 'data-sc-copy'}>${T(admin ? 'Copy for the client' : 'Copy')}</button></div>`}`;
@@ -216,7 +218,7 @@
       const box = el.querySelector('[data-sc-comparebox]'), i = input(), rows = [];
       let peak = 0;
       for (const c of Object.keys(rates())) { if (hidden(cfg, c)) continue; const q = noPack() ? null : quote(cfg.data, { ...i, country: c }); if (q) { rows.push([c, q]); peak = peak || q.peak; } }
-      if (!rows.length) { box.innerHTML = `<p class="sc-empty">${T(noPack() ? 'Type the packed weight to see the price.' : 'Enter the weight or the size to compare the countries.')}</p>`; return; }
+      if (!rows.length) { box.innerHTML = `<p class="sc-empty">${noPack() || st.light ? needKg() : T('Enter the weight or the size to compare the countries.')}</p>`; return; }
       rows.sort((a, b) => a[1].total - b[1].total || a[0].localeCompare(b[0]));
       box.innerHTML = `<table class="sc-table"><thead><tr><th>${T('Country')}</th><th>${T('Rate per kg')}</th><th>${T('Total')}</th></tr></thead><tbody>${rows.map(([c, q], n) => `<tr${n === 0 ? ' class="best"' : ''}${c === i.country ? ' aria-current="true"' : ''} data-sc-row="${c}"><td>${esc(T(label(c)))}</td><td dir="ltr">${M(q.perKg)}</td><td dir="ltr"><b>${M(q.total)}</b></td></tr>`).join('')}</tbody></table>${peak ? `<p class="sc-empty">${peakNote(rows.find(r => r[1].peak)[1])}</p>` : ''}`;
     }
@@ -250,7 +252,7 @@
     const loadShared = async () => { try { const d = await api('/history', 'GET'); st.shared = d.history || []; refreshShared(); } catch (e) { /* the list stays as it was */ } };
     const refreshChips = () => { const c = el.querySelector('[data-sc-chips]'); if (c) c.innerHTML = chips(); };
     let timer; const saveLater = () => { clearTimeout(timer); timer = setTimeout(setHistory, 1500); };
-    const fill = p => { const f = el.querySelector('[data-calc]'); st.weightFrom = st.baseFrom = ''; if (p.country && f.country.querySelector(`option[value="${p.country}"]`)) f.country.value = p.country; f.category.value = p.category || 'general'; f.weight.value = p.weight || ''; f.l.value = p.l || ''; f.w.value = p.w || ''; f.h.value = p.h || ''; f.material.value = MATERIALS.includes(p.material) ? p.material : ''; f.packing.value = PACKINGS.includes(p.packing) ? p.packing : defaultPacking(f.material.value); st.packPicked = PACKINGS.includes(p.packing); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); };
+    const fill = p => { const f = el.querySelector('[data-calc]'); st.weightFrom = st.baseFrom = ''; st.light = false; if (p.country && f.country.querySelector(`option[value="${p.country}"]`)) f.country.value = p.country; f.category.value = p.category || 'general'; f.weight.value = p.weight || ''; f.l.value = p.l || ''; f.w.value = p.w || ''; f.h.value = p.h || ''; f.material.value = MATERIALS.includes(p.material) ? p.material : ''; f.packing.value = PACKINGS.includes(p.packing) ? p.packing : defaultPacking(f.material.value); st.packPicked = PACKINGS.includes(p.packing); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); };
     // A preset, a past price or an order replaces the product that was read, so its name and price must not stay on the card.
     const forget = () => { st.read = st.variant = null; st.readUrl = ''; st.pack = 0; st.readBaseWeight = null; el.querySelector('[data-calc]').price.value = ''; sources(); };
     // The next product could not be read (or is still to be picked): the last one's numbers must not be quoted for it (24 Dec 2026).
@@ -281,7 +283,7 @@
       const v = st.read && (st.read.fields.variants || [])[n], f = el.querySelector('[data-calc]'); if (!v) return;
       // an option without its own price: when no option has one, the page's single price stays; otherwise it is another option's price, so never used
       st.variant = n; f.price.value = v.usd != null ? v.usd : st.read.fields.variants.some(x => x.usd != null) ? '' : (st.read.fields.price || {}).usd ?? '';
-      st.weightFrom = v.weightKg ? readFrom() : st.baseFrom; f.weight.value = noPack() ? '' : v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight();
+      st.weightFrom = v.weightKg ? readFrom() : st.baseFrom; f.weight.value = noPack() ? '' : v.weightKg ? round3(v.weightKg + (st.pack || 0)) : baseWeight(); st.light = false;
       remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare();
     }
     // ----- copy as plain text -----
@@ -293,7 +295,7 @@
       else if (v) L.push(v.name);
       if (st.readUrl) L.push(st.readUrl);
       L.push(`${T('Destination')}: ${T(nameOf(rates(), f.country.value))} · ${T(KIND_LABEL[f.category.value] || KIND_LABEL.general)}`);
-      const what = [Number(f.weight.value) > 0 ? `${f.weight.value} ${T('kg')}` : '', [f.l.value, f.w.value, f.h.value].every(x => Number(x) > 0) ? `${f.l.value} × ${f.w.value} × ${f.h.value} ${T('cm')}` : ''].filter(Boolean).join(', ');
+      const what = [q.actual ? `${q.actual} ${T('kg')}` : '', [f.l.value, f.w.value, f.h.value].every(x => Number(x) > 0) ? `${f.l.value} × ${f.w.value} × ${f.h.value} ${T('cm')}` : ''].filter(Boolean).join(', ');
       if (what) L.push(`${T('Weight / size')}: ${what}`);
       const price = f.price.value.trim() !== '' ? Number(f.price.value) : NaN;
       if (price >= 0 && q.actual) {
@@ -449,7 +451,7 @@
     function draw() {
       el.innerHTML = html(); const f = el.querySelector('[data-calc]');
       const mine = e => ['country', 'category', 'weight', 'l', 'w', 'h', 'material', 'packing', 'price'].includes(e.target.name); // the link, photo and order boxes sit in the same form
-      const link = e => { if (e.target.name === 'price') st.variant = null; if (e.target.name === 'weight') { if (noPack()) el.querySelector('[data-sc-rmsg]').textContent = ''; st.weightFrom = st.baseFrom = ''; if (st.read) st.readBaseWeight = f.weight.value; } if (e.target.name === 'packing') st.packPicked = true; else if (e.target.name === 'material' && !st.packPicked) f.packing.value = defaultPacking(f.material.value); };
+      const link = e => { if (e.target.name === 'price') st.variant = null; if (e.target.name === 'weight') { if (noPack()) el.querySelector('[data-sc-rmsg]').textContent = ''; st.weightFrom = st.baseFrom = ''; st.light = f.weight.value > 0 && f.weight.value < MIN_KG; if (st.read) st.readBaseWeight = input().weightKg; } if (e.target.name === 'packing') st.packPicked = true; else if (e.target.name === 'material' && !st.packPicked) f.packing.value = defaultPacking(f.material.value); };
       f.addEventListener('input', e => { if (!mine(e)) return; link(e); remember(); result(); saveLater(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
       // a typed box already redrew on input; redrawing again as it loses focus would swap the button being clicked
       f.addEventListener('change', e => { if (!mine(e) || (e.isTrusted && e.target.tagName === 'INPUT')) return; link(e); remember(); result(); if (!el.querySelector('[data-sc-comparebox]').hidden) compare(); });
@@ -478,10 +480,11 @@
       q('[data-sc-rtoggle]').addEventListener('click', e => { const b = q('[data-sc-rtext]'); b.hidden = !b.hidden; e.currentTarget.setAttribute('aria-expanded', String(!b.hidden)); e.currentTarget.textContent = T(b.hidden ? 'Link not working? Paste the page text' : 'Use a link instead'); if (!b.hidden) q('[data-sc-rtextarea]').focus(); });
       q('[data-sc-compare]').addEventListener('click', e => { const b = q('[data-sc-comparebox]'); b.hidden = !b.hidden; e.currentTarget.setAttribute('aria-expanded', String(!b.hidden)); if (!b.hidden) compare(); });
       const pf = q('[data-sc-presetform]');
-      q('[data-sc-save]').addEventListener('click', () => { if (!st.last) { const m = q('[data-sc-presetmsg]'); pf.hidden = false; m.textContent = T('Enter the weight or the size first.'); m.className = 'form-msg err'; return; } pf.hidden = false; q('[data-sc-presetmsg]').textContent = ''; pf.pname.focus(); });
+      const canSave = () => { if (st.last) return true; const m = q('[data-sc-presetmsg]'); pf.hidden = false; m.textContent = st.light ? needKg() : T('Enter the weight or the size first.'); m.className = 'form-msg err'; return false; };
+      q('[data-sc-save]').addEventListener('click', () => { if (!canSave()) return; pf.hidden = false; q('[data-sc-presetmsg]').textContent = ''; pf.pname.focus(); });
       q('[data-sc-save-cancel]').addEventListener('click', () => { pf.hidden = true; });
       pf.addEventListener('submit', async e => {
-        e.preventDefault(); const i = input(), m = q('[data-sc-presetmsg]'), b = pf.querySelector('[type=submit]'); b.disabled = true;
+        e.preventDefault(); if (!canSave()) return; const i = input(), m = q('[data-sc-presetmsg]'), b = pf.querySelector('[type=submit]'); b.disabled = true;
         try { adopt(await api('/presets', 'POST', { name: pf.pname.value, country: i.country, category: i.category, weight: i.weightKg, l: i.lengthCm, w: i.widthCm, h: i.heightCm, material: i.material, packing: i.packing })); pf.hidden = true; pf.pname.value = ''; refreshChips(); }
         catch (ex) { m.textContent = ex.message; m.className = 'form-msg err'; }
         b.disabled = false;
