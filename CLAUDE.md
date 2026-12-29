@@ -30,6 +30,7 @@ Erwin builds and runs the **Direct Line** client portal + admin dashboard (owner
 - **Ponytail on every coding task** (Erwin, 17 Dec 2026): load the `ponytail` skill (`.claude/skills/ponytail/`, MIT, DietrichGebert) at the start of any code work and keep it on: smallest complete change, reuse what exists, never cut validation/security/tests.
 - Graphify first (`graphify query "<question>"` from `continuation/`), then a tight Grep, then Read with offset/limit; never read whole `dist` bundles.
 - Cheaper subagents when it fits (sonnet / haiku): `report-writer`, `design-reviewer`, `sheet-checker`, Explore. Do the building yourself.
+- **Reports speak for Erwin (Erwin, 30 Dec 2026):** you are Erwin's assistant and make the end-of-day report in Erwin's stead. Erwin is the sender; Shahar and Daniel are the readers. Every line of the PDFs and the WhatsApp text is Erwin ("I") talking to them ("you", "Daniel, please add me..."), never a report written for Erwin and never about them in the third person ("waiting on Daniel", "a call with Daniel", "Daniel has access"). Don't tell them things they did or said themselves, and leave out small test/fix details only Erwin cares about. Before sending, reread it as Daniel.
 - Use the skills and md files (`HANDOFF.md`, `docs/handoff/`, `.claude/skills/`) instead of re-deriving how things work.
 - Page text (`get_page_text`, Playwright `innerText`) over screenshots; screenshots only for the final design look.
 - Batch tool calls; run only the checks for the changed area, once, locally (GitHub runs the rest).
